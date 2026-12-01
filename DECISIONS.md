@@ -2,6 +2,23 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-01 - An installed Windows copy can keep its data in a chosen folder
+Tier: T2
+Context: Tim asked for a portable install, a choice of install drive and nothing
+written to AppData. The portable zip and the installer's folder choice (PR #297)
+are T1; letting an installed copy keep its data elsewhere adds a saved setting
+outside the data folder and moves a person's data, so it went through
+proposals/2026-12-01-data-folder.md (PR #298).
+Decision: one pointer file, %APPDATA%\pearoffice-desktop\data-location.json,
+says where the data is (it has to sit somewhere fixed). A move runs at the next
+start before anything opens the old folder: copy, check every file's size, then
+remove the old files. Any failure goes back to the old folder. A chosen folder
+missing at start is asked about and never replaced by an empty one, which would
+mean a new identity. Windows only; the old folder is removed at once (Tim).
+Consequences: going back to a build without this after a move shows an empty
+PearOffice until the data is moved back; the release notes must say so. Built in
+PR #299.
+
 ## 2026-10-26 - No on-device AI (QVAC) in PearOffice
 Tier: T0
 Context: a tester suggested QVAC. Uses considered: a formula from a sentence,
