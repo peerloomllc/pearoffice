@@ -1,6 +1,7 @@
 # Choosing where an installed copy keeps its data
 
-**Status:** draft, for Tim.
+**Status:** approved by Tim 2026-12-01 (PR #298): Windows only, and the old
+folder is removed at once after every file is checked.
 
 **Goal:** on Windows, an installed PearOffice can keep its files, settings
 and cache in a folder you choose (another drive, for example) instead of
