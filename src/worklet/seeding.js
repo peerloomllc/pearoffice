@@ -113,6 +113,11 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
     await listOurSeeders()
     for (const sheetId of [...engine.bases.keys()]) await register(sheetId)
     if (rebuildNeeded && !closed) {
+      // A rebuild closes the backup connections. Let the drop requests
+      // stopUsing sent over them finish first, or they are cut off and must
+      // retry on a new connection, which can time out.
+      await settled()
+      if (closed) return
       rebuildNeeded = false
       await rebuild()
       for (const sheetId of [...engine.bases.keys()]) await register(sheetId)
@@ -339,7 +344,6 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
       stopped++
     }
     await engine.localDb.del('seeders:' + seederKey)
-    sweep().catch(() => {})
     // In the background, so an unreachable seeder does not hold up the
     // screen. One after another over the backup connection, which answers in
     // milliseconds; separate connections in parallel lost requests.
@@ -350,6 +354,8 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
     })()
     pendingDrops.add(dropped)
     dropped.finally(() => pendingDrops.delete(dropped))
+    // After the drops are pending: the sweep's rebuild waits for them.
+    sweep().catch(() => {})
     log('stopped using seeder ' + seederKey.slice(0, 8) + ': ' + stopped + ' sheet(s) off, ' + kept.length + ' kept by others')
     return { stopped, keptByOthers: kept.length, kept }
   }
