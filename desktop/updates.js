@@ -55,7 +55,7 @@ function relaunch (app) {
   spawn('/bin/sh', ['-c', 'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] 2>/dev/null && eval "exec $n>&-"; done; while kill -0 "$0" 2>/dev/null; do sleep 0.3; done; sleep 1; exec "$@"', String(process.pid), image, ...process.argv.slice(1)], { detached: true, stdio: ['ignore', out, out], env }).unref()
 }
 
-function startUpdates ({ app, log, onChange }) {
+function startUpdates ({ app, log, onChange, portable = false }) {
   const testing = !!process.env.PEAROFFICE_UPDATE_LATEST_URL
   if (!app.isPackaged && !testing) return null
   const { checker, reason } = createUpdateChecker({
@@ -75,9 +75,13 @@ function startUpdates ({ app, log, onChange }) {
     // Windows: the installer is running and needs this copy gone.
     onQuit: () => setTimeout(() => app.quit(), 500)
   })
+  // A portable copy (desktop/portable.js) is not installed anywhere, so the
+  // installer would make a second copy: it points at the download instead.
   return {
-    state: () => ({ update: checker.get(), apply: applier.getState() }),
+    state: () => ({ update: checker.get(), apply: applier.getState(), portable }),
+    portable,
     apply: () => {
+      if (portable) return applier.getState()
       const p = applier.apply()
       p.then(onChange, onChange)
       return applier.getState()

@@ -14,6 +14,7 @@ function dismissedVersion () {
 export function UpdateBar () {
   const [update, setUpdate] = useState(null)
   const [apply, setApply] = useState({ status: 'idle' })
+  const [portable, setPortable] = useState(false)
   const [dismissed, setDismissed] = useState(dismissedVersion)
 
   useEffect(() => {
@@ -21,7 +22,7 @@ export function UpdateBar () {
     const load = async () => {
       try {
         const r = await call('app:update')
-        if (!stop) { setUpdate(r.update); setApply(r.apply) }
+        if (!stop) { setUpdate(r.update); setApply(r.apply); setPortable(!!r.portable) }
       } catch {}
     }
     load()
@@ -46,6 +47,8 @@ export function UpdateBar () {
   else if (apply.status === 'restarting') body = <>Installing PearOffice {version}. It will restart by itself.</>
   else if (apply.status === 'needs-manual') body = <>PearOffice cannot update itself here. {download}</>
   else if (apply.status === 'error') body = <>The update did not work. {download}</>
+  // A portable copy updates by hand: unzip the new one over this folder.
+  else if (portable) body = <>PearOffice {version} is out. {download} and unzip it over this folder. Your files stay.</>
   else {
     body = (
       <>

@@ -10,7 +10,7 @@ import { AboutContent, BitcoinContent } from './About.jsx'
 const TITLES = { settings: 'Settings', about: 'About PearOffice', bitcoin: 'Bitcoin Lightning' }
 
 // One place for your profile and this device's settings, plus About.
-export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnline, startAtLogin, onSetting, onDevices, onSeeder, onTour, onClose, onError, startIn = null }) {
+export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnline, startAtLogin, portable = false, onSetting, onDevices, onSeeder, onTour, onClose, onError, startIn = null }) {
   const [mode, setMode] = useState(startIn ? startIn.mode : 'settings') // settings | about | bitcoin
   const [wallet, setWallet] = useState(false) // a Lightning wallet is installed
   const [numPad, setNumPad] = useState(() => readPref('pearoffice:numpad') === '1')
@@ -108,7 +108,7 @@ export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnl
                   <input type='checkbox' checked={keepOnline} onChange={(e) => onSetting({ keepOnline: e.target.checked })} />
                   <span>Keep files online when closed<br /><span className='small muted'>Closing the window hides PearOffice in the tray, so people can sync with you while this computer is on.</span></span>
                 </label>
-                {keepOnline && (
+                {keepOnline && !portable && (
                   <label className='check start-at-login'>
                     <input type='checkbox' checked={startAtLogin} onChange={(e) => onSetting({ startAtLogin: e.target.checked })} />
                     <span>Start when the computer starts<br /><span className='small muted'>Opens PearOffice hidden in the tray when you log in.</span></span>
