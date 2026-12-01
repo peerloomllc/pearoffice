@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { PearMark } from './PearMark.jsx'
 import { ArrowCounterClockwise, ArrowLeft, ArrowRight, ArrowsClockwise, Camera, CaretRight, CircleNotch, Devices, GearSix, HardDrives, Key, LinkSimple, Plus, RocketLaunch, ShieldCheck } from '@phosphor-icons/react'
 import { call } from './bridge.js'
+import { SeederPicture, SyncPicture } from './OnboardingPictures.jsx'
 import { Avatar, shrinkPicture } from './Avatar.jsx'
 import { KINDS } from './Files.jsx'
 import { PhraseInput } from './PhraseInput.jsx'
@@ -42,12 +43,14 @@ export const CARDS = [
   {
     id: 'sync',
     Icon: ArrowsClockwise,
+    Picture: SyncPicture,
     title: 'Changes go device to device',
     text: 'There is no cloud in between. Your changes reach the others when someone else in the file is online at the same time as you, or through a seeder.'
   },
   {
     id: 'seeder',
     Icon: HardDrives,
+    Picture: SeederPicture,
     title: 'Seeders keep files moving',
     text: 'A seeder is a device that stays on. It keeps an encrypted backup of your files and passes changes on while you are offline. It cannot read them.',
     hint: 'Run one on a computer or a home server such as Umbrel. Set it up in Settings, under Seeder.'
@@ -328,7 +331,9 @@ export function Onboarding ({ tourOnly = false, hidden = false, me, onMe, onPhra
 
         {tour && (
           <div className='ob-body' key={card.id}>
-            <span className='ob-icon' aria-hidden='true'><card.Icon size={40} weight='duotone' /></span>
+            {card.Picture
+              ? <card.Picture />
+              : <span className='ob-icon' aria-hidden='true'><card.Icon size={40} weight='duotone' /></span>}
             <h2 className='ob-title'>{card.title}</h2>
             <p>{card.text}</p>
             {card.extra && card.extra()}
