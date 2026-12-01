@@ -39,6 +39,7 @@
       "file-windows.js",
       "open-url.js",
       "portable.js",
+      "data-folder.js",
       "paths.js",
       "login.js",
       "appimage.js",

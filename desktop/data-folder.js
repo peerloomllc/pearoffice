@@ -1,0 +1,138 @@
+// Where an installed copy keeps its data (proposals/2026-12-01-data-folder.md).
+// Windows only. The choice lives in one small pointer file at a fixed place,
+// %APPDATA%\pearoffice-desktop\data-location.json:
+//   { "path": "<folder>" }                       use that folder
+//   { "path": "<new>", "moveFrom": "<old>" }     move there on this start
+// With no pointer the data stays in Electron's default userData folder.
+//
+// The move runs at start, before Electron or the worklet opens anything: copy
+// every file, check every size, and only then remove the old folder. A failed
+// move removes the half-made copy and goes back to the old folder. A chosen
+// folder that is missing at start (a drive unplugged) is reported, never
+// replaced by an empty one: an empty folder would mean a new identity.
+const fs = require('fs')
+const path = require('path')
+
+const POINTER_NAME = 'data-location.json'
+
+function pointerPath (appData) {
+  return path.join(appData, 'pearoffice-desktop', POINTER_NAME)
+}
+
+function readPointer (file) {
+  try {
+    // A byte-order mark (Notepad, PowerShell) is not part of the JSON.
+    const p = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
+    return p && typeof p.path === 'string' && p.path ? p : null
+  } catch { return null }
+}
+
+function writePointer (file, pointer) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const tmp = file + '.tmp'
+  fs.writeFileSync(tmp, JSON.stringify(pointer, null, 2))
+  fs.renameSync(tmp, file)
+}
+
+function clearPointer (file) {
+  fs.rmSync(file, { force: true })
+}
+
+const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+
+// Every file under dir as relative path -> size, leaving out `skip` (absolute paths).
+function filesIn (dir, skip = []) {
+  const out = new Map()
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name)
+      if (skip.some((s) => same(s, p))) continue
+      if (e.isDirectory()) walk(p)
+      else if (e.isFile()) out.set(path.relative(dir, p), fs.statSync(p).size)
+    }
+  }
+  walk(dir)
+  return out
+}
+
+function sizeOf (dir, skip = []) {
+  let n = 0
+  for (const size of filesIn(dir, skip).values()) n += size
+  return n
+}
+
+// Empty or missing, ignoring the pointer file (the default folder holds it).
+function usable (dir) {
+  if (!fs.existsSync(dir)) return true
+  if (!fs.statSync(dir).isDirectory()) return false
+  return fs.readdirSync(dir).every((n) => n === POINTER_NAME)
+}
+
+// Copy from -> to, check every file, then remove from (all but `keep`).
+function moveData ({ from, to, keep = [] }) {
+  if (!fs.existsSync(from)) return { ok: false, error: 'The old data folder is gone: ' + from }
+  if (!usable(to)) return { ok: false, error: 'The new folder is not empty: ' + to }
+  const made = !fs.existsSync(to)
+  try {
+    fs.mkdirSync(to, { recursive: true })
+    fs.cpSync(from, to, { recursive: true, force: false, errorOnExist: true, filter: (src) => !keep.some((k) => same(k, src)) })
+    const want = filesIn(from, keep)
+    const got = filesIn(to, keep.map((k) => path.join(to, path.relative(from, k))))
+    for (const [rel, size] of want) {
+      if (got.get(rel) !== size) throw new Error('Copying ' + rel + ' did not work')
+    }
+  } catch (err) {
+    // Take away only what this move put there.
+    try {
+      if (made) fs.rmSync(to, { recursive: true, force: true })
+      else for (const n of fs.readdirSync(to)) if (n !== POINTER_NAME) fs.rmSync(path.join(to, n), { recursive: true, force: true })
+    } catch {}
+    return { ok: false, error: err.message }
+  }
+  // The copy is complete: now the old folder can go.
+  try {
+    if (keep.length) {
+      for (const n of fs.readdirSync(from)) {
+        const p = path.join(from, n)
+        if (!keep.some((k) => same(k, p))) fs.rmSync(p, { recursive: true, force: true })
+      }
+    } else {
+      fs.rmSync(from, { recursive: true, force: true })
+    }
+  } catch (err) {
+    return { ok: true, leftover: err.message }
+  }
+  return { ok: true }
+}
+
+// Which folder to use on this start, moving first if a move is waiting.
+// Returns { root, moved?, moveError?, missing? }.
+function resolveDataRoot ({ pointerFile, defaultRoot }) {
+  const p = readPointer(pointerFile)
+  if (!p) return { root: defaultRoot }
+  if (p.moveFrom) {
+    const keep = same(p.moveFrom, defaultRoot) ? [pointerFile] : []
+    const r = moveData({ from: p.moveFrom, to: p.path, keep })
+    if (r.ok) {
+      if (same(p.path, defaultRoot)) clearPointer(pointerFile)
+      else writePointer(pointerFile, { path: p.path })
+      return { root: p.path, moved: true }
+    }
+    if (same(p.moveFrom, defaultRoot)) clearPointer(pointerFile)
+    else writePointer(pointerFile, { path: p.moveFrom })
+    return { root: p.moveFrom, moveError: r.error }
+  }
+  if (!fs.existsSync(p.path)) return { root: defaultRoot, missing: p.path }
+  return { root: p.path }
+}
+
+// Point every folder Electron writes to inside root. Call before app is ready.
+function useDataRoot (app, root) {
+  for (const [name, sub] of [['userData', ''], ['sessionData', ''], ['crashDumps', 'Crashpad'], ['logs', 'logs'], ['temp', 'temp']]) {
+    const dir = sub ? path.join(root, sub) : root
+    fs.mkdirSync(dir, { recursive: true })
+    app.setPath(name, dir)
+  }
+}
+
+module.exports = { POINTER_NAME, pointerPath, readPointer, writePointer, clearPointer, moveData, resolveDataRoot, useDataRoot, sizeOf, usable, same }

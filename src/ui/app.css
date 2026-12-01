@@ -1604,3 +1604,10 @@ h1, h2, h3, .brand, .new-sheet, .sheet-link.active, .empty h1, .title, .tab.acti
 .pdf-count { position: sticky; bottom: 8px; display: table; margin: 0 auto; padding: 4px 10px; border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
 .kind-pdf { color: #c2410c; }
 .kind-picture { color: #7e22ce; }
+
+/* Settings > This computer > Data folder (DataFolder.jsx). */
+.data-folder { margin-top: 12px; }
+.data-folder h4 { margin: 0 0 4px; font-size: 14px; }
+.data-folder p { margin: 4px 0; }
+.data-folder-path { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+.data-folder-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }

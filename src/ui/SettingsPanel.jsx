@@ -6,6 +6,7 @@ import { readPref, writePref } from './prefs.js'
 import { themePref, setThemePref } from './theme.js'
 
 import { AboutContent, BitcoinContent } from './About.jsx'
+import { DataFolder } from './DataFolder.jsx'
 
 const TITLES = { settings: 'Settings', about: 'About PearOffice', bitcoin: 'Bitcoin Lightning' }
 
@@ -114,6 +115,7 @@ export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnl
                     <span>Start when the computer starts<br /><span className='small muted'>Opens PearOffice hidden in the tray when you log in.</span></span>
                   </label>
                 )}
+                <DataFolder onError={onError} />
               </>
             )}
 
