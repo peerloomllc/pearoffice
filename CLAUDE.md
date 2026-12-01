@@ -416,7 +416,13 @@ test (`scripts/smoke-packaged.js`) run against the installed-layout app.
   (`scripts/zip-portable.js`): the unpacked app with a `portable` file beside
   PearOffice.exe, which makes it keep everything in `PearOffice Data` beside it,
   skip the pearoffice:// registration and start-at-login, and point updates at
-  the download (`desktop/portable.js`).
+  the download (`desktop/portable.js`). An installed copy can keep its data
+  in a folder you choose (Settings > This computer > Data folder,
+  `src/ui/DataFolder.jsx`; `desktop/data-folder.js`: the pointer
+  `%APPDATA%\pearoffice-desktop\data-location.json`, the move at start,
+  a missing folder asked about and never made empty;
+  proposals/2026-12-01-data-folder.md). Windows only;
+  `PEAROFFICE_DATA_FOLDER_ANY=1` turns it on elsewhere for testing.
 
 `scripts/stage-desktop.js` gathers the Bare runtime, the worklet bundle with
 the target's addons and the minified UI into `desktop/build/resources`, which

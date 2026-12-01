@@ -14,6 +14,7 @@ const { installMenuEntry } = require('./appimage')
 const { createFileWindows } = require('./file-windows')
 const { urlKind, openUrl } = require('./open-url')
 const { portableRoot, usePortableRoot } = require('./portable')
+const dataFolder = require('./data-folder')
 
 const SMOKE = !!process.env.PEAROFFICE_SMOKE
 
@@ -27,6 +28,17 @@ if (process.env.PEAROFFICE_DATA) app.setPath('userData', path.join(process.env.P
 // A portable copy (desktop/portable.js) keeps everything beside its exe.
 const PORTABLE = !SMOKE && !process.env.PEAROFFICE_DATA ? portableRoot({ app }) : null
 if (PORTABLE) usePortableRoot(app, PORTABLE)
+
+// An installed copy on Windows can keep its data in a folder you choose
+// (desktop/data-folder.js, proposals/2026-12-01-data-folder.md). A waiting
+// move runs here, before anything opens the old folder.
+// PEAROFFICE_DATA_FOLDER_ANY=1 turns it on elsewhere, for testing.
+const DATA_FOLDER_ON = !SMOKE && !process.env.PEAROFFICE_DATA && !PORTABLE &&
+  ((process.platform === 'win32' && app.isPackaged) || process.env.PEAROFFICE_DATA_FOLDER_ANY === '1')
+const DEFAULT_ROOT = app.getPath('userData')
+const POINTER = DATA_FOLDER_ON ? dataFolder.pointerPath(app.getPath('appData')) : null
+const DATA_ROOT = DATA_FOLDER_ON ? dataFolder.resolveDataRoot({ pointerFile: POINTER, defaultRoot: DEFAULT_ROOT }) : { root: DEFAULT_ROOT }
+if (DATA_FOLDER_ON && !DATA_ROOT.missing && !dataFolder.same(DATA_ROOT.root, DEFAULT_ROOT)) dataFolder.useDataRoot(app, DATA_ROOT.root)
 
 // One running copy per data folder: the worklet holds a lock on its store.
 if (!SMOKE && !app.requestSingleInstanceLock()) app.exit(0)
@@ -371,6 +383,43 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
   }
   // The smoke parts other than onboarding start with the tour already done.
   if (method === 'app:onboarding' && SMOKE && process.env.PEAROFFICE_NO_ONBOARDING === '1') return { done: true }
+  // Data folder (desktop/data-folder.js): where it is, picking a new one, moving.
+  if (method === 'app:dataFolder') {
+    if (!DATA_FOLDER_ON) return { available: false }
+    const here = app.getPath('userData')
+    return { available: true, path: here, isDefault: dataFolder.same(here, DEFAULT_ROOT), defaultPath: DEFAULT_ROOT, size: dataFolder.sizeOf(here, [POINTER]), moved: !!DATA_ROOT.moved, moveError: DATA_ROOT.moveError || null }
+  }
+  if (method === 'app:dataFolderPick') {
+    if (!DATA_FOLDER_ON) return { error: 'Not available here.' }
+    const here = app.getPath('userData')
+    const r = await dialog.showOpenDialog(sender, { title: 'Choose a folder for PearOffice\'s data', properties: ['openDirectory', 'createDirectory', 'promptToCreate'] })
+    if (r.canceled || !r.filePaths[0]) return { canceled: true }
+    const to = r.filePaths[0]
+    const rel = path.relative(here, to)
+    if (dataFolder.same(to, here) || (rel && !rel.startsWith('..') && !path.isAbsolute(rel))) return { error: 'Choose a folder outside the one PearOffice uses now.' }
+    if (!dataFolder.usable(to)) return { error: 'Choose an empty folder. ' + to + ' already has files in it.' }
+    const size = dataFolder.sizeOf(here, [POINTER])
+    try {
+      let probe = to
+      while (!fs.existsSync(probe)) probe = path.dirname(probe)
+      const st = fs.statfsSync(probe)
+      if (st.bavail * st.bsize < size * 1.1) return { error: 'That drive does not have room. PearOffice needs ' + Math.ceil(size * 1.1 / 1048576) + ' MB.' }
+    } catch {}
+    return { path: to, size }
+  }
+  if (method === 'app:dataFolderMove') {
+    if (!DATA_FOLDER_ON) return { error: 'Not available here.' }
+    const here = app.getPath('userData')
+    const to = args && args.toDefault ? DEFAULT_ROOT : String((args && args.path) || '')
+    if (!to || dataFolder.same(to, here)) return { error: 'Nothing to move.' }
+    if (!dataFolder.usable(to)) return { error: 'Choose an empty folder.' }
+    dataFolder.writePointer(POINTER, { path: to, moveFrom: here })
+    log('data folder: moving to', to, 'on restart')
+    // Close the stores properly, then start again to move.
+    quitting = true
+    setTimeout(() => { app.relaunch(); app.quit() }, 300)
+    return { ok: true }
+  }
   if (method === 'app:settings') return { ...settings, startAtLogin: settings.startAtLogin && loginItem.isEnabled(), portable: !!PORTABLE }
   if (method === 'app:setSetting') {
     const patch = {}
@@ -543,6 +592,34 @@ function createWindow () {
 }
 
 app.whenReady().then(async () => {
+  // The chosen data folder is not there (a drive unplugged): never start
+  // fresh, which would make a new identity. Ask instead.
+  if (DATA_ROOT.missing) {
+    const pick = dialog.showMessageBoxSync({
+      type: 'warning',
+      title: 'PearOffice',
+      message: 'PearOffice cannot find its data folder',
+      detail: DATA_ROOT.missing + '\n\nIf it is on a drive that is not plugged in, plug it in and try again.',
+      buttons: ['Try again', 'Use the default folder', 'Quit'],
+      defaultId: 0,
+      cancelId: 2
+    })
+    if (pick === 1) {
+      const sure = dialog.showMessageBoxSync({
+        type: 'warning',
+        title: 'PearOffice',
+        message: 'Use the default folder instead?',
+        detail: 'PearOffice will start with what is in ' + DEFAULT_ROOT + ', which is not the same as your files in ' + DATA_ROOT.missing + '. Nothing in that folder is changed.',
+        buttons: ['Use the default folder', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1
+      })
+      if (sure === 0) dataFolder.clearPointer(POINTER)
+    }
+    if (pick !== 2) app.relaunch()
+    app.exit(0)
+    return
+  }
   // An invite link in argv is a secret: log only that there is one.
   log('data', dataDir, 'argv', process.argv.slice(1).map((a) => String(a).startsWith('pearoffice://') ? 'pearoffice://...' : a).join(' '), 'stayRunning', stayRunning())
   // The UI needs no camera, microphone, location, notifications or the like.
