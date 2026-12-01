@@ -12,6 +12,10 @@ peer-to-peer apps.
 
 Downloads for Mac, Windows, Linux and Android are on the
 [releases page](https://github.com/peerloomllc/pearoffice/releases/latest).
+On Windows there are two: `PearOffice-Setup`, which asks where to install,
+and `PearOffice-<version>-win-portable.zip`, which runs from any folder or USB
+drive and keeps everything in a `PearOffice Data` folder beside it, with
+nothing written to AppData.
 The Android app is also on [Zapstore](https://zapstore.dev/apps/com.pearoffice).
 
 ---
@@ -114,6 +118,11 @@ Settings turns it off.
   and slide order. Tablets and computers have the full slide editor
 - **Windows shows a warning on install.** The Windows installer is not
   signed. Choose More info, then Run anyway
+- **Keeping your data on another drive (Windows).** An installed copy can
+  move its files and settings out of AppData: Settings, This computer, Data
+  folder. Only a small file saying where they are stays in AppData. Going
+  back to a version older than this after a move shows an empty PearOffice
+  until you move the data back
 
 ---
 
