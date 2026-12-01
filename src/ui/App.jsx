@@ -185,6 +185,8 @@ export function App () {
   const desktop = !!(window.pearoffice && window.pearoffice.platform === 'desktop')
   const [keepOnline, setKeepOnline] = useState(null)
   const [startAtLogin, setStartAtLogin] = useState(false)
+  // A portable Windows copy (desktop/portable.js) never starts at login.
+  const [portable, setPortable] = useState(false)
   // The first-run welcome and tour: null, or { tourOnly } while it is open.
   const [onboarding, setOnboarding] = useState(null)
   // After a restore from the recovery phrase: the identity is back, the
@@ -391,7 +393,7 @@ export function App () {
     call('app:onboarding').then((r) => { if (r && !r.done) setOnboarding({ tourOnly: false }) }).catch(() => {})
     call('app:welcomeBack').then((r) => setWelcomeBack(!!(r && r.show))).catch(() => {})
     call('app:restoreStatus').then((r) => setRestore(r || null)).catch(() => {})
-    if (desktop) call('app:settings').then((s) => { setKeepOnline(!!s.keepOnline); setStartAtLogin(!!s.startAtLogin) }).catch(() => {})
+    if (desktop) call('app:settings').then((s) => { setKeepOnline(!!s.keepOnline); setStartAtLogin(!!s.startAtLogin); setPortable(!!s.portable) }).catch(() => {})
     const offs = [
       // Android Back (mobile/App.js): close what is on top, then leave the
       // open file; on the file list, close the app.
@@ -787,6 +789,7 @@ export function App () {
           desktop={desktop}
           keepOnline={keepOnline}
           startAtLogin={startAtLogin}
+          portable={portable}
           onSetting={async (patch) => {
             const r = await call('app:setSetting', patch).catch((err) => { setError(err.message); return null })
             if (r) { setKeepOnline(!!r.keepOnline); setStartAtLogin(!!r.startAtLogin) }

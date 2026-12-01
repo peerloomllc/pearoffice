@@ -410,8 +410,13 @@ test (`scripts/smoke-packaged.js`) run against the installed-layout app.
   (`scripts/check-addons.js`, run for every platform). Before a release,
   `npm run dist:windows:vm` builds on the local libvirt VM `win11-pearguard`
   and runs the packaged smoke there (start it with `virsh -c qemu:///system
-  start win11-pearguard`, shut it down after). The app installs per user to
-  `%LOCALAPPDATA%\Programs\pearoffice-desktop\`.
+  start win11-pearguard`, shut it down after). The installer asks where to
+  install (default per user, `%LOCALAPPDATA%\Programs\pearoffice-desktop\`).
+  Both builds also make `PearOffice-<v>-win-portable.zip`
+  (`scripts/zip-portable.js`): the unpacked app with a `portable` file beside
+  PearOffice.exe, which makes it keep everything in `PearOffice Data` beside it,
+  skip the pearoffice:// registration and start-at-login, and point updates at
+  the download (`desktop/portable.js`).
 
 `scripts/stage-desktop.js` gathers the Bare runtime, the worklet bundle with
 the target's addons and the minified UI into `desktop/build/resources`, which

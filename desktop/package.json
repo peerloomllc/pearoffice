@@ -38,6 +38,7 @@
       "seeder-process.js",
       "file-windows.js",
       "open-url.js",
+      "portable.js",
       "paths.js",
       "login.js",
       "appimage.js",
@@ -121,8 +122,10 @@
       "artifactName": "PearOffice-Setup-${version}.${ext}"
     },
     "nsis": {
-      "oneClick": true,
-      "perMachine": false
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true
     }
   }
 }

@@ -13,6 +13,7 @@ const { startUpdates } = require('./updates')
 const { installMenuEntry } = require('./appimage')
 const { createFileWindows } = require('./file-windows')
 const { urlKind, openUrl } = require('./open-url')
+const { portableRoot, usePortableRoot } = require('./portable')
 
 const SMOKE = !!process.env.PEAROFFICE_SMOKE
 
@@ -22,6 +23,10 @@ const SMOKE = !!process.env.PEAROFFICE_SMOKE
 // a dev copy runs beside an installed PearOffice instead of handing over to
 // it.
 if (process.env.PEAROFFICE_DATA) app.setPath('userData', path.join(process.env.PEAROFFICE_DATA, 'electron'))
+
+// A portable copy (desktop/portable.js) keeps everything beside its exe.
+const PORTABLE = !SMOKE && !process.env.PEAROFFICE_DATA ? portableRoot({ app }) : null
+if (PORTABLE) usePortableRoot(app, PORTABLE)
 
 // One running copy per data folder: the worklet holds a lock on its store.
 if (!SMOKE && !app.requestSingleInstanceLock()) app.exit(0)
@@ -37,7 +42,7 @@ const TRAY_MAC = path.join(__dirname, 'build', 'trayTemplate.png')
 if (!SMOKE && process.platform === 'linux' && process.env.APPIMAGE) {
   try { installMenuEntry({ appImage: process.env.APPIMAGE, image: nativeImage.createFromPath(ICON) }) } catch (err) { console.error('[pearoffice] menu entry', err.message) }
 }
-if (app.isPackaged) app.setAsDefaultProtocolClient('pearoffice')
+if (app.isPackaged && !PORTABLE) app.setAsDefaultProtocolClient('pearoffice')
 
 let pendingLink = linkIn(process.argv)
 
@@ -52,7 +57,7 @@ function sendLink (url) {
 }
 
 const paths = resolvePaths({ packaged: app.isPackaged, resourcesPath: process.resourcesPath })
-const dataDir = process.env.PEAROFFICE_DATA || path.join(app.getPath('userData'), 'data')
+const dataDir = process.env.PEAROFFICE_DATA || (PORTABLE ? path.join(PORTABLE, 'data') : path.join(app.getPath('userData'), 'data'))
 
 let win = null
 let worklet = null
@@ -74,7 +79,7 @@ let settings = readSettings()
 // so a reinstalled or moved app points the entry at itself again.
 function syncLoginItem () {
   // Starting at login only makes sense while PearOffice stays running.
-  if (!stayRunning()) settings.startAtLogin = false
+  if (!stayRunning() || PORTABLE) settings.startAtLogin = false
   try {
     if (settings.startAtLogin) loginItem.setEnabled(true)
     else if (loginItem.isEnabled()) loginItem.setEnabled(false)
@@ -137,7 +142,7 @@ function setTrayMenu () {
   const u = updates && updates.state().update
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open PearOffice', click: showWindow },
-    ...(u && u.available ? [{ label: 'Update to ' + u.latest, click: () => { updates.apply(); showWindow() } }] : []),
+    ...(u && u.available ? [{ label: (PORTABLE ? 'Download ' : 'Update to ') + u.latest, click: () => { if (PORTABLE) { if (u.htmlUrl) shell.openExternal(u.htmlUrl) } else updates.apply(); showWindow() } }] : []),
     { type: 'separator' },
     { label: 'Quit PearOffice', click: () => app.quit() }
   ]))
@@ -366,7 +371,7 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
   }
   // The smoke parts other than onboarding start with the tour already done.
   if (method === 'app:onboarding' && SMOKE && process.env.PEAROFFICE_NO_ONBOARDING === '1') return { done: true }
-  if (method === 'app:settings') return { ...settings, startAtLogin: settings.startAtLogin && loginItem.isEnabled() }
+  if (method === 'app:settings') return { ...settings, startAtLogin: settings.startAtLogin && loginItem.isEnabled(), portable: !!PORTABLE }
   if (method === 'app:setSetting') {
     const patch = {}
     for (const k of Object.keys(DEFAULTS)) if (args && typeof args[k] === 'boolean') patch[k] = args[k]
@@ -554,7 +559,7 @@ app.whenReady().then(async () => {
   if (!SMOKE) log(win.isVisible() ? 'window shown' : 'started hidden in the tray')
   if (settings.runSeeder) startSeeder().catch((err) => log('seeder failed to start:', err.message))
   // Tell the windows too: the update bar otherwise asks only every 10 minutes.
-  updates = startUpdates({ app, log, onChange: () => { setTrayMenu(); sendAll({ name: 'app:updateChanged', data: {} }) } })
+  updates = startUpdates({ app, log, portable: !!PORTABLE, onChange: () => { setTrayMenu(); sendAll({ name: 'app:updateChanged', data: {} }) } })
   if (SMOKE) {
     // Downloads (Export) go straight to the smoke test's data folder.
     win.webContents.session.on('will-download', (_e, item) => {

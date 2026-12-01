@@ -551,11 +551,11 @@ else
       return "$_s"
     }
     _desktop "Windows (.exe, built and tested on the VM)" /tmp/pearoffice-build-windows.log _win_vm \
-      && DESKTOP_ARTIFACTS+=("$_DD/PearOffice-Setup-$_DV.exe") \
+      && DESKTOP_ARTIFACTS+=("$_DD/PearOffice-Setup-$_DV.exe" "$_DD/PearOffice-$_DV-win-portable.zip") \
       || DESKTOP_MISSING+=("Windows (/tmp/pearoffice-build-windows.log)")
   else
     _desktop "Windows (.exe, built with Wine, untested)" /tmp/pearoffice-build-windows.log npm run dist:windows \
-      && DESKTOP_ARTIFACTS+=("$_DD/PearOffice-Setup-$_DV.exe") \
+      && DESKTOP_ARTIFACTS+=("$_DD/PearOffice-Setup-$_DV.exe" "$_DD/PearOffice-$_DV-win-portable.zip") \
       || DESKTOP_MISSING+=("Windows (/tmp/pearoffice-build-windows.log)")
   fi
 fi

@@ -53,6 +53,7 @@ Set-Location desktop
 npx electron-builder --win --x64 --publish never $VERSION_ARG; if (\$LASTEXITCODE) { exit 1 }
 Set-Location ..
 node scripts/smoke-packaged.js desktop\\dist\\win-unpacked\\PearOffice.exe; if (\$LASTEXITCODE) { exit 1 }
+node scripts/zip-portable.js; if (\$LASTEXITCODE) { exit 1 }
 PSEOF
 )
 B64=$(printf '%s' "$PS" | iconv -t UTF-16LE | base64 -w0)
@@ -61,4 +62,5 @@ ssh -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$WIN" "
 echo "==> copy installer back"
 mkdir -p "$ROOT/desktop/dist"
 scp -q "$WIN:$DIR/pearoffice/desktop/dist/PearOffice-Setup-*.exe" "$ROOT/desktop/dist/"
-ls -la "$ROOT/desktop/dist/" | grep -i setup
+scp -q "$WIN:$DIR/pearoffice/desktop/dist/PearOffice-*-win-portable.zip" "$ROOT/desktop/dist/"
+ls -la "$ROOT/desktop/dist/" | grep -iE "setup|portable"
