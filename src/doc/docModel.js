@@ -8,16 +8,18 @@
 // first picture goes in, so documents without pictures still open in
 // builds that know only 1. 3 adds @ chips (chip nodes,
 // proposals/2026-10-26-document-chips.md), the same way, and 4 dropdowns
-// (dropdown nodes and the `lists` map, proposals/2026-10-29-document-dropdowns.md).
+// (dropdown nodes and the `lists` map, proposals/2026-10-29-document-dropdowns.md),
+// 5 picture groups (pictureGroup nodes, proposals/2026-12-01-picture-snapping.md).
 // VERSION is the newest this build knows.
 
 const Y = require('yjs')
 
-const VERSION = 4
+const VERSION = 5
 const FIRST_VERSION = 1
 const PICTURES_VERSION = 2
 const CHIPS_VERSION = 3
 const DROPDOWNS_VERSION = 4
+const PICTURE_GROUPS_VERSION = 5
 const FIELD = 'body'
 const IMAGE = 'image'
 
@@ -91,4 +93,4 @@ function plainText (doc) {
   return lines.join('\n')
 }
 
-module.exports = { VERSION, FIRST_VERSION, PICTURES_VERSION, CHIPS_VERSION, DROPDOWNS_VERSION, FIELD, IMAGE, capture, initDoc, body, version, raiseVersion, images, plainText }
+module.exports = { VERSION, FIRST_VERSION, PICTURES_VERSION, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, FIELD, IMAGE, capture, initDoc, body, version, raiseVersion, images, plainText }

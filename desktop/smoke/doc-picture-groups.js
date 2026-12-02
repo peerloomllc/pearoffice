@@ -1,0 +1,90 @@
+// Smoke test part "doc-picture-groups": snapping pictures into a group
+// (proposals/2026-12-01-picture-snapping.md). Three pictures on their own
+// lines; the second dragged to the first one's left half makes a group; the
+// third to the group's top right quarter; the zone label showing while
+// dragging; the move to schema version 5; one dragged back out onto the text.
+// PEAROFFICE_SMOKE_PICTURE_GROUP_SHOT=<png> saves the group.
+
+module.exports = async function docPictureGroups (t) {
+  const { js, step, waitFor, result, sleep } = t
+
+  await js("document.querySelector('.sidebar .new-sheet').click()")
+  await waitFor('kind choices', "!!document.querySelector('.kind-choice.kind-doc:not(:disabled)')")
+  await js("document.querySelector('.kind-choice.kind-doc').click()")
+  await waitFor('doc editor', "!!document.querySelector('.doc-body[contenteditable=\"true\"]')")
+  const id = await js("window.pearoffice.call('sheet:list', {}).then((l) => l.find((x) => x.kind === 'doc').sheetId)")
+
+  const add = (color) => js(`(async () => {
+    const c = document.createElement('canvas')
+    c.width = 300; c.height = 200
+    const g = c.getContext('2d')
+    g.fillStyle = ${JSON.stringify(color)}; g.fillRect(0, 0, 300, 200)
+    g.fillStyle = '#ffffff'; g.fillRect(20, 20, 60, 40)
+    const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'))
+    const dt = new DataTransfer()
+    dt.items.add(new File([blob], 'p.png', { type: 'image/png' }))
+    const ed = document.querySelector('.doc-body').editor
+    ed.commands.insertContentAt(ed.state.doc.content.size, { type: 'paragraph' })
+    ed.commands.focus('end')
+    const input = document.querySelector('.doc-tools .picture-input')
+    input.files = dt.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+  for (const [i, color] of ['#3b6e22', '#2a5d9a', '#b0482a'].entries()) {
+    await add(color)
+    await waitFor('picture ' + (i + 1), `document.querySelectorAll('.doc-body .doc-picture-frame img:not([hidden])').length === ${i + 1}`)
+  }
+  step('three pictures')
+
+  // Drag picture n (in document order) to a point inside element `to`
+  // given as shares of its box (fx, fy). Returns the zone label shown.
+  const drag = (n, to, fx, fy) => js(`(async () => {
+    const frames = document.querySelectorAll('.doc-body .doc-picture-frame')
+    const f = frames[${n}].getBoundingClientRect()
+    const target = ${to}.getBoundingClientRect()
+    const x0 = f.left + f.width / 2, y0 = f.top + f.height / 2
+    const x = target.left + target.width * ${fx}, y = target.top + target.height * ${fy}
+    const o = (x, y) => ({ bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0, pointerType: 'mouse' })
+    frames[${n}].dispatchEvent(new PointerEvent('pointerdown', o(x0, y0)))
+    window.dispatchEvent(new PointerEvent('pointermove', o(x0 + 10, y0 + 10)))
+    window.dispatchEvent(new PointerEvent('pointermove', o(x, y)))
+    await new Promise((r) => setTimeout(r, 50))
+    const z = document.querySelector('.dpg-zone')
+    const label = z && !z.hidden ? z.textContent : null
+    window.dispatchEvent(new PointerEvent('pointerup', o(x, y)))
+    return label
+  })()`)
+  const layout = "(() => { const out = []; document.querySelector('.doc-body').editor.state.doc.forEach((n) => { if (n.type.name === 'pictureGroup') { const k = []; n.forEach((c) => k.push([c.attrs.col, c.attrs.row, c.attrs.colSpan, c.attrs.rowSpan].join(','))); out.push(n.attrs.cols + 'x' + n.attrs.rows + ':' + k.join(' ')) } else if (n.type.name === 'image') out.push('pic') }); return out.join(' | ') })()"
+
+  // The second picture to the first one's left side.
+  const first = "document.querySelectorAll('.doc-body .doc-picture-frame')[0]"
+  const label1 = await drag(1, first, 0.08, 0.5)
+  await waitFor('group made', "!!document.querySelector('.doc-body .doc-picture-group')")
+  const l1 = await js(layout)
+  if (label1 !== 'Left half' || l1 !== '2x1:1,0,1,1 0,0,1,1 | pic') throw new Error('first drop: ' + JSON.stringify({ label1, l1 }))
+  step('left half makes a group')
+
+  // The third picture to the group's top right corner.
+  const group = "document.querySelector('.doc-body .doc-picture-group')"
+  const label2 = await drag(2, group, 0.95, 0.06)
+  await waitFor('three in the group', "document.querySelectorAll('.doc-body .doc-picture-group .doc-picture-frame').length === 3")
+  const l2 = await js(layout)
+  if (label2 !== 'Top right quarter' || l2 !== '2x2:1,1,1,1 0,0,1,2 1,0,1,1') throw new Error('second drop: ' + JSON.stringify({ label2, l2 }))
+  step('top right quarter')
+  await waitFor('version 5', `window.pearoffice.call('doc:state', { sheetId: ${JSON.stringify(id)}, withState: false }).then((s) => s.version === 5)`)
+  step('schema version 5')
+  await t.shot('PEAROFFICE_SMOKE_PICTURE_GROUP_SHOT', 300)
+
+  // One back out onto the text under the group.
+  await js("(() => { const ed = document.querySelector('.doc-body').editor; for (const text of ['One', 'Two', 'Three', 'Below the pictures']) ed.commands.insertContentAt(ed.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text }] }) })()")
+  await sleep(100)
+  const para = "[...document.querySelectorAll('.doc-body p')].find((p) => p.textContent === 'Below the pictures')"
+  const label3 = await drag(2, para, 0.5, 0.5)
+  await sleep(300)
+  result.afterOut = { label3, layout: await js(layout) }
+  await waitFor('two left in the group', "document.querySelectorAll('.doc-body .doc-picture-group .doc-picture-frame').length === 2 && document.querySelectorAll('.doc-body .doc-picture-frame').length === 3")
+  result.pictureGroups = await js(layout)
+  step('dragged out onto the text')
+  await sleep(600)
+  return true
+}

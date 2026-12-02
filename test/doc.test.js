@@ -194,6 +194,15 @@ test('documents', async (t) => {
     assert.deepEqual(await call(editor, 'doc:useChips', { sheetId }), { version: 4 })
   })
 
+  // Picture groups (proposals/2026-12-01-picture-snapping.md).
+  await t.test('the first picture group moves the document to version 5, and a viewer cannot', async () => {
+    await assert.rejects(call(viewer, 'doc:usePictureGroups', { sheetId }), /view this file but not edit/)
+    assert.deepEqual(await call(editor, 'doc:usePictureGroups', { sheetId }), { version: 5 })
+    await waitFor('owner sees version 5', async () => (await call(owner, 'doc:state', { sheetId, withState: false })).version === 5)
+    assert.equal((await call(owner, 'doc:state', { sheetId, withState: false })).newer, false)
+    assert.deepEqual(await call(editor, 'doc:useDropdowns', { sheetId }), { version: 5 })
+  })
+
   await t.test('renaming a document', async () => {
     await call(editor, 'file:setTitle', { sheetId, title: 'Meeting notes' })
     await waitFor('owner sees the title', async () => (await call(owner, 'doc:state', { sheetId })).title === 'Meeting notes')
