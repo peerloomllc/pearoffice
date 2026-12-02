@@ -1,6 +1,6 @@
 # Snapping pictures into a layout
 
-**Status:** draft for Tim, 2026-12-01. Mockup to try:
+**Status:** open questions answered by Tim 2026-12-01; waiting for approval. Mockup to try:
 https://claude.ai/artifact/XkYEYxkjozX3fjaCYo9p6T
 
 **Goal:** in a document, dragging pictures arranges them the way Windows
@@ -110,15 +110,12 @@ without groups stay at their version.
 Revert the PR. Version 5 documents then open read-only on that build, as
 an older build would; nothing else changes.
 
-## Open questions
+## Decided
 
-1. A picture in a group fills its space and gets cropped, or shows whole
-   with bars? Recommended: fill and crop, with Show whole picture in the
-   menu, since cropped grids look tidier.
-2. Phones: arranging by drag in the first version, or show groups on
-   phones and arrange only on computers at first? Recommended: both
-   together, since the drop rules are the same code.
-3. Largest grid: 6 by 6 (36 pictures)? Recommended: yes; past that the
-   pictures are too small to see on a page.
-4. Gap between pictures: a fixed small gap, or a setting (none, small,
-   large)? Recommended: fixed small gap now; a setting only if asked.
+Tim answered the open questions 2026-12-01:
+
+1. A picture in a group fills its space and is cropped; Show whole
+   picture is in the picture menu.
+2. Phones arrange by long-press and drag in the first version.
+3. The largest grid is 6 by 6.
+4. A fixed small gap between pictures; no setting for now.
