@@ -161,3 +161,14 @@ test('exports: crop edges, group boxes and fitting inside', async () => {
   assert.equal(g.groupBoxes({ height: 50 }, { cols: 1, rows: 1, items: [] }, 600).height, 300)
   assert.deepEqual(g.fitInside(400, 200, 100, 100), { w: 100, h: 50 })
 })
+
+test('a move inside the group lands where the zone showed, leaving empty space', async () => {
+  const g = await load()
+  let l = g.addEdge(g.placeIn(one(), 'b', Q.l), 'c', 'right') // bac
+  l = g.placeIn(l, 'c', Q.tl)
+  // the top left quarter is half the width, as previewed; the column c
+  // left stays as empty space instead of stretching the others
+  assert.equal(grid(l), 'ccca../bb.a..')
+  // taking a picture out still closes up
+  assert.equal(grid(g.removeItem(l, 'a')), 'ccc/bb.')
+})

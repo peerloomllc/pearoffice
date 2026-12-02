@@ -5,6 +5,7 @@
 
 import { PictureGroup } from './extensions.js'
 import { normalize, placeIn, addEdge, fillCell, swap, removeItem, zoneAt, freeCells } from './pictureGroup.js'
+import { haptic } from '../haptic.js'
 
 const GRID_KEYS = ['col', 'row', 'colSpan', 'rowSpan']
 const DRAG_PX = 6
@@ -188,6 +189,7 @@ function drop (view, from, target, x, y) {
 }
 
 function removeFrom (tr, schema, from) {
+  if (from.pos == null) return // a new picture, not in the document yet
   if (!from.group) { tr.delete(from.pos, from.pos + from.node.nodeSize); return }
   const g = from.group.node
   const left = removeItem(groupLayout(g), from.index)
@@ -197,73 +199,170 @@ function removeFrom (tr, schema, from) {
   else tr.delete(from.group.pos, from.group.pos + g.nodeSize)
 }
 
-// Start watching a press on a picture; past a few pixels it becomes a drag
-// that shows the zones, and the drop snaps the picture there.
+// The green area and its label, over the target.
+function zoneBox () {
+  const zone = document.createElement('div')
+  zone.className = 'dpg-zone'
+  const label = document.createElement('b')
+  zone.append(label)
+  zone.hidden = true
+  document.body.append(zone)
+  return {
+    el: zone,
+    show (target) {
+      if (!target) { zone.hidden = true; return }
+      const [a, b, c, d] = target.zone.box
+      const r = target.box
+      Object.assign(zone.style, { left: r.left + a * r.width + 'px', top: r.top + b * r.height + 'px', width: (c - a) * r.width + 'px', height: (d - b) * r.height + 'px' })
+      label.textContent = target.zone.label
+      zone.hidden = false
+    },
+    remove () { zone.remove() }
+  }
+}
+
+// Files dragged in from the computer: the zones show over pictures and
+// groups as they would for a picture already in the document, and the drop
+// is remembered by its block and zone while the files are stored.
+const NEW = { pos: null, node: null, group: null, index: null }
+let fileZone = null
+export function fileDragOver (view, event) {
+  const t = targetAt(view, event.clientX, event.clientY, NEW)
+  if (!fileZone) fileZone = zoneBox()
+  fileZone.show(t)
+  return t
+}
+export function fileDragEnd () {
+  if (fileZone) fileZone.remove()
+  fileZone = null
+}
+export function fileDropTarget (view, event) {
+  const t = targetAt(view, event.clientX, event.clientY, NEW)
+  fileDragEnd()
+  return t ? { el: t.el, zone: t.zone } : null
+}
+
+// Put a new picture node into a remembered drop: the zone if it still fits,
+// else the group's first empty space, else a new column. False if the
+// block is gone.
+export function dropNewPicture (view, aim, node) {
+  const pos = posOf(view, aim.el)
+  if (pos == null) return false
+  const cur = view.state.doc.nodeAt(pos)
+  if (!cur) return false
+  const isGroup = cur.type.name === 'pictureGroup'
+  const layout = isGroup ? groupLayout(cur) : normalize({ cols: 1, rows: 1, items: [{ key: 0 }] })
+  const from = { ...NEW, node }
+  const base = { el: aim.el, pos, node: cur, isGroup, layout, key: 'new' }
+  for (const zone of [aim.zone, ...freeCells(layout).slice(0, 1).map((c) => ({ kind: 'cell', col: c.col, row: c.row })), { kind: 'edge', side: 'right' }]) {
+    if (dropLayout({ ...base, zone })) return drop(view, from, { ...base, zone })
+  }
+  return false
+}
+
+// A drag of a picture already in the document: the ghost under the pointer,
+// the zones, and the drop. `at` is where it started.
+function dragSession (view, getPos, img) {
+  const pos = getPos()
+  if (typeof pos !== 'number') return null
+  const node = view.state.doc.nodeAt(pos)
+  if (!node) return null
+  const $p = view.state.doc.resolve(pos)
+  const inGroup = $p.parent.type.name === 'pictureGroup'
+  const from = { pos, node, group: inGroup ? { pos: $p.before(), node: $p.parent } : null, index: inGroup ? $p.index() : null }
+  const ghost = document.createElement('div')
+  ghost.className = 'dpg-ghost'
+  if (img && img.src) { const i = document.createElement('img'); i.src = img.src; i.alt = ''; ghost.append(i) }
+  document.body.append(ghost)
+  const zone = zoneBox()
+  document.body.classList.add('dpg-dragging')
+  let target = null
+  return {
+    move (x, y) {
+      ghost.style.left = x + 'px'
+      ghost.style.top = y + 'px'
+      const t = targetAt(view, x, y, from)
+      if ((t && t.zone.label) !== (target && target.zone.label)) haptic('select')
+      target = t
+      zone.show(target)
+    },
+    end (x, y, cancel) {
+      ghost.remove()
+      zone.remove()
+      document.body.classList.remove('dpg-dragging')
+      if (!cancel) drop(view, from, target, x, y)
+    }
+  }
+}
+
+// Start watching a mouse press on a picture; past a few pixels it becomes a
+// drag that shows the zones, and the drop snaps the picture there.
 export function pressPicture (editor, getPos, event, img) {
   if (!editor.isEditable || event.button > 0 || event.pointerType === 'touch') return
   const view = editor.view
   const x0 = event.clientX
   const y0 = event.clientY
-  let ghost = null
-  let zone = null
-  let label = null
-  let from = null
-  let target = null
-
-  const begin = () => {
-    const pos = getPos()
-    if (typeof pos !== 'number') return false
-    const node = view.state.doc.nodeAt(pos)
-    if (!node) return false
-    const $p = view.state.doc.resolve(pos)
-    const inGroup = $p.parent.type.name === 'pictureGroup'
-    from = { pos, node, group: inGroup ? { pos: $p.before(), node: $p.parent } : null, index: inGroup ? $p.index() : null }
-    ghost = document.createElement('div')
-    ghost.className = 'dpg-ghost'
-    if (img && img.src) { const i = document.createElement('img'); i.src = img.src; i.alt = ''; ghost.append(i) }
-    zone = document.createElement('div')
-    zone.className = 'dpg-zone'
-    label = document.createElement('b')
-    zone.append(label)
-    zone.hidden = true
-    document.body.append(ghost, zone)
-    document.body.classList.add('dpg-dragging')
-    return true
-  }
+  let session = null
   const move = (e) => {
-    if (!from) {
+    if (!session) {
       if (Math.hypot(e.clientX - x0, e.clientY - y0) < DRAG_PX) return
-      if (!begin()) return finish()
+      session = dragSession(view, getPos, img)
+      if (!session) return finish()
     }
     e.preventDefault()
-    ghost.style.left = e.clientX + 'px'
-    ghost.style.top = e.clientY + 'px'
-    target = targetAt(view, e.clientX, e.clientY, from)
-    if (!target) { zone.hidden = true; return }
-    const [a, b, c, d] = target.zone.box
-    const r = target.box
-    Object.assign(zone.style, { left: r.left + a * r.width + 'px', top: r.top + b * r.height + 'px', width: (c - a) * r.width + 'px', height: (d - b) * r.height + 'px' })
-    label.textContent = target.zone.label
-    zone.hidden = false
+    session.move(e.clientX, e.clientY)
   }
   const finish = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('keydown', key)
-    if (ghost) ghost.remove()
-    if (zone) zone.remove()
-    document.body.classList.remove('dpg-dragging')
   }
-  const up = (e) => {
-    const was = from
-    const t = target
-    finish()
-    if (was) drop(view, was, t, e.clientX, e.clientY)
-  }
-  const key = (e) => { if (e.key === 'Escape') { from = null; finish() } }
+  const up = (e) => { finish(); if (session) session.end(e.clientX, e.clientY) }
+  const key = (e) => { if (e.key === 'Escape') { finish(); if (session) session.end(0, 0, true) } }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
   window.addEventListener('keydown', key)
+}
+
+// Phones: a long press on a picture picks it up (with a buzz), then it
+// drags like the mouse. Moving before the press is long enough scrolls the
+// page as usual.
+const LONG_MS = 450
+export function touchPicture (editor, getPos, event, img) {
+  if (!editor.isEditable || event.touches.length !== 1) return
+  const view = editor.view
+  const t0 = event.touches[0]
+  const x0 = t0.clientX
+  const y0 = t0.clientY
+  let session = null
+  let last = { x: x0, y: y0 }
+  const timer = setTimeout(() => {
+    session = dragSession(view, getPos, img)
+    if (!session) return finish()
+    haptic('medium')
+    session.move(last.x, last.y)
+  }, LONG_MS)
+  const move = (e) => {
+    const t = e.touches[0]
+    last = { x: t.clientX, y: t.clientY }
+    if (!session) {
+      if (Math.hypot(last.x - x0, last.y - y0) > 8) finish() // a scroll
+      return
+    }
+    e.preventDefault()
+    session.move(last.x, last.y)
+  }
+  const finish = () => {
+    clearTimeout(timer)
+    window.removeEventListener('touchmove', move)
+    window.removeEventListener('touchend', up)
+    window.removeEventListener('touchcancel', cancel)
+  }
+  const up = (e) => { finish(); if (session) { e.preventDefault(); session.end(last.x, last.y) } }
+  const cancel = () => { finish(); if (session) session.end(0, 0, true) }
+  window.addEventListener('touchmove', move, { passive: false })
+  window.addEventListener('touchend', up, { passive: false })
+  window.addEventListener('touchcancel', cancel)
 }
 
 // Delete the picture at pos; a group left with one picture becomes a plain
