@@ -62,11 +62,12 @@ function grow (l, t) {
   }
 }
 
-// Close up empty columns and rows, use the fewest cells, and make a single
-// picture fill the group.
-function tidy (l) {
+// Use the fewest cells and make a single picture fill the group; with
+// `collapse`, close up empty columns and rows too. A drop into the group
+// keeps them as empty spaces, so the picture lands where the zone showed.
+function tidy (l, collapse = false) {
   if (!l.items.length) return { cols: 1, rows: 1, items: [] }
-  for (const [pos, span, n] of [['col', 'colSpan', 'cols'], ['row', 'rowSpan', 'rows']]) {
+  for (const [pos, span, n] of collapse ? [['col', 'colSpan', 'cols'], ['row', 'rowSpan', 'rows']] : []) {
     for (let i = l[n] - 1; i >= 0; i--) {
       if (l.items.some((t) => t[pos] <= i && i < t[pos] + t[span])) continue
       for (const t of l.items) if (t[pos] > i) t[pos]--
@@ -152,7 +153,7 @@ export function addEdge (layout, key, side) {
   const l = copy(layout)
   const self = l.items.find((t) => t.key === key)
   l.items = l.items.filter((t) => t.key !== key)
-  const base = tidy(l)
+  const base = tidy(l, true)
   if (!base.items.length) return tidy({ cols: 1, rows: 1, items: [{ ...(self || {}), key, col: 0, row: 0, colSpan: 1, rowSpan: 1 }] })
   const t = { ...(self || {}), key }
   if (side === 'left' || side === 'right') {
@@ -197,7 +198,7 @@ export function swap (layout, a, b) {
 export function removeItem (layout, key) {
   const l = copy(layout)
   l.items = l.items.filter((t) => t.key !== key)
-  return tidy(l)
+  return tidy(l, true)
 }
 
 const NAMES = { l: 'Left half', r: 'Right half', t: 'Top half', b: 'Bottom half', tl: 'Top left quarter', tr: 'Top right quarter', bl: 'Bottom left quarter', br: 'Bottom right quarter' }

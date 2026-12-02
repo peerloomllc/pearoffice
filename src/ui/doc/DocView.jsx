@@ -28,7 +28,7 @@ import { untitled } from '../Files.jsx'
 import { useToolOverflow } from '../toolOverflow.jsx'
 import { Outline } from './Outline.jsx'
 import { documentExtensions, FindReplace, findKey, changeCaseCommand, LINE_HEIGHTS, SIZES, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION } from './extensions.js'
-import { PictureGroupView, addsPictureGroup, deletePicture } from './pictureDrag.js'
+import { PictureGroupView, addsPictureGroup, deletePicture, fileDragOver, fileDragEnd, fileDropTarget, dropNewPicture } from './pictureDrag.js'
 import { cropStyle } from './pictureGroup.js'
 import { PictureView, pictureCache, preparePicture, isPicture, toB64, fromB64, noteCopied, pictureClipboard, foreignPictures, adoptPictures } from './pictures.js'
 import {
@@ -302,7 +302,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
   // Pictures from a file, the clipboard or a drop: shrunk, stored, then put
   // in at `at` (or the cursor).
   const addRef = useRef(null)
-  addRef.current = async (files, at = null) => {
+  addRef.current = async (files, at = null, aim = null) => {
     const list = [...files].filter((f) => isPicture(f.type))
     if (!list.length) { showToast.current('This kind of picture cannot be added.'); return }
     for (const file of list) {
@@ -311,7 +311,11 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         const a = await call('doc:addPicture', { sheetId, bytes: toB64(p.bytes), mime: p.mime, width: p.w, height: p.h })
         pictures.put(a.ref, p.bytes, p.mime)
         const node = { type: 'image', attrs: { ref: a.ref, hash: a.hash, mime: a.mime, w: a.w, h: a.h } }
-        const c = editorRef.current.chain().focus()
+        // Dropped on a picture or a group: snapped there, the next files
+        // into its empty spaces or new columns.
+        const ed = editorRef.current
+        if (aim && dropNewPicture(ed.view, aim, ed.schema.nodeFromJSON(node))) continue
+        const c = ed.chain().focus()
         ;(at === null ? c.insertContent(node) : c.insertContentAt(at, node)).run()
       } catch (err) { showToast.current(err.message) }
     }
@@ -369,7 +373,25 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       },
       // Pictures copied from here say which file they came from.
       clipboardSerializer: pictureClipboard(() => editorRef.current.schema, sheetId),
-      handleDOMEvents: { copy: noteCopy, cut: noteCopy },
+      handleDOMEvents: {
+        copy: noteCopy,
+        cut: noteCopy,
+        // Files dragged over a picture or a group show the snap zones
+        // (proposals/2026-12-01-picture-snapping.md).
+        dragover: (view, e) => { if (canEditRef.current && [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) fileDragOver(view, e); return false },
+        dragleave: (view, e) => { if (!e.relatedTarget || !view.dom.contains(e.relatedTarget)) fileDragEnd(); return false },
+        // A drop on a picture or a group, even just outside the text (the
+        // edges), is ours; anywhere else the editor's handleDrop below.
+        drop: (view, e) => {
+          const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]
+          if (!files.length || !canEditRef.current) return false
+          const aim = fileDropTarget(view, e)
+          if (!aim) return false
+          e.preventDefault()
+          addRef.current(files, null, aim)
+          return true
+        }
+      },
       // A copied picture (a screenshot, say) or a picture file. Pictures
       // copied from another document are stored again in this one.
       handlePaste: (view, event) => {
@@ -398,8 +420,9 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         if (moved || !files.length) return false
         event.preventDefault()
         if (!canEditRef.current) return true
+        const aim = fileDropTarget(view, event)
         const at = view.posAtCoords({ left: event.clientX, top: event.clientY })
-        addRef.current(files, at ? at.pos : null)
+        addRef.current(files, at ? at.pos : null, aim)
         return true
       }
     },

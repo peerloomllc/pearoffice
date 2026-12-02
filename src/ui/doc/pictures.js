@@ -6,7 +6,7 @@ import { DOMSerializer } from '@tiptap/pm/model'
 import { Picture } from './extensions.js'
 import { call } from '../bridge.js'
 import { cropStyle, panCrop, cleanCrop, ZOOM_MIN, ZOOM_MAX } from './pictureGroup.js'
-import { pressPicture } from './pictureDrag.js'
+import { pressPicture, touchPicture } from './pictureDrag.js'
 
 export const MAX_BYTES = 1024 * 1024 // src/worklet/pictures.js
 export const TOO_BIG = 'This picture is too big to add, even after shrinking it. Try a smaller one.'
@@ -330,6 +330,10 @@ export const PictureView = Picture.extend({
       // Dragging the picture snaps it into a group or onto the text
       // (pictureDrag.js); the browser's own drag is off.
       dom.addEventListener('dragstart', (e) => e.preventDefault())
+      // Phones pick a picture up by a long press (pictureDrag.js), so the
+      // browser's own long-press menu stays away.
+      frame.addEventListener('touchstart', (e) => { if (e.target !== handle) touchPicture(editor, getPos, e, img) }, { passive: true })
+      frame.addEventListener('contextmenu', (e) => { if (editor.isEditable) e.preventDefault() })
       const selected = () => dom.classList.contains('ProseMirror-selectednode')
       const commit = (attrs) => {
         const pos = getPos()

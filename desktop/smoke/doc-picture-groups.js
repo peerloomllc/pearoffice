@@ -3,7 +3,9 @@
 // lines; the second dragged to the first one's left half makes a group; the
 // third to the group's top right quarter; the zone label showing while
 // dragging; the move to schema version 5; crop and zoom on one picture (drag
-// inside, wheel, slider, Show whole, Reset); one dragged back out onto the text.
+// inside, wheel, slider, Show whole, Reset); a file dropped past the right
+// edge as a new column; a long press drag as on a phone; one dragged back
+// out onto the text.
 // PEAROFFICE_SMOKE_PICTURE_GROUP_SHOT=<png> saves the group.
 
 module.exports = async function docPictureGroups (t) {
@@ -102,6 +104,51 @@ module.exports = async function docPictureGroups (t) {
   await waitFor('reset', `(() => { const a = ${attrsOf(1)} || {}; return !a.fit && !a.zoom && a.focusX == null })()`)
   step('crop and zoom')
 
+  // A file from the computer dropped just past the group's right edge: a
+  // new column, the zone showing while it is over the group.
+  const fileLabel = await js(`(async () => {
+    const c = document.createElement('canvas')
+    c.width = 200; c.height = 300
+    const g = c.getContext('2d')
+    g.fillStyle = '#8a3aa0'; g.fillRect(0, 0, 200, 300)
+    const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'))
+    const dt = new DataTransfer()
+    dt.items.add(new File([blob], 'drop.png', { type: 'image/png' }))
+    const r = document.querySelector('.doc-body .doc-picture-group').getBoundingClientRect()
+    const o = { bubbles: true, cancelable: true, clientX: r.right + 10, clientY: r.top + r.height / 2, dataTransfer: dt }
+    const body = document.querySelector('.doc-body')
+    body.dispatchEvent(new DragEvent('dragover', o))
+    const z = document.querySelector('.dpg-zone')
+    const label = z && !z.hidden ? z.textContent : null
+    body.dispatchEvent(new DragEvent('drop', o))
+    return label
+  })()`)
+  await waitFor('dropped file in the group', "document.querySelectorAll('.doc-body .doc-picture-group .doc-picture-frame').length === 4")
+  const l3 = await js(layout)
+  if (fileLabel !== 'New column' || l3 !== '3x2:1,1,1,1 0,0,1,2 1,0,1,1 2,0,1,2') throw new Error('file drop: ' + JSON.stringify({ fileLabel, l3 }))
+  step('file dropped as a new column')
+
+  // A long press on the new picture picks it up, as on a phone; it goes to
+  // the group's top left quarter.
+  await js(`(async () => {
+    const f = document.querySelectorAll('.doc-body .doc-picture-group .doc-picture-frame')[3]
+    const g = document.querySelector('.doc-body .doc-picture-group').getBoundingClientRect()
+    const r = f.getBoundingClientRect()
+    const touch = (x, y) => new Touch({ identifier: 1, target: f, clientX: x, clientY: y })
+    const ev = (type, t, list) => new TouchEvent(type, { bubbles: true, cancelable: true, touches: list, targetTouches: list, changedTouches: [t] })
+    const t0 = touch(r.left + r.width / 2, r.top + r.height / 2)
+    f.dispatchEvent(ev('touchstart', t0, [t0]))
+    await new Promise((res) => setTimeout(res, 600))
+    const t1 = touch(g.left + g.width * 0.05, g.top + g.height * 0.05)
+    window.dispatchEvent(ev('touchmove', t1, [t1]))
+    window.dispatchEvent(ev('touchend', t1, []))
+  })()`)
+  // A quarter of three columns is one and a half: the grid doubles to fit.
+  result.afterTouch = await js(layout)
+  await waitFor('long press moved it', `(${layout}).split(' ')[3] === '0,0,3,1'`)
+  result.afterTouch = await js(layout)
+  step('long press drag')
+
   // One back out onto the text under the group.
   await js("(() => { const ed = document.querySelector('.doc-body').editor; for (const text of ['One', 'Two', 'Three', 'Below the pictures']) ed.commands.insertContentAt(ed.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text }] }) })()")
   await sleep(100)
@@ -109,7 +156,7 @@ module.exports = async function docPictureGroups (t) {
   const label3 = await drag(2, para, 0.5, 0.5)
   await sleep(300)
   result.afterOut = { label3, layout: await js(layout) }
-  await waitFor('two left in the group', "document.querySelectorAll('.doc-body .doc-picture-group .doc-picture-frame').length === 2 && document.querySelectorAll('.doc-body .doc-picture-frame').length === 3")
+  await waitFor('three left in the group', "document.querySelectorAll('.doc-body .doc-picture-group .doc-picture-frame').length === 3 && document.querySelectorAll('.doc-body .doc-picture-frame').length === 4")
   result.pictureGroups = await js(layout)
   step('dragged out onto the text')
   await sleep(600)
