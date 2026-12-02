@@ -265,3 +265,17 @@ export function pressPicture (editor, getPos, event, img) {
   window.addEventListener('pointerup', up)
   window.addEventListener('keydown', key)
 }
+
+// Delete the picture at pos; a group left with one picture becomes a plain
+// picture again.
+export function deletePicture (view, pos) {
+  const { state } = view
+  const node = state.doc.nodeAt(pos)
+  if (!node) return
+  const $p = state.doc.resolve(pos)
+  const tr = state.tr
+  if ($p.parent.type.name === 'pictureGroup') removeFrom(tr, state.schema, { pos, node, group: { pos: $p.before(), node: $p.parent }, index: $p.index() })
+  else tr.delete(pos, pos + node.nodeSize)
+  view.dispatch(tr)
+  view.focus()
+}

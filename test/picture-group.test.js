@@ -131,3 +131,17 @@ test('crop: in range, and the picture always covers its space', async () => {
     assert.ok(k.left <= 0 && k.top <= 0 && k.left + k.width >= 99.999 && k.top + k.height >= 99.999)
   }
 })
+
+test('dragging the crop moves the picture with the pointer, up to its edge', async () => {
+  const g = await load()
+  // a wide picture in a square: dragging right shows more of the left side
+  const c = g.panCrop({ zoom: 100, focusX: 50, focusY: 50 }, 400, 200, 100, 100, 20, 0)
+  assert.ok(c.focusX < 50)
+  const before = g.cropRect({ focusX: 50 }, 400, 200, 100, 100).left
+  const after = g.cropRect(c, 400, 200, 100, 100).left
+  assert.ok(Math.abs(after - before - 20) < 1.5)
+  // far past the edge stops at the edge
+  assert.equal(g.panCrop({ focusX: 50 }, 400, 200, 100, 100, 500, 0).focusX, 0)
+  // no room to move up or down at 100%: the height stays put
+  assert.equal(g.panCrop({ focusY: 50 }, 400, 200, 100, 100, 0, 30).focusY, 50)
+})

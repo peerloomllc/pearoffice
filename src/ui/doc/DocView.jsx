@@ -28,7 +28,8 @@ import { untitled } from '../Files.jsx'
 import { useToolOverflow } from '../toolOverflow.jsx'
 import { Outline } from './Outline.jsx'
 import { documentExtensions, FindReplace, findKey, changeCaseCommand, LINE_HEIGHTS, SIZES, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION } from './extensions.js'
-import { PictureGroupView, addsPictureGroup } from './pictureDrag.js'
+import { PictureGroupView, addsPictureGroup, deletePicture } from './pictureDrag.js'
+import { cropStyle } from './pictureGroup.js'
 import { PictureView, pictureCache, preparePicture, isPicture, toB64, fromB64, noteCopied, pictureClipboard, foreignPictures, adoptPictures } from './pictures.js'
 import {
   ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextUnderline, TextStrikethrough, TextAUnderline, Highlighter,
@@ -486,7 +487,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         quote: ed.isActive('blockquote'),
         code: ed.isActive('codeBlock'),
         table: ed.isActive('table'),
-        picture: ed.state.selection instanceof NodeSelection && ed.state.selection.node.type.name === 'image' ? { pos: ed.state.selection.from, align: ed.state.selection.node.attrs.align || 'center', alt: ed.state.selection.node.attrs.alt || '', href: ed.state.selection.node.attrs.href || '', inGroup: ed.state.selection.$from.parent.type.name === 'pictureGroup' } : null,
+        picture: ed.state.selection instanceof NodeSelection && ed.state.selection.node.type.name === 'image' ? { pos: ed.state.selection.from, align: ed.state.selection.node.attrs.align || 'center', alt: ed.state.selection.node.attrs.alt || '', href: ed.state.selection.node.attrs.href || '', inGroup: ed.state.selection.$from.parent.type.name === 'pictureGroup', zoom: ed.state.selection.node.attrs.zoom || 100, fit: ed.state.selection.node.attrs.fit || null } : null,
         empty: ed.state.selection.empty,
         words: ed.storage.characterCount.words(),
         chars: ed.storage.characterCount.characters(),
@@ -817,8 +818,39 @@ function PictureBubble ({ editor, picture, link, onLink, onOpen }) {
       />
       <button title={link ? 'Edit link: ' + (link.url || link.missing || link.name) : 'Link'} aria-label={link ? 'Edit link' : 'Link'} aria-pressed={!!link} className={link ? 'on' : ''} onMouseDown={keep} onClick={onLink}><LinkSimple size={18} /></button>
       {link && !link.missing && <button title='Open link' aria-label='Open link' onMouseDown={keep} onClick={onOpen}><ArrowSquareOut size={18} /></button>}
-      <button title='Delete the picture' aria-label='Delete the picture' onMouseDown={keep} onClick={() => editor.chain().focus().setNodeSelection(picture.pos).deleteSelection().run()}><Trash size={18} /></button>
+      {picture.inGroup && <CropControls editor={editor} picture={picture} set={set} keep={keep} />}
+      <button title='Delete the picture' aria-label='Delete the picture' onMouseDown={keep} onClick={() => deletePicture(editor.view, picture.pos)}><Trash size={18} /></button>
     </div>
+  )
+}
+
+// Crop and zoom for a picture in a group
+// (proposals/2026-12-01-picture-snapping.md): the slider shows the zoom
+// as it moves and saves it a moment after it stops, so one zoom is one undo.
+function CropControls ({ editor, picture, set, keep }) {
+  const [zoom, setZoom] = useState(picture.zoom)
+  const timer = useRef(null)
+  useEffect(() => setZoom(picture.zoom), [picture.pos, picture.zoom])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const whole = picture.fit === 'whole'
+  const slide = (v) => {
+    setZoom(v)
+    const img = editor.view.nodeDOM(picture.pos)?.querySelector('.doc-picture-frame img')
+    if (img) Object.assign(img.style, cropStyle({ ...editor.state.doc.nodeAt(picture.pos)?.attrs, zoom: v }))
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => set({ zoom: v }), 300)
+  }
+  return (
+    <>
+      {!whole && (
+        <label className='picture-zoom' title='Zoom. Drag inside the picture to move what shows.'>
+          <MagnifyingGlass size={16} />
+          <input type='range' min='100' max='400' step='5' value={zoom} aria-label='Zoom' onChange={(e) => slide(Number(e.target.value))} />
+        </label>
+      )}
+      <button className={'picture-fit' + (whole ? ' on' : '')} aria-pressed={whole} title={whole ? 'Fill the space (crop the picture)' : 'Show the whole picture'} onMouseDown={keep} onClick={() => set({ fit: whole ? null : 'whole' })}>{whole ? 'Fill space' : 'Show whole'}</button>
+      <button className='picture-crop-reset' title='Reset the crop and zoom' onMouseDown={keep} onClick={() => set({ zoom: null, focusX: null, focusY: null, fit: null })}>Reset</button>
+    </>
   )
 }
 

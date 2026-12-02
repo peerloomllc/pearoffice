@@ -2,7 +2,8 @@
 // (proposals/2026-12-01-picture-snapping.md). Three pictures on their own
 // lines; the second dragged to the first one's left half makes a group; the
 // third to the group's top right quarter; the zone label showing while
-// dragging; the move to schema version 5; one dragged back out onto the text.
+// dragging; the move to schema version 5; crop and zoom on one picture (drag
+// inside, wheel, slider, Show whole, Reset); one dragged back out onto the text.
 // PEAROFFICE_SMOKE_PICTURE_GROUP_SHOT=<png> saves the group.
 
 module.exports = async function docPictureGroups (t) {
@@ -74,6 +75,32 @@ module.exports = async function docPictureGroups (t) {
   await waitFor('version 5', `window.pearoffice.call('doc:state', { sheetId: ${JSON.stringify(id)}, withState: false }).then((s) => s.version === 5)`)
   step('schema version 5')
   await t.shot('PEAROFFICE_SMOKE_PICTURE_GROUP_SHOT', 300)
+
+  // Crop and zoom: select the blue picture (the left half), drag inside it,
+  // zoom with the wheel and the slider, Show whole, Reset.
+  const attrsOf = (n) => `(() => { let k = 0, out = null; document.querySelector('.doc-body').editor.state.doc.descendants((node) => { if (node.type.name === 'image') { if (k === ${n}) out = node.attrs; k++ } }); return out })()`
+  await js("(() => { const ed = document.querySelector('.doc-body').editor; let at = null, k = 0; ed.state.doc.descendants((n, p) => { if (n.type.name === 'image') { if (k === 1) at = p; k++ } }); ed.chain().focus().setNodeSelection(at).run() })()")
+  await waitFor('crop controls', "!!document.querySelector('.picture-bubble .picture-zoom input') && !document.querySelector('.picture-bubble .picture-align-left') && getComputedStyle(document.querySelector('.doc-picture-block.ProseMirror-selectednode .doc-picture-grip')).display !== 'none'")
+  await js(`(() => {
+    const f = document.querySelector('.doc-picture-block.ProseMirror-selectednode .doc-picture-frame')
+    const r = f.getBoundingClientRect()
+    const o = (x, y) => ({ bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0, pointerType: 'mouse' })
+    const x = r.left + r.width / 2, y = r.top + r.height / 2
+    f.dispatchEvent(new PointerEvent('pointerdown', o(x, y)))
+    window.dispatchEvent(new PointerEvent('pointermove', o(x + 40, y)))
+    window.dispatchEvent(new PointerEvent('pointerup', o(x + 40, y)))
+  })()`)
+  await waitFor('crop moved', `(${attrsOf(1)} || {}).focusX < 50 && document.querySelectorAll('.doc-body .doc-picture-group .doc-picture-frame').length === 3`)
+  await js("(() => { const f = document.querySelector('.doc-picture-block.ProseMirror-selectednode .doc-picture-frame'); for (let i = 0; i < 3; i++) f.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 })) })()")
+  await waitFor('wheel zoom saved', `(${attrsOf(1)} || {}).zoom > 120`)
+  await js("(() => { const el = document.querySelector('.picture-bubble .picture-zoom input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '250'); el.dispatchEvent(new Event('input', { bubbles: true })) })()")
+  await waitFor('slider zoom saved', `(${attrsOf(1)} || {}).zoom === 250`)
+  await t.shot('PEAROFFICE_SMOKE_PICTURE_CROP_SHOT', 300)
+  await js("document.querySelector('.picture-bubble .picture-fit').click()")
+  await waitFor('show whole', `(${attrsOf(1)} || {}).fit === 'whole' && getComputedStyle(document.querySelector('.doc-picture-block.ProseMirror-selectednode img')).objectFit === 'contain'`)
+  await js("document.querySelector('.picture-bubble .picture-crop-reset').click()")
+  await waitFor('reset', `(() => { const a = ${attrsOf(1)} || {}; return !a.fit && !a.zoom && a.focusX == null })()`)
+  step('crop and zoom')
 
   // One back out onto the text under the group.
   await js("(() => { const ed = document.querySelector('.doc-body').editor; for (const text of ['One', 'Two', 'Three', 'Below the pictures']) ed.commands.insertContentAt(ed.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text }] }) })()")
