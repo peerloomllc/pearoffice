@@ -58,6 +58,10 @@ function createDocMethods (sheets, { getJoin, getPictures }) {
     // (proposals/2026-10-29-document-dropdowns.md).
     'doc:useDropdowns': ({ sheetId } = {}, ctx) => useVersion(ctx, sheetId, docModel.DROPDOWNS_VERSION),
 
+    // And for the first picture group
+    // (proposals/2026-12-01-picture-snapping.md).
+    'doc:usePictureGroups': ({ sheetId } = {}, ctx) => useVersion(ctx, sheetId, docModel.PICTURE_GROUPS_VERSION),
+
     // A picture for the document (proposals/2026-10-06-document-images.md):
     // stored in this device's picture core for the file, and the document
     // moves to the schema version with pictures. Returns the image node's

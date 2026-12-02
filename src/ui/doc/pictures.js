@@ -5,6 +5,8 @@
 import { DOMSerializer } from '@tiptap/pm/model'
 import { Picture } from './extensions.js'
 import { call } from '../bridge.js'
+import { cropStyle } from './pictureGroup.js'
+import { pressPicture } from './pictureDrag.js'
 
 export const MAX_BYTES = 1024 * 1024 // src/worklet/pictures.js
 export const TOO_BIG = 'This picture is too big to add, even after shrinking it. Try a smaller one.'
@@ -287,8 +289,21 @@ export const PictureView = Picture.extend({
       const io = seen ? null : new window.IntersectionObserver((entries) => { if (entries.some((x) => x.isIntersecting)) { seen = true; io.disconnect(); load() } }, { rootMargin: '800px' })
       if (io) io.observe(dom)
 
+      // In a picture group (proposals/2026-12-01-picture-snapping.md) the
+      // picture fills its space, cropped, or shows whole; the group places it.
+      const inGroup = () => {
+        const pos = typeof getPos === 'function' ? getPos() : null
+        if (typeof pos !== 'number') return false
+        try { return editor.state.doc.resolve(pos).parent.type.name === 'pictureGroup' } catch { return false }
+      }
       const draw = () => {
         const a = current.attrs
+        const group = inGroup()
+        dom.classList.toggle('in-group', group)
+        if (group) {
+          const c = a.fit === 'whole' ? { objectFit: 'contain', objectPosition: '', transformOrigin: '', transform: '' } : cropStyle(a)
+          Object.assign(img.style, c)
+        } else Object.assign(img.style, { objectFit: '', objectPosition: '', transformOrigin: '', transform: '' })
         dom.dataset.align = a.align || 'center'
         img.alt = a.alt || ''
         frame.title = a.alt || ''
@@ -296,11 +311,16 @@ export const PictureView = Picture.extend({
         if (a.href) frame.dataset.href = a.href
         else delete frame.dataset.href
         mark.hidden = !a.href
-        frame.style.aspectRatio = a.w && a.h ? a.w + ' / ' + a.h : ''
-        frame.style.width = a.width ? a.width + '%' : (a.w ? a.w + 'px' : '100%')
+        frame.style.aspectRatio = group ? '' : (a.w && a.h ? a.w + ' / ' + a.h : '')
+        frame.style.width = group ? '' : (a.width ? a.width + '%' : (a.w ? a.w + 'px' : '100%'))
         load()
       }
       draw()
+
+      // Dragging the picture snaps it into a group or onto the text
+      // (pictureDrag.js); the browser's own drag is off.
+      dom.addEventListener('dragstart', (e) => e.preventDefault())
+      frame.addEventListener('pointerdown', (e) => { if (e.target !== handle) pressPicture(editor, getPos, e, img) })
 
       // Drag the corner: the width as a share of the page, the shape kept.
       handle.addEventListener('pointerdown', (e) => {

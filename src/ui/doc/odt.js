@@ -143,6 +143,7 @@ function createWriter (pictures) {
         const level = Math.max(1, Math.min(6, a.level || 1))
         out += '<text:h text:style-name="' + paraStyle(n, 'Heading_20_' + level, ctx) + '" text:outline-level="' + level + '">' + inline(n.content) + '</text:h>'
       } else if (n.type === 'image') out += picture(n)
+      else if (n.type === 'pictureGroup') out += blocks(n.content, ctx)
       else if (n.type === 'blockquote') out += blocks(n.content, { ...ctx, quote: true })
       else if (n.type === 'codeBlock') {
         const text = (n.content || []).map((c) => c.text || '').join('')

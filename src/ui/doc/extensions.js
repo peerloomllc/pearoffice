@@ -133,10 +133,12 @@ export const ParagraphFormat = Extension.create({
 // is left, center or right; href is a link. Needs document schema version 2.
 export const PICTURE_ALIGNS = ['left', 'center', 'right']
 const num = (v) => { const n = parseInt(v, 10); return n > 0 ? n : null }
-const attr = (name, parse = (v) => v || null) => ({
+const cell = (v) => { const n = parseInt(v, 10); return n >= 0 && n < 6 ? n : null }
+const pct = (v) => { const n = parseInt(v, 10); return n >= 0 && n <= 100 ? n : null }
+const attr = (name, parse = (v) => v || null, key = name) => ({
   default: null,
   parseHTML: (el) => parse(el.getAttribute('data-' + name)),
-  renderHTML: (a) => (a[name] == null ? {} : { ['data-' + name]: a[name] })
+  renderHTML: (a) => (a[key] == null ? {} : { ['data-' + name]: a[key] })
 })
 
 export const Picture = Node.create({
@@ -173,7 +175,22 @@ export const Picture = Node.create({
         default: null,
         parseHTML: (el) => okLink(el.getAttribute('data-href')),
         renderHTML: (a) => (okLink(a.href) ? { 'data-href': a.href } : {})
-      }
+      },
+      // In a picture group (proposals/2026-12-01-picture-snapping.md): its
+      // place in the grid, whether it fills its space (cropped) or shows
+      // whole, and the crop. Ignored outside a group, except the crop.
+      col: attr('col', cell),
+      row: attr('row', cell),
+      colSpan: attr('col-span', num, 'colSpan'),
+      rowSpan: attr('row-span', num, 'rowSpan'),
+      fit: {
+        default: null,
+        parseHTML: (el) => (el.getAttribute('data-fit') === 'whole' ? 'whole' : null),
+        renderHTML: (a) => (a.fit === 'whole' ? { 'data-fit': 'whole' } : {})
+      },
+      zoom: attr('zoom', (v) => { const n = num(v); return n ? Math.max(100, Math.min(400, n)) : null }),
+      focusX: attr('focus-x', pct, 'focusX'),
+      focusY: attr('focus-y', pct, 'focusY')
     }
   },
 
@@ -183,6 +200,41 @@ export const Picture = Node.create({
 
   renderHTML ({ HTMLAttributes }) {
     return ['img', mergeAttributes({ class: 'doc-picture' }, HTMLAttributes)]
+  }
+})
+
+// A picture group (proposals/2026-12-01-picture-snapping.md): pictures
+// snapped into a grid of `cols` by `rows` cells, each picture's place in its
+// own attributes. `height` is the group's height as a percentage of its
+// width (null: automatic). Needs document schema version 5.
+export const PICTURE_GROUPS_VERSION = 5 // docModel.PICTURE_GROUPS_VERSION
+export const PictureGroup = Node.create({
+  name: 'pictureGroup',
+  group: 'block',
+  content: 'image+',
+  isolating: true,
+  draggable: false,
+  selectable: false,
+
+  addAttributes () {
+    const size = (name) => ({
+      default: 1,
+      parseHTML: (el) => { const n = parseInt(el.getAttribute('data-' + name), 10); return n >= 1 && n <= 6 ? n : 1 },
+      renderHTML: (a) => ({ ['data-' + name]: a[name] || 1 })
+    })
+    return {
+      cols: size('cols'),
+      rows: size('rows'),
+      height: attr('height', (v) => { const n = num(v); return n ? Math.max(10, Math.min(300, n)) : null })
+    }
+  },
+
+  parseHTML () {
+    return [{ tag: 'div[data-picture-group]' }]
+  },
+
+  renderHTML ({ HTMLAttributes }) {
+    return ['div', mergeAttributes({ 'data-picture-group': '', class: 'doc-picture-group' }, HTMLAttributes), 0]
   }
 })
 
@@ -365,6 +417,7 @@ function textExtensions ({ starter = {}, tables = false, pictures = false, chips
     Superscript,
     ParagraphFormat,
     pictures && Picture,
+    pictures && PictureGroup,
     chips && Chip,
     dropdowns && Dropdown
   ].filter(Boolean)

@@ -769,6 +769,7 @@ function blocksText (nodes, pad) {
     else if (n.type === 'codeBlock') out.push(inlineText(n.content).split('\n').map((l) => pad + l).join('\n'))
     else if (n.type === 'horizontalRule') out.push(pad + '---')
     else if (n.type === 'image') out.push(pad + '[Picture' + (n.attrs && n.attrs.alt ? ': ' + n.attrs.alt : '') + ']')
+    else if (n.type === 'pictureGroup') out.push(...blocksText(n.content, pad))
     else if (n.type === 'blockquote') out.push(...blocksText(n.content, pad))
     else if (n.type === 'bulletList' || n.type === 'orderedList' || n.type === 'taskList') {
       const start = (n.attrs && n.attrs.start) || 1
@@ -855,7 +856,8 @@ function mdBlocks (nodes, pics = new Map()) {
         const img = '![' + mdEscape(a.alt || '').replace(/\n/g, ' ') + '](' + dataUrl(p) + ')'
         out.push(okLink(a.href) ? '[' + img + '](' + a.href + ')' : img)
       }
-    } else if (n.type === 'blockquote') out.push(mdBlocks(n.content, pics).join('\n\n').split('\n').map((l) => (l ? '> ' + l : '>')).join('\n'))
+    } else if (n.type === 'pictureGroup') out.push(...mdBlocks(n.content, pics))
+    else if (n.type === 'blockquote') out.push(mdBlocks(n.content, pics).join('\n\n').split('\n').map((l) => (l ? '> ' + l : '>')).join('\n'))
     else if (n.type === 'bulletList' || n.type === 'orderedList' || n.type === 'taskList') {
       const start = a.start || 1
       out.push((n.content || []).map((item, i) => {
@@ -1019,6 +1021,7 @@ function docxBlocks (nodes, ctx, out = []) {
   for (const n of nodes || []) {
     if (n.type === 'paragraph' || n.type === 'heading') out.push(paragraph(n, ctx))
     else if (n.type === 'image') out.push(...[picture(n, ctx)].filter(Boolean))
+    else if (n.type === 'pictureGroup') docxBlocks(n.content, ctx, out) // a table of pictures comes with the export step
     else if (n.type === 'blockquote') docxBlocks(n.content, { ...ctx, quote: true }, out)
     else if (n.type === 'codeBlock') {
       for (const line of inlineText(n.content).split('\n')) {

@@ -2,6 +2,28 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-01 - Pictures in a document snap into a grid
+Tier: T2
+Context: Tim asked for Windows 11 style snapping for pictures in documents:
+drag toward a side for that half, a corner for that quarter, and a grid that
+grows when full; then crop and zoom for each picture. Pictures were single
+blocks with left, centre or right alignment. Proposal
+proposals/2026-12-01-picture-snapping.md (PR #303).
+Decision: a `pictureGroup` block of `image` nodes, each picture's place
+(`col`, `row`, `colSpan`, `rowSpan`) and crop (`zoom` 100 to 400, `focusX`,
+`focusY`, `fit`) on its own node, so two people moving different pictures
+both keep their moves. Overlaps after concurrent moves are fixed at draw time
+in document order (`normalize`), the same on every copy. Empty cells are
+allowed and shown dashed while editing. Up to 6 by 6. Schema version 5 on
+the first group; older builds open the document read-only. Crop is stored as
+CSS terms (object-position and scale around the focus) so exports can cut
+exactly what the screen shows.
+Rejected: a binary split tree (like tiling window managers), since it cannot
+hold the empty spaces Tim's "once the grid is full" implies; free positioning
+with x/y offsets, which does not reflow on phones.
+Compat: older builds keep working on documents without groups.
+Rollback: revert; version 5 documents open read-only on that build.
+
 ## 2026-12-01 - An installed Windows copy can keep its data in a chosen folder
 Tier: T2
 Context: Tim asked for a portable install, a choice of install drive and nothing

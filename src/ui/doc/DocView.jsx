@@ -27,7 +27,8 @@ import { okLink } from '../../shared/links.js'
 import { untitled } from '../Files.jsx'
 import { useToolOverflow } from '../toolOverflow.jsx'
 import { Outline } from './Outline.jsx'
-import { documentExtensions, FindReplace, findKey, changeCaseCommand, LINE_HEIGHTS, SIZES, CHIPS_VERSION, DROPDOWNS_VERSION } from './extensions.js'
+import { documentExtensions, FindReplace, findKey, changeCaseCommand, LINE_HEIGHTS, SIZES, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION } from './extensions.js'
+import { PictureGroupView, addsPictureGroup } from './pictureDrag.js'
 import { PictureView, pictureCache, preparePicture, isPicture, toB64, fromB64, noteCopied, pictureClipboard, foreignPictures, adoptPictures } from './pictures.js'
 import {
   ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextUnderline, TextStrikethrough, TextAUnderline, Highlighter,
@@ -341,8 +342,9 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
   const editor = useEditor({
     editable: canEdit,
     extensions: [
-      ...documentExtensions().filter((x) => x.name !== 'image' && x.name !== 'chip' && x.name !== 'dropdown'),
+      ...documentExtensions().filter((x) => x.name !== 'image' && x.name !== 'pictureGroup' && x.name !== 'chip' && x.name !== 'dropdown'),
       PictureView.configure({ cache: pictures }),
+      PictureGroupView,
       ChipView,
       DropdownView,
       Collaboration.configure({ document: ydoc, field: 'body' }),
@@ -443,6 +445,8 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       if (transaction && canEditRef.current && addsChip(transaction) && (ydoc.getMap('meta').get('version') || 1) < CHIPS_VERSION) call('doc:useChips', { sheetId }).catch(() => {})
       // Dropdowns (proposals/2026-10-29-document-dropdowns.md) need version 4.
       if (transaction && canEditRef.current && addsDropdown(transaction) && (ydoc.getMap('meta').get('version') || 1) < DROPDOWNS_VERSION) call('doc:useDropdowns', { sheetId }).catch(() => {})
+      // Picture groups (proposals/2026-12-01-picture-snapping.md) need version 5.
+      if (transaction && canEditRef.current && addsPictureGroup(transaction) && (ydoc.getMap('meta').get('version') || 1) < PICTURE_GROUPS_VERSION) call('doc:usePictureGroups', { sheetId }).catch(() => {})
     }
     editor.on('transaction', look)
     return () => editor.off('transaction', look)
@@ -482,7 +486,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         quote: ed.isActive('blockquote'),
         code: ed.isActive('codeBlock'),
         table: ed.isActive('table'),
-        picture: ed.state.selection instanceof NodeSelection && ed.state.selection.node.type.name === 'image' ? { pos: ed.state.selection.from, align: ed.state.selection.node.attrs.align || 'center', alt: ed.state.selection.node.attrs.alt || '', href: ed.state.selection.node.attrs.href || '' } : null,
+        picture: ed.state.selection instanceof NodeSelection && ed.state.selection.node.type.name === 'image' ? { pos: ed.state.selection.from, align: ed.state.selection.node.attrs.align || 'center', alt: ed.state.selection.node.attrs.alt || '', href: ed.state.selection.node.attrs.href || '', inGroup: ed.state.selection.$from.parent.type.name === 'pictureGroup' } : null,
         empty: ed.state.selection.empty,
         words: ed.storage.characterCount.words(),
         chars: ed.storage.characterCount.characters(),
@@ -800,7 +804,7 @@ function PictureBubble ({ editor, picture, link, onLink, onOpen }) {
   const keep = (e) => e.preventDefault()
   return (
     <div className='picture-bubble' role='toolbar' aria-label='Picture' style={{ top, left: r.left + r.width / 2 }}>
-      {[['left', 'Align left', TextAlignLeft], ['center', 'Centre', TextAlignCenter], ['right', 'Align right', TextAlignRight]].map(([v, label, Icon]) => (
+      {!picture.inGroup && [['left', 'Align left', TextAlignLeft], ['center', 'Centre', TextAlignCenter], ['right', 'Align right', TextAlignRight]].map(([v, label, Icon]) => (
         <button key={v} title={label} aria-label={label} aria-pressed={picture.align === v} className={'picture-align-' + v + (picture.align === v ? ' on' : '')} onMouseDown={keep} onClick={() => set({ align: v })}><Icon size={18} /></button>
       ))}
       <input
