@@ -841,21 +841,21 @@ function PictureBubble ({ editor, picture, link, onLink, onOpen }) {
       />
       <button title={link ? 'Edit link: ' + (link.url || link.missing || link.name) : 'Link'} aria-label={link ? 'Edit link' : 'Link'} aria-pressed={!!link} className={link ? 'on' : ''} onMouseDown={keep} onClick={onLink}><LinkSimple size={18} /></button>
       {link && !link.missing && <button title='Open link' aria-label='Open link' onMouseDown={keep} onClick={onOpen}><ArrowSquareOut size={18} /></button>}
-      {picture.inGroup && <CropControls editor={editor} picture={picture} set={set} keep={keep} />}
+      <CropControls editor={editor} picture={picture} set={set} keep={keep} />
       <button title='Delete the picture' aria-label='Delete the picture' onMouseDown={keep} onClick={() => deletePicture(editor.view, picture.pos)}><Trash size={18} /></button>
     </div>
   )
 }
 
-// Crop and zoom for a picture in a group
-// (proposals/2026-12-01-picture-snapping.md): the slider shows the zoom
+// Crop and zoom for a picture (proposals/2026-12-01-picture-snapping.md);
+// Show whole only in a group, where a picture can fill its space: the slider shows the zoom
 // as it moves and saves it a moment after it stops, so one zoom is one undo.
 function CropControls ({ editor, picture, set, keep }) {
   const [zoom, setZoom] = useState(picture.zoom)
   const timer = useRef(null)
   useEffect(() => setZoom(picture.zoom), [picture.pos, picture.zoom])
   useEffect(() => () => clearTimeout(timer.current), [])
-  const whole = picture.fit === 'whole'
+  const whole = picture.inGroup && picture.fit === 'whole'
   const slide = (v) => {
     setZoom(v)
     const img = editor.view.nodeDOM(picture.pos)?.querySelector('.doc-picture-frame img')
@@ -871,7 +871,7 @@ function CropControls ({ editor, picture, set, keep }) {
           <input type='range' min='100' max='400' step='5' value={zoom} aria-label='Zoom' onChange={(e) => slide(Number(e.target.value))} />
         </label>
       )}
-      <button className={'picture-fit' + (whole ? ' on' : '')} aria-pressed={whole} title={whole ? 'Fill the space (crop the picture)' : 'Show the whole picture'} onMouseDown={keep} onClick={() => set({ fit: whole ? null : 'whole' })}>{whole ? 'Fill space' : 'Show whole'}</button>
+      {picture.inGroup && <button className={'picture-fit' + (whole ? ' on' : '')} aria-pressed={whole} title={whole ? 'Fill the space (crop the picture)' : 'Show the whole picture'} onMouseDown={keep} onClick={() => set({ fit: whole ? null : 'whole' })}>{whole ? 'Fill space' : 'Show whole'}</button>}
       <button className='picture-crop-reset' title='Reset the crop and zoom' onMouseDown={keep} onClick={() => set({ zoom: null, focusX: null, focusY: null, fit: null })}>Reset</button>
     </>
   )

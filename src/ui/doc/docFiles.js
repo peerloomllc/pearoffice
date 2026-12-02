@@ -1004,6 +1004,10 @@ function paragraph (n, ctx, extra = {}) {
 const PAGE_PX = 602
 const WORD_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/bmp': 'bmp' }
 
+// A single picture zoomed into (proposals/2026-12-01-picture-snapping.md)
+// keeps its shape and goes out cut to what shows.
+const zoomed = (a) => (a.zoom || 100) > 100
+
 // A picture with a link goes inside a Word hyperlink.
 const linked = (href, run) => (okLink(href) ? new D.ExternalHyperlink({ link: href, children: [run] }) : run)
 
@@ -1014,7 +1018,7 @@ function picture (n, ctx) {
   const width = Math.round(a.width ? PAGE_PX * a.width / 100 : Math.min(a.w, PAGE_PX))
   return new D.Paragraph({
     alignment: ALIGN[a.align] || D.AlignmentType.CENTER,
-    children: [linked(a.href, new D.ImageRun({ type: WORD_TYPES[p.mime], data: p.bytes, transformation: { width, height: Math.round(width * a.h / a.w) }, altText: { name: 'Picture', description: a.alt || '', title: a.alt || '' } }))]
+    children: [linked(a.href, new D.ImageRun({ type: WORD_TYPES[p.mime], data: p.bytes, transformation: { width, height: Math.round(width * a.h / a.w) }, crop: zoomed(a) ? cropEdges(a, a.w, a.h, a.w, a.h) : undefined, altText: { name: 'Picture', description: a.alt || '', title: a.alt || '' } }))]
   })
 }
 

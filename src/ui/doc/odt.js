@@ -125,7 +125,10 @@ function createWriter (pictures) {
     const h = w * a.h / a.w
     const align = { left: 'start', right: 'end' }[a.align] || 'center'
     const ps = style('P', 'paragraph', '<style:paragraph-properties fo:text-align="' + align + '"/>', 'Standard')
-    const frame = '<draw:frame draw:name="Picture ' + pictureNo + '" text:anchor-type="as-char" svg:width="' + cm(w) + '" svg:height="' + cm(h) + '" draw:z-index="0">' +
+    // Zoomed into (proposals/2026-12-01-picture-snapping.md): cut to what shows.
+    const e = (a.zoom || 100) > 100 ? cropEdges(a, a.w, a.h, a.w, a.h) : null
+    const gs = e ? ' draw:style-name="' + style('G', 'graphic', '<style:graphic-properties fo:clip="rect(' + [cm(a.h * PX_CM * e.top / 100), cm(a.w * PX_CM * e.right / 100), cm(a.h * PX_CM * e.bottom / 100), cm(a.w * PX_CM * e.left / 100)].join(', ') + ')"/>') + '"' : ''
+    const frame = '<draw:frame draw:name="Picture ' + pictureNo + '"' + gs + ' text:anchor-type="as-char" svg:width="' + cm(w) + '" svg:height="' + cm(h) + '" draw:z-index="0">' +
       '<draw:image xlink:href="' + name + '" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>' +
       (a.alt ? '<svg:title>' + esc(a.alt) + '</svg:title>' : '') + '</draw:frame>'
     // A link on the picture (proposals/2026-10-26-picture-links.md).

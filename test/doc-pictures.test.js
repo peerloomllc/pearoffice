@@ -213,3 +213,15 @@ test('a picture group exports as a table of cropped pictures', async () => {
   assert.equal(images((await f.fileToJson('g.docx', await f.toDocx(json, 'Group', pics))).json).length, 3)
   assert.equal(images((await f.fileToJson('g.odt', toOdt(json, 'Group', pics))).json).length, 3)
 })
+
+test('a single picture zoomed into goes out cut to what shows', async () => {
+  const f = await load()
+  const { toOdt } = await import(path.join(__dirname, '..', 'src', 'ui', 'doc', 'odt.js'))
+  const json = { type: 'doc', content: [{ type: 'image', attrs: { ref: 'a', mime: 'image/png', w: 40, h: 20, zoom: 200 } }, { type: 'image', attrs: { ref: 'a', mime: 'image/png', w: 40, h: 20 } }] }
+  const pics = new Map([['a', { bytes: PIC, mime: 'image/png' }]])
+  const xml = Buffer.from(fflate.unzipSync(await f.toDocx(json, 'Zoom', pics))['word/document.xml']).toString()
+  const rects = [...xml.matchAll(/<a:srcRect( [^/]*)?\/>/g)].map((m) => m[1] || '')
+  assert.deepEqual(rects.map((r) => /l="25000"/.test(r) && /t="25000"/.test(r)), [true, false])
+  const content = Buffer.from(fflate.unzipSync(toOdt(json, 'Zoom', pics))['content.xml']).toString()
+  assert.equal((content.match(/fo:clip="rect\(/g) || []).length, 1)
+})

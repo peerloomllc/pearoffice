@@ -269,7 +269,12 @@ export const PictureView = Picture.extend({
       grip.title = 'Drag to move the picture'
       grip.setAttribute('aria-hidden', 'true')
       grip.innerHTML = GRIP_SVG
-      frame.append(wait, img, handle, mark, grip)
+      // The picture sits in its own clipped box so a crop never spills,
+      // while the handle and marks may sit on the frame's edge.
+      const clip = document.createElement('div')
+      clip.className = 'doc-picture-clip'
+      clip.append(img)
+      frame.append(wait, clip, handle, mark, grip)
       dom.append(frame)
 
       let shownRef = null
@@ -301,6 +306,7 @@ export const PictureView = Picture.extend({
 
       // In a picture group (proposals/2026-12-01-picture-snapping.md) the
       // picture fills its space, cropped, or shows whole; the group places it.
+      const cropped = () => { const a = current.attrs; return (a.zoom || 100) > 100 || a.focusX != null || a.focusY != null }
       const inGroup = () => {
         const pos = typeof getPos === 'function' ? getPos() : null
         if (typeof pos !== 'number') return false
@@ -310,10 +316,11 @@ export const PictureView = Picture.extend({
         const a = current.attrs
         const group = inGroup()
         dom.classList.toggle('in-group', group)
-        if (group) {
-          const c = a.fit === 'whole' ? { objectFit: 'contain', objectPosition: '', transformOrigin: '', transform: '' } : cropStyle(a)
-          Object.assign(img.style, c)
-        } else Object.assign(img.style, { objectFit: '', objectPosition: '', transformOrigin: '', transform: '' })
+        // A single picture keeps its shape; a crop there only zooms into it.
+        if (group && a.fit === 'whole') Object.assign(img.style, { objectFit: 'contain', objectPosition: '', transformOrigin: '', transform: '' })
+        else if (group || cropped()) Object.assign(img.style, cropStyle(a))
+        else Object.assign(img.style, { objectFit: '', objectPosition: '', transformOrigin: '', transform: '' })
+        dom.classList.toggle('croppable', group ? a.fit !== 'whole' : (a.zoom || 100) > 100)
         dom.dataset.align = a.align || 'center'
         img.alt = a.alt || ''
         frame.title = a.alt || ''
@@ -332,9 +339,58 @@ export const PictureView = Picture.extend({
       dom.addEventListener('dragstart', (e) => e.preventDefault())
       // Phones pick a picture up by a long press (pictureDrag.js), so the
       // browser's own long-press menu stays away.
-      frame.addEventListener('touchstart', (e) => { if (e.target !== handle) touchPicture(editor, getPos, e, img) }, { passive: true })
+      frame.addEventListener('touchstart', (e) => {
+        if (e.target === handle) return
+        if (e.target === grip && editor.isEditable) return touchPicture(editor, getPos, e, img, 0)
+        // Holding still picks it up even when selected; moving at once
+        // moves the crop instead (touchCrop stands down once a drag starts).
+        touchPicture(editor, getPos, e, img)
+        if (adjustable()) touchCrop(e)
+      }, { passive: false })
+      // On a phone, a selected picture's crop moves with one finger and
+      // zooms with two; saved when the fingers lift.
+      const touchCrop = (e) => {
+        e.preventDefault()
+        const [pw, ph, cw, ch] = size()
+        const start = { ...current.attrs }
+        const pts = (ev) => [...ev.touches].map((t) => [t.clientX, t.clientY])
+        let p0 = pts(e)
+        let base = { ...start }
+        let crop = null
+        const dist = (p) => (p.length > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0)
+        const move = (ev) => {
+          if (document.body.classList.contains('dpg-dragging')) return stop()
+          ev.preventDefault()
+          const p = pts(ev)
+          if (!crop && p.length === 1 && Math.hypot(p[0][0] - p0[0][0], p[0][1] - p0[0][1]) < 4) return
+          if (p.length !== p0.length) { p0 = p; base = crop || base; return }
+          if (p.length > 1) {
+            const zoom = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, cleanCrop(base).zoom * dist(p) / (dist(p0) || 1))))
+            crop = { ...cleanCrop(base), zoom }
+          } else {
+            crop = panCrop(base, pw, ph, cw, ch, (p[0][0] - p0[0][0]) / cw * 100, (p[0][1] - p0[0][1]) / ch * 100)
+          }
+          Object.assign(img.style, cropStyle(crop))
+        }
+        const stop = () => {
+          window.removeEventListener('touchmove', move)
+          window.removeEventListener('touchend', up)
+          window.removeEventListener('touchcancel', up)
+        }
+        const up = (ev) => {
+          if (ev.touches.length) { p0 = pts(ev); base = crop || base; return }
+          stop()
+          if (crop && !document.body.classList.contains('dpg-dragging')) commit({ zoom: crop.zoom, focusX: crop.focusX, focusY: crop.focusY })
+        }
+        window.addEventListener('touchmove', move, { passive: false })
+        window.addEventListener('touchend', up)
+        window.addEventListener('touchcancel', up)
+      }
       frame.addEventListener('contextmenu', (e) => { if (editor.isEditable) e.preventDefault() })
       const selected = () => dom.classList.contains('ProseMirror-selectednode')
+      // Whether a drag inside the selected picture moves its crop: in a
+      // group unless shown whole; alone only once zoomed in.
+      const adjustable = () => selected() && editor.isEditable && (inGroup() ? current.attrs.fit !== 'whole' : (current.attrs.zoom || 100) > 100)
       const commit = (attrs) => {
         const pos = getPos()
         if (typeof pos === 'number') editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs }))
@@ -342,7 +398,8 @@ export const PictureView = Picture.extend({
       const size = () => { const r = frame.getBoundingClientRect(); return [current.attrs.w || r.width, current.attrs.h || r.height, r.width || 1, r.height || 1] }
       frame.addEventListener('pointerdown', (e) => {
         if (e.target === handle) return
-        if (e.target === grip || !selected() || !inGroup() || current.attrs.fit === 'whole' || !editor.isEditable || e.button > 0) return pressPicture(editor, getPos, e, img)
+        if (e.pointerType === 'touch') return // touchstart below
+        if (e.target === grip || !adjustable() || e.button > 0) return pressPicture(editor, getPos, e, img)
         // Move the crop.
         e.preventDefault()
         e.stopPropagation()
@@ -367,7 +424,7 @@ export const PictureView = Picture.extend({
       let wheelTimer = null
       let wheelZoom = null
       frame.addEventListener('wheel', (e) => {
-        if (!selected() || !inGroup() || !editor.isEditable || current.attrs.fit === 'whole') return
+        if (!selected() || !editor.isEditable || (inGroup() && current.attrs.fit === 'whole')) return
         e.preventDefault()
         const z = wheelZoom || cleanCrop(current.attrs).zoom
         wheelZoom = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z * (e.deltaY < 0 ? 1.1 : 1 / 1.1))))
@@ -408,7 +465,7 @@ export const PictureView = Picture.extend({
           draw()
           return true
         },
-        stopEvent: (e) => e.target === handle || (e.type === 'pointerdown' && selected() && inGroup() && e.target !== grip),
+        stopEvent: (e) => e.target === handle || ((e.type === 'pointerdown' || e.type === 'touchstart') && adjustable() && e.target !== grip),
         ignoreMutation: () => true,
         destroy () { clearTimeout(retry); clearTimeout(wheelTimer); if (io) io.disconnect() }
       }
