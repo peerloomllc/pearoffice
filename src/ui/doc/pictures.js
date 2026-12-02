@@ -5,7 +5,7 @@
 import { DOMSerializer } from '@tiptap/pm/model'
 import { Picture } from './extensions.js'
 import { call } from '../bridge.js'
-import { cropStyle } from './pictureGroup.js'
+import { cropStyle, panCrop, cleanCrop, ZOOM_MIN, ZOOM_MAX } from './pictureGroup.js'
 import { pressPicture } from './pictureDrag.js'
 
 export const MAX_BYTES = 1024 * 1024 // src/worklet/pictures.js
@@ -233,6 +233,9 @@ export async function adoptPictures (found, { sheetId, call: send = call, clip =
 // Phosphor's LinkSimple.
 const LINK_SVG = '<svg viewBox="0 0 256 256" width="14" height="14" fill="currentColor"><path d="M165.66,90.34a8,8,0,0,1,0,11.32l-64,64a8,8,0,0,1-11.32-11.32l64-64A8,8,0,0,1,165.66,90.34ZM215.6,40.4a56,56,0,0,0-79.2,0L106.34,70.45a8,8,0,0,0,11.32,11.32l30.06-30a40,40,0,0,1,56.57,56.56l-30.07,30.06a8,8,0,0,0,11.31,11.32L215.6,119.6a56,56,0,0,0,0-79.2ZM138.34,174.22l-30.06,30.06a40,40,0,1,1-56.56-56.57l30.05-30.05a8,8,0,0,0-11.32-11.32L40.4,136.4a56,56,0,0,0,79.2,79.2l30.06-30.07a8,8,0,0,0-11.32-11.31Z"/></svg>'
 
+// Phosphor's ArrowsOutCardinal.
+const GRIP_SVG = '<svg viewBox="0 0 256 256" width="16" height="16" fill="currentColor"><path d="M159.59,192.39a8,8,0,0,1,0,11.31l-26,26a8,8,0,0,1-11.32,0l-26-26a8,8,0,0,1,11.32-11.31L120,204.69V136H51.31l12.38,12.39a8,8,0,0,1-11.31,11.31l-26-26a8,8,0,0,1,0-11.32l26-26a8,8,0,0,1,11.31,11.32L51.31,120H120V51.31L107.59,63.7a8,8,0,0,1-11.32-11.31l26-26a8,8,0,0,1,11.32,0l26,26a8,8,0,0,1-11.32,11.31L136,51.31V120h68.69l-12.38-12.39a8,8,0,0,1,11.31-11.32l26,26a8,8,0,0,1,0,11.32l-26,26a8,8,0,0,1-11.31-11.31L204.69,136H136v68.69l12.4-12.3A8,8,0,0,1,159.59,192.39Z"/></svg>'
+
 export const PictureView = Picture.extend({
   addOptions () {
     return { cache: null }
@@ -259,7 +262,14 @@ export const PictureView = Picture.extend({
       mark.className = 'doc-picture-link'
       mark.setAttribute('aria-hidden', 'true')
       mark.innerHTML = LINK_SVG
-      frame.append(wait, img, handle, mark)
+      // A picture in a group, once selected, moves by this grip; dragging
+      // anywhere else on it moves its crop (proposals/2026-12-01-picture-snapping.md).
+      const grip = document.createElement('span')
+      grip.className = 'doc-picture-grip'
+      grip.title = 'Drag to move the picture'
+      grip.setAttribute('aria-hidden', 'true')
+      grip.innerHTML = GRIP_SVG
+      frame.append(wait, img, handle, mark, grip)
       dom.append(frame)
 
       let shownRef = null
@@ -320,7 +330,47 @@ export const PictureView = Picture.extend({
       // Dragging the picture snaps it into a group or onto the text
       // (pictureDrag.js); the browser's own drag is off.
       dom.addEventListener('dragstart', (e) => e.preventDefault())
-      frame.addEventListener('pointerdown', (e) => { if (e.target !== handle) pressPicture(editor, getPos, e, img) })
+      const selected = () => dom.classList.contains('ProseMirror-selectednode')
+      const commit = (attrs) => {
+        const pos = getPos()
+        if (typeof pos === 'number') editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, ...attrs }))
+      }
+      const size = () => { const r = frame.getBoundingClientRect(); return [current.attrs.w || r.width, current.attrs.h || r.height, r.width || 1, r.height || 1] }
+      frame.addEventListener('pointerdown', (e) => {
+        if (e.target === handle) return
+        if (e.target === grip || !selected() || !inGroup() || current.attrs.fit === 'whole' || !editor.isEditable || e.button > 0) return pressPicture(editor, getPos, e, img)
+        // Move the crop.
+        e.preventDefault()
+        e.stopPropagation()
+        const x0 = e.clientX
+        const y0 = e.clientY
+        const [pw, ph, cw, ch] = size()
+        let crop = null
+        const move = (ev) => {
+          crop = panCrop(current.attrs, pw, ph, cw, ch, (ev.clientX - x0) / cw * 100, (ev.clientY - y0) / ch * 100)
+          Object.assign(img.style, cropStyle(crop))
+        }
+        const up = () => {
+          window.removeEventListener('pointermove', move)
+          window.removeEventListener('pointerup', up)
+          if (crop) commit({ focusX: crop.focusX, focusY: crop.focusY })
+        }
+        window.addEventListener('pointermove', move)
+        window.addEventListener('pointerup', up)
+      })
+      // The wheel zooms a selected picture in a group, saved a moment after
+      // the last turn so one zoom is one undo.
+      let wheelTimer = null
+      let wheelZoom = null
+      frame.addEventListener('wheel', (e) => {
+        if (!selected() || !inGroup() || !editor.isEditable || current.attrs.fit === 'whole') return
+        e.preventDefault()
+        const z = wheelZoom || cleanCrop(current.attrs).zoom
+        wheelZoom = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z * (e.deltaY < 0 ? 1.1 : 1 / 1.1))))
+        Object.assign(img.style, cropStyle({ ...current.attrs, zoom: wheelZoom }))
+        clearTimeout(wheelTimer)
+        wheelTimer = setTimeout(() => { const zoom = wheelZoom; wheelZoom = null; commit({ zoom }) }, 300)
+      }, { passive: false })
 
       // Drag the corner: the width as a share of the page, the shape kept.
       handle.addEventListener('pointerdown', (e) => {
@@ -354,9 +404,9 @@ export const PictureView = Picture.extend({
           draw()
           return true
         },
-        stopEvent: (e) => e.target === handle,
+        stopEvent: (e) => e.target === handle || (e.type === 'pointerdown' && selected() && inGroup() && e.target !== grip),
         ignoreMutation: () => true,
-        destroy () { clearTimeout(retry); if (io) io.disconnect() }
+        destroy () { clearTimeout(retry); clearTimeout(wheelTimer); if (io) io.disconnect() }
       }
     }
   }

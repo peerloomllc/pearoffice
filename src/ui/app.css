@@ -934,6 +934,11 @@ h1, h2, h3, .brand, .new-sheet, .sheet-link.active, .empty h1, .title, .tab.acti
 .doc-picture-block.in-group .doc-picture-frame { width: 100%; height: 100%; overflow: hidden; border-radius: 3px; }
 .doc-picture-block.in-group .doc-picture-frame img { object-fit: cover; }
 .doc-picture-block.in-group .doc-picture-handle { display: none !important; }
+.doc-picture-grip { display: none; position: absolute; top: 6px; left: 6px; width: 30px; height: 30px; border-radius: 6px; background: var(--pear); color: var(--panel); align-items: center; justify-content: center; cursor: grab; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+.ProseMirror[contenteditable='true'] .doc-picture-block.in-group.ProseMirror-selectednode .doc-picture-grip { display: inline-flex; }
+.ProseMirror[contenteditable='true'] .doc-picture-block.in-group.ProseMirror-selectednode .doc-picture-frame { cursor: move; }
+.picture-bubble .picture-zoom { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); padding: 0 4px; }
+.picture-bubble .picture-zoom input[type='range'] { width: 110px; accent-color: var(--pear); }
 .doc-picture-block.in-group.ProseMirror-selectednode .doc-picture-frame { outline-offset: -2px; }
 .ProseMirror[contenteditable='true'] .doc-picture-frame { cursor: grab; }
 body.dpg-dragging, body.dpg-dragging * { cursor: grabbing !important; user-select: none; }

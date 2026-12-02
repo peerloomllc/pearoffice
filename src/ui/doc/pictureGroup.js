@@ -265,3 +265,30 @@ export function cropStyle (crop) {
   const c = cleanCrop(crop)
   return { objectFit: 'cover', objectPosition: c.focusX + '% ' + c.focusY + '%', transformOrigin: c.focusX + '% ' + c.focusY + '%', transform: c.zoom === 100 ? '' : 'scale(' + c.zoom / 100 + ')' }
 }
+
+// The crop after dragging the picture by (dx, dy) percent of its space, so
+// the picture follows the pointer as far as covering allows.
+export function panCrop (crop, pw, ph, cw, ch, dx, dy) {
+  const c = cleanCrop(crop)
+  const axis = (focus, delta, pick) => {
+    if (!delta) return focus
+    const at = (f) => pick(cropRect({ ...c, focusX: f, focusY: f }, pw, ph, cw, ch))
+    // Offset falls as the focus rises; find the focus whose offset is
+    // `delta` further along, by halving.
+    if (Math.abs(at(0) - at(100)) < 0.01) return focus // no room this way
+    const want = at(focus) + delta
+    let lo = 0
+    let hi = 100
+    for (let i = 0; i < 30; i++) {
+      const mid = (lo + hi) / 2
+      if (at(mid) > want) lo = mid
+      else hi = mid
+    }
+    return Math.round((lo + hi) / 2)
+  }
+  return {
+    ...c,
+    focusX: axis(c.focusX, dx, (r) => r.left),
+    focusY: axis(c.focusY, dy, (r) => r.top)
+  }
+}
