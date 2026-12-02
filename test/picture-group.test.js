@@ -172,3 +172,53 @@ test('a move inside the group lands where the zone showed, leaving empty space',
   // taking a picture out still closes up
   assert.equal(grid(g.removeItem(l, 'a')), 'ccc/bb.')
 })
+
+// Two people move different pictures into the same space at once
+// (proposals/2026-12-01-picture-snapping.md, "Two people at once"): the Yjs
+// copies agree, and both draw the same layout with no overlap.
+test('two copies moving pictures at once draw the same group', async () => {
+  const g = await load()
+  const Y = require('yjs')
+  const make = () => {
+    const doc = new Y.Doc()
+    const group = new Y.XmlElement('pictureGroup')
+    group.setAttribute('cols', 2)
+    group.setAttribute('rows', 2)
+    const pics = [[0, 0, 1, 2], [1, 0, 1, 1], [1, 1, 1, 1]].map(([col, row, colSpan, rowSpan], i) => {
+      const p = new Y.XmlElement('image')
+      for (const [k, v] of Object.entries({ ref: 'p' + i, col, row, colSpan, rowSpan })) p.setAttribute(k, v)
+      return p
+    })
+    group.insert(0, pics)
+    doc.getXmlFragment('body').insert(0, [group])
+    return doc
+  }
+  const a = make()
+  const b = new Y.Doc()
+  Y.applyUpdate(b, Y.encodeStateAsUpdate(a))
+  const pic = (doc, i) => doc.getXmlFragment('body').get(0).get(i)
+  // at the same moment: A moves picture 1 to the bottom right, B moves
+  // picture 2 to the top right
+  a.transact(() => { pic(a, 1).setAttribute('row', 1) })
+  b.transact(() => { pic(b, 2).setAttribute('row', 0) })
+  Y.applyUpdate(a, Y.encodeStateAsUpdate(b))
+  Y.applyUpdate(b, Y.encodeStateAsUpdate(a))
+  const layoutOf = (doc) => {
+    const grp = doc.getXmlFragment('body').get(0)
+    const items = grp.toArray().map((p, key) => ({ key, col: p.getAttribute('col'), row: p.getAttribute('row'), colSpan: p.getAttribute('colSpan'), rowSpan: p.getAttribute('rowSpan') }))
+    return g.normalize({ cols: grp.getAttribute('cols'), rows: grp.getAttribute('rows'), items })
+  }
+  const la = layoutOf(a)
+  assert.deepEqual(la, layoutOf(b))
+  assert.equal(la.items.length, 3)
+  // no two pictures share a cell
+  const cells = new Set()
+  for (const t of la.items) {
+    for (let r = t.row; r < t.row + t.rowSpan; r++) {
+      for (let c = t.col; c < t.col + t.colSpan; c++) {
+        assert.equal(cells.has(r + ':' + c), false)
+        cells.add(r + ':' + c)
+      }
+    }
+  }
+})

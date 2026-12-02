@@ -5,7 +5,7 @@
 // dragging; the move to schema version 5; crop and zoom on one picture (drag
 // inside, wheel, slider, Show whole, Reset); a file dropped past the right
 // edge as a new column; a long press drag as on a phone; one dragged back
-// out onto the text.
+// out onto the text; zoom on that single picture; the group's height handle.
 // PEAROFFICE_SMOKE_PICTURE_GROUP_SHOT=<png> saves the group.
 
 module.exports = async function docPictureGroups (t) {
@@ -159,6 +159,31 @@ module.exports = async function docPictureGroups (t) {
   await waitFor('three left in the group', "document.querySelectorAll('.doc-body .doc-picture-group .doc-picture-frame').length === 3 && document.querySelectorAll('.doc-body .doc-picture-frame').length === 4")
   result.pictureGroups = await js(layout)
   step('dragged out onto the text')
+
+  // The picture now on its own zooms too, and keeps its shape.
+  await js("(() => { const ed = document.querySelector('.doc-body').editor; let at = null; ed.state.doc.forEach((n, p) => { if (n.type.name === 'image') at = p }); ed.chain().focus().setNodeSelection(at).run() })()")
+  await waitFor('zoom on a single picture', "!!document.querySelector('.picture-bubble .picture-zoom input') && !document.querySelector('.picture-bubble .picture-fit')")
+  await js("(() => { const el = document.querySelector('.picture-bubble .picture-zoom input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '200'); el.dispatchEvent(new Event('input', { bubbles: true })) })()")
+  const single = "(() => { let a = null; document.querySelector('.doc-body').editor.state.doc.forEach((n) => { if (n.type.name === 'image') a = n.attrs }); return a })()"
+  await waitFor('single zoom saved', `(${single} || {}).zoom === 200 && !!document.querySelector('.doc-picture-block.croppable.ProseMirror-selectednode')`)
+  await js("document.querySelector('.picture-bubble .picture-crop-reset').click()")
+  await waitFor('single reset', `!(${single} || {}).zoom`)
+  step('single picture zoom')
+
+  // The group's height by its bottom handle; a double click for automatic.
+  const height = "(() => { let h; document.querySelector('.doc-body').editor.state.doc.forEach((n) => { if (n.type.name === 'pictureGroup') h = n.attrs.height }); return h })()"
+  await js(`(() => {
+    const s = document.querySelector('.doc-body .dpg-height')
+    const r = s.getBoundingClientRect()
+    const o = (y) => ({ bubbles: true, cancelable: true, clientX: r.left + 5, clientY: y, pointerId: 1, button: 0, pointerType: 'mouse' })
+    s.dispatchEvent(new PointerEvent('pointerdown', o(r.top)))
+    window.dispatchEvent(new PointerEvent('pointermove', o(r.top + 120)))
+    window.dispatchEvent(new PointerEvent('pointerup', o(r.top + 120)))
+  })()`)
+  await waitFor('taller group', `${height} > 40`)
+  await js("document.querySelector('.doc-body .dpg-height').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))")
+  await waitFor('automatic height', `${height} == null`)
+  step('group height')
   await sleep(600)
   return true
 }

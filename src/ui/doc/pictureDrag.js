@@ -35,17 +35,48 @@ const clean = (attrs) => { const a = { ...attrs }; for (const k of GRID_KEYS) a[
 // empty spaces drawn dashed while editing.
 export const PictureGroupView = PictureGroup.extend({
   addNodeView () {
-    return ({ node, editor }) => {
+    return ({ node, editor, getPos }) => {
       let current = node
       const dom = document.createElement('div')
       dom.className = 'doc-picture-group'
+      // The bottom edge's handle sets the group's height; a double click
+      // goes back to automatic.
+      const sizer = document.createElement('div')
+      sizer.className = 'dpg-height'
+      sizer.contentEditable = 'false'
+      sizer.title = 'Drag to change the height. Double click for automatic.'
+      sizer.setAttribute('aria-hidden', 'true')
+      const setHeight = (height) => {
+        const pos = getPos()
+        if (typeof pos === 'number') editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, height }))
+      }
+      sizer.addEventListener('pointerdown', (e) => {
+        if (!editor.isEditable || e.button > 0) return
+        e.preventDefault()
+        e.stopPropagation()
+        const r = dom.getBoundingClientRect()
+        const y0 = e.clientY
+        let pct = null
+        const move = (ev) => {
+          pct = Math.round(Math.max(10, Math.min(300, (r.height + ev.clientY - y0) / r.width * 100)))
+          dom.style.aspectRatio = '100 / ' + pct
+        }
+        const up = () => {
+          window.removeEventListener('pointermove', move)
+          window.removeEventListener('pointerup', up)
+          if (pct) setHeight(pct)
+        }
+        window.addEventListener('pointermove', move)
+        window.addEventListener('pointerup', up)
+      })
+      sizer.addEventListener('dblclick', (e) => { e.preventDefault(); if (editor.isEditable) setHeight(null) })
       const grid = document.createElement('div')
       grid.className = 'dpg-grid'
       const slots = document.createElement('div')
       slots.className = 'dpg-slots'
       slots.setAttribute('aria-hidden', 'true')
       slots.contentEditable = 'false'
-      dom.append(grid, slots)
+      dom.append(grid, slots, sizer)
 
       const place = () => {
         const l = groupLayout(current)
@@ -85,7 +116,8 @@ export const PictureGroupView = PictureGroup.extend({
           later()
           return true
         },
-        ignoreMutation: (m) => m.type === 'attributes' || slots.contains(m.target)
+        stopEvent: (e) => sizer.contains(e.target),
+        ignoreMutation: (m) => m.type === 'attributes' || slots.contains(m.target) || sizer.contains(m.target)
       }
     }
   }
@@ -325,10 +357,10 @@ export function pressPicture (editor, getPos, event, img) {
 }
 
 // Phones: a long press on a picture picks it up (with a buzz), then it
-// drags like the mouse. Moving before the press is long enough scrolls the
+// drags like the mouse; the grip of a selected picture (`wait` 0) at once. Moving before the press is long enough scrolls the
 // page as usual.
 const LONG_MS = 450
-export function touchPicture (editor, getPos, event, img) {
+export function touchPicture (editor, getPos, event, img, wait = LONG_MS) {
   if (!editor.isEditable || event.touches.length !== 1) return
   const view = editor.view
   const t0 = event.touches[0]
@@ -341,7 +373,7 @@ export function touchPicture (editor, getPos, event, img) {
     if (!session) return finish()
     haptic('medium')
     session.move(last.x, last.y)
-  }, LONG_MS)
+  }, wait)
   const move = (e) => {
     const t = e.touches[0]
     last = { x: t.clientX, y: t.clientY }
