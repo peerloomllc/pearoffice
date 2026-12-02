@@ -292,3 +292,32 @@ export function panCrop (crop, pw, ph, cw, ch, dx, dy) {
     focusY: axis(c.focusY, dy, (r) => r.top)
   }
 }
+
+// For exports: how much of the picture the crop cuts away from each side, in
+// percent of the picture (Word's srcRect, ODT's clip).
+export function cropEdges (crop, pw, ph, cw, ch) {
+  const r = cropRect(crop, pw, ph, cw, ch)
+  const cut = (at, size) => [Math.max(0, -at / size * 100), Math.max(0, (at + size - 100) / size * 100)]
+  const [left, right] = cut(r.left, r.width)
+  const [top, bottom] = cut(r.top, r.height)
+  return { left, top, right, bottom }
+}
+
+// For exports: the group laid out on a page `width` wide (any unit). The
+// height is the group's own (percent of its width) or 2:3 cells; each
+// picture gets its box and the size its picture is drawn at: the whole
+// space when it fills it (cropped), or fitted inside when shown whole.
+export function groupBoxes (group, layout, width) {
+  const height = group.height ? width * group.height / 100 : width * (layout.rows * 2) / (layout.cols * 3)
+  const colW = width / layout.cols
+  const rowH = height / layout.rows
+  const boxes = layout.items.map((t) => ({ key: t.key, x: t.col * colW, y: t.row * rowH, w: t.colSpan * colW, h: t.rowSpan * rowH }))
+  return { width, height, colW, rowH, boxes }
+}
+
+// The size a picture `pw` by `ph` is drawn at inside a box `bw` by `bh` when
+// shown whole.
+export function fitInside (pw, ph, bw, bh) {
+  const k = Math.min(bw / pw, bh / ph)
+  return { w: pw * k, h: ph * k }
+}

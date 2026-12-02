@@ -161,3 +161,55 @@ test('importing a file stores its pictures and points the document at them', asy
   const got = await call(engine, 'doc:picture', { sheetId: r.sheetId, ref })
   assert.equal(hashOf(b4a.from(got.data, 'base64')), hashOf(PIC))
 })
+
+// Picture groups (proposals/2026-12-01-picture-snapping.md): a table with no
+// borders in .docx and .odt, merged cells for a picture that spans, each
+// picture cut to its crop; the pictures one after another in .md and .txt.
+test('a picture group exports as a table of cropped pictures', async () => {
+  const f = await load()
+  const { toOdt } = await import(path.join(__dirname, '..', 'src', 'ui', 'doc', 'odt.js'))
+  const pic = (ref, extra) => ({ type: 'image', attrs: { ref, mime: 'image/png', w: 40, h: 20, alt: ref, ...extra } })
+  const json = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Before' }] },
+      {
+        type: 'pictureGroup',
+        attrs: { cols: 2, rows: 2, height: null },
+        content: [
+          pic('a', { col: 0, row: 0, colSpan: 1, rowSpan: 2, zoom: 200 }),
+          pic('b', { col: 1, row: 0, colSpan: 1, rowSpan: 1 }),
+          pic('c', { col: 1, row: 1, colSpan: 1, rowSpan: 1, fit: 'whole' })
+        ]
+      }
+    ]
+  }
+  const pics = new Map(['a', 'b', 'c'].map((r) => [r, { bytes: PIC, mime: 'image/png' }]))
+  const docx = fflate.unzipSync(await f.toDocx(json, 'Group', pics))
+  const xml = Buffer.from(docx['word/document.xml']).toString()
+  const tbl = xml.slice(xml.indexOf('<w:tbl>'), xml.indexOf('</w:tbl>'))
+  assert.ok(tbl.length > 0, 'a table')
+  assert.equal((tbl.match(/<w:tr[ >]/g) || []).length, 2)
+  assert.equal((tbl.match(/<pic:pic[ >]/g) || []).length, 3)
+  assert.match(tbl, /<w:vMerge w:val="restart"\/>/)
+  assert.match(tbl, /<w:tblBorders>[\s\S]*w:val="none"/)
+  // a: tall cell, wide picture, 200%: cut on every side; c shown whole: no cut
+  const rects = [...tbl.matchAll(/<a:srcRect( [^/]*)?\/>/g)].map((m) => m[1] || '')
+  assert.equal(rects.length, 3)
+  assert.match(rects[0], /l="\d+"/)
+  assert.match(rects[0], /t="\d+"/)
+  assert.equal(rects[2], '')
+  // .odt
+  const odt = fflate.unzipSync(toOdt(json, 'Group', pics))
+  const content = Buffer.from(odt['content.xml']).toString()
+  assert.match(content, /table:number-rows-spanned="2"/)
+  assert.equal((content.match(/<table:covered-table-cell\/>/g) || []).length, 1)
+  assert.equal((content.match(/<draw:frame /g) || []).length, 3)
+  assert.match(content, /fo:clip="rect\(/)
+  // .md and .txt: one after another
+  assert.equal((f.toMarkdown(json, pics).match(/!\[/g) || []).length, 3)
+  assert.equal((f.toText(json).match(/\[Picture/g) || []).length, 3)
+  // and both open again with all three pictures in them
+  assert.equal(images((await f.fileToJson('g.docx', await f.toDocx(json, 'Group', pics))).json).length, 3)
+  assert.equal(images((await f.fileToJson('g.odt', toOdt(json, 'Group', pics))).json).length, 3)
+})
