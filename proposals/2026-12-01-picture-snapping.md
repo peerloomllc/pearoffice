@@ -1,6 +1,6 @@
 # Snapping pictures into a layout
 
-**Status:** open questions answered by Tim 2026-12-01; waiting for approval. Mockup to try:
+**Status:** approved by Tim 2026-12-01, with crop and zoom for each picture added. Mockup to try:
 https://claude.ai/artifact/XkYEYxkjozX3fjaCYo9p6T
 
 **Goal:** in a document, dragging pictures arranges them the way Windows
@@ -21,7 +21,9 @@ room. Asked for by Tim 2026-12-01: today each picture sits on its own line
 - It holds `image` nodes only, the same picture node as today (ref, hash,
   w, h, alt, href). Inside a group each picture also has `col`, `row`,
   `colSpan` and `rowSpan`, and `fit` (`fill`, cropped to fill its space,
-  or `whole`, the whole picture with bars). `width` and `align` are
+  or `whole`, the whole picture with bars), plus its crop: `zoom` (100 to 400 percent) and
+  `focusX`, `focusY` (the point of the picture kept in the middle, 0 to
+  100 percent each). `width` and `align` are
   ignored inside a group.
 - Cells no picture covers are empty spaces. They show as a dashed "Empty
   space" while editing and as nothing in print and exports.
@@ -53,6 +55,15 @@ room. Asked for by Tim 2026-12-01: today each picture sits on its own line
   on text, they go on their own line as today.
 - **The picture menu** inside a group gains Fill space and Show whole
   picture, and Take out of the group. Alt text and links stay as today.
+- **Crop and zoom each picture** (asked for by Tim 2026-12-01): one
+  click on a picture in a group selects it and shows a small bar on it:
+  a zoom slider with - and +, Show whole picture and Reset. While it is
+  selected, dragging inside the picture moves what is shown (the crop),
+  and the mouse wheel or a pinch zooms. To move a selected picture to
+  another place, drag it by the grip in its corner, or click away first;
+  an unselected picture moves by dragging anywhere on it. Escape or a
+  click outside ends it. A plain picture outside a group gets the same
+  crop controls.
 - **Height:** a handle on the group's bottom edge sets its height; double
   click goes back to automatic.
 - **Phones:** the group shows as on the computer, scaled to the page.
@@ -81,8 +92,9 @@ without groups stay at their version.
 
 - .docx and .odt: a table with no borders, one picture per cell with
   merged cells for the ones that span, each picture scaled to its space
-  (cropped where it is set to fill). Word and LibreOffice show the same
-  arrangement.
+  and cut to the crop shown on screen (the exported picture is the
+  cropped part, so every program shows it the same). Word and
+  LibreOffice show the same arrangement.
 - .md, .txt and .html: the pictures one after another, as today.
 - PDF and printing: as on screen; a group never splits across pages, and
   one taller than a page is scaled down to fit.
@@ -96,10 +108,11 @@ without groups stay at their version.
 - Unit (`test/picture-group.test.js`): every drop rule on a grid
   (halves, quarters, edges, empty space, swap, fully covered picture,
   growing a column then a row, taking out and closing up, one picture
-  left), the overlap fix giving the same result in any order, version 5
+  left), crop limits (zoom 100 to 400, focus kept inside the picture), the overlap fix giving the same result in any order, version 5
   on the first group, .docx/.odt export with merged cells.
 - Smoke, a new `doc-picture-groups` part: drop three pictures into a
-  group by halves and quarters, swap two, take one out, reopen.
+  group by halves and quarters, swap two, zoom and move the crop of one,
+  take one out, reopen.
 - Two-peer test: two copies move different pictures at once and agree.
 - Android emulator and the iPhone Simulator: long-press drag into a
   half.
