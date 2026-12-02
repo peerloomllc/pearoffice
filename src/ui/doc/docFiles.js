@@ -18,6 +18,7 @@ import { marked } from 'marked'
 import { checkZip } from '../slides/importOoxml.js'
 import * as D from 'docx'
 import { readLists, itemOf } from './lists.js'
+import { normalize, cropEdges, groupBoxes, fitInside } from './pictureGroup.js'
 import { documentExtensions, flattenChips, SIZES, LINE_HEIGHTS, MAX_INDENT } from './extensions.js'
 import { okLink } from '../../shared/links.js'
 import { CHIP_COLORS } from '../../sheet/validation.js'
@@ -1017,11 +1018,70 @@ function picture (n, ctx) {
   })
 }
 
+// A picture group (proposals/2026-12-01-picture-snapping.md) as a table
+// with no borders: one picture per cell, merged cells for the ones that
+// span, rows of exact height, each picture cut to its crop (srcRect) so Word
+// shows what the editor shows.
+const groupLayoutOf = (n) => normalize({
+  cols: n.attrs && n.attrs.cols,
+  rows: n.attrs && n.attrs.rows,
+  items: (n.content || []).map((c, key) => ({ key, ...(c.attrs || {}) }))
+})
+
+function pictureTable (n, ctx) {
+  const l = groupLayoutOf(n)
+  const g = groupBoxes(n.attrs || {}, l, PAGE_PX)
+  const tw = (px) => Math.round(px * 15) // pixels at 96 dpi to twentieths of a point
+  const at = new Map(l.items.map((t) => [t.row * 100 + t.col, t]))
+  const covered = (r, c) => l.items.some((t) => r >= t.row && r < t.row + t.rowSpan && c >= t.col && c < t.col + t.colSpan && !(r === t.row && c === t.col))
+  const cellOf = (t) => {
+    const pic = n.content[t.key]
+    const a = pic.attrs || {}
+    const p = ctx.pictures && ctx.pictures.get(a.ref)
+    const box = g.boxes.find((b) => b.key === t.key)
+    const pad = 4
+    const bw = box.w - pad
+    const bh = box.h - pad
+    let run = null
+    if (p && WORD_TYPES[p.mime] && a.w && a.h) {
+      const whole = a.fit === 'whole'
+      const size = whole ? fitInside(a.w, a.h, bw, bh) : { w: bw, h: bh }
+      run = linked(a.href, new D.ImageRun({
+        type: WORD_TYPES[p.mime],
+        data: p.bytes,
+        transformation: { width: Math.round(size.w), height: Math.round(size.h) },
+        crop: whole ? undefined : cropEdges(a, a.w, a.h, bw, bh),
+        altText: { name: 'Picture', description: a.alt || '', title: a.alt || '' }
+      }))
+    }
+    return new D.TableCell({
+      columnSpan: t.colSpan > 1 ? t.colSpan : undefined,
+      rowSpan: t.rowSpan > 1 ? t.rowSpan : undefined,
+      verticalAlign: D.VerticalAlign.CENTER,
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      children: [new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { after: 0 }, children: run ? [run] : [] })]
+    })
+  }
+  const rows = []
+  for (let r = 0; r < l.rows; r++) {
+    const cells = []
+    for (let c = 0; c < l.cols; c++) {
+      const t = at.get(r * 100 + c)
+      if (t) { cells.push(cellOf(t)); c += t.colSpan - 1 } else if (!covered(r, c)) cells.push(new D.TableCell({ children: [new D.Paragraph({ children: [], spacing: { after: 0 } })] }))
+    }
+    rows.push(new D.TableRow({ height: { value: tw(g.rowH), rule: D.HeightRule.EXACT }, cantSplit: true, children: cells }))
+  }
+  return [
+    new D.Table({ rows, borders: D.TableBorders.NONE, layout: D.TableLayoutType.FIXED, columnWidths: Array.from({ length: l.cols }, () => tw(g.colW)), width: { size: tw(g.width), type: D.WidthType.DXA } }),
+    new D.Paragraph({ children: [], spacing: { after: 0 } })
+  ]
+}
+
 function docxBlocks (nodes, ctx, out = []) {
   for (const n of nodes || []) {
     if (n.type === 'paragraph' || n.type === 'heading') out.push(paragraph(n, ctx))
     else if (n.type === 'image') out.push(...[picture(n, ctx)].filter(Boolean))
-    else if (n.type === 'pictureGroup') docxBlocks(n.content, ctx, out) // a table of pictures comes with the export step
+    else if (n.type === 'pictureGroup') out.push(...pictureTable(n, ctx))
     else if (n.type === 'blockquote') docxBlocks(n.content, { ...ctx, quote: true }, out)
     else if (n.type === 'codeBlock') {
       for (const line of inlineText(n.content).split('\n')) {

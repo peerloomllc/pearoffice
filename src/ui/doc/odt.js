@@ -9,6 +9,7 @@
 import * as fflate from 'fflate'
 import { okLink } from '../../shared/links.js'
 import { flattenChips } from './extensions.js'
+import { normalize, cropEdges, groupBoxes, fitInside } from './pictureGroup.js'
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const FONT = 'Arial'
@@ -143,7 +144,7 @@ function createWriter (pictures) {
         const level = Math.max(1, Math.min(6, a.level || 1))
         out += '<text:h text:style-name="' + paraStyle(n, 'Heading_20_' + level, ctx) + '" text:outline-level="' + level + '">' + inline(n.content) + '</text:h>'
       } else if (n.type === 'image') out += picture(n)
-      else if (n.type === 'pictureGroup') out += blocks(n.content, ctx)
+      else if (n.type === 'pictureGroup') out += pictureTable(n)
       else if (n.type === 'blockquote') out += blocks(n.content, { ...ctx, quote: true })
       else if (n.type === 'codeBlock') {
         const text = (n.content || []).map((c) => c.text || '').join('')
@@ -211,6 +212,58 @@ function createWriter (pictures) {
     return xml + '</table:table>'
   }
   let tableNo = 0
+
+  // A picture group (proposals/2026-12-01-picture-snapping.md) as a table
+  // with no borders, merged cells for pictures that span, each picture cut
+  // to its crop (fo:clip, in the picture's own size at 96 dpi).
+  function pictureTable (n) {
+    const l = normalize({ cols: n.attrs && n.attrs.cols, rows: n.attrs && n.attrs.rows, items: (n.content || []).map((c, key) => ({ key, ...(c.attrs || {}) })) })
+    const g = groupBoxes(n.attrs || {}, l, PAGE_CM)
+    const ts = style('Table', 'table', '<style:table-properties style:width="' + cm(g.width) + '" table:align="center"/>')
+    const colS = style('Col', 'table-column', '<style:table-column-properties style:column-width="' + cm(g.colW) + '"/>')
+    const rowS = style('Row', 'table-row', '<style:table-row-properties style:row-height="' + cm(g.rowH) + '" fo:keep-together="always"/>')
+    const cellS = style('Cell', 'table-cell', '<style:table-cell-properties fo:padding="0.05cm" fo:border="none" style:vertical-align="middle"/>')
+    const ps = style('P', 'paragraph', '<style:paragraph-properties fo:text-align="center" fo:margin-bottom="0cm"/>', 'Standard')
+    const frameOf = (t) => {
+      const a = (n.content[t.key] || {}).attrs || {}
+      const p = pictures.get(a.ref)
+      if (!p || !EXT[p.mime] || !a.w || !a.h) return ''
+      const box = g.boxes.find((b) => b.key === t.key)
+      const bw = box.w - 0.1
+      const bh = box.h - 0.1
+      const whole = a.fit === 'whole'
+      const size = whole ? fitInside(a.w, a.h, bw, bh) : { w: bw, h: bh }
+      let gs = ''
+      if (!whole) {
+        const e = cropEdges(a, a.w, a.h, bw, bh)
+        const W = a.w * PX_CM
+        const H = a.h * PX_CM
+        gs = ' draw:style-name="' + style('G', 'graphic', '<style:graphic-properties fo:clip="rect(' + [cm(H * e.top / 100), cm(W * e.right / 100), cm(H * e.bottom / 100), cm(W * e.left / 100)].join(', ') + ')"/>') + '"'
+      }
+      const name = 'Pictures/' + (++pictureNo) + '.' + EXT[p.mime]
+      files[name] = { bytes: p.bytes, mime: p.mime }
+      const frame = '<draw:frame draw:name="Picture ' + pictureNo + '"' + gs + ' text:anchor-type="as-char" svg:width="' + cm(size.w) + '" svg:height="' + cm(size.h) + '" draw:z-index="0">' +
+        '<draw:image xlink:href="' + name + '" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>' +
+        (a.alt ? '<svg:title>' + esc(a.alt) + '</svg:title>' : '') + '</draw:frame>'
+      const href = okLink(a.href)
+      return href ? '<draw:a xlink:type="simple" xlink:href="' + esc(href) + '">' + frame + '</draw:a>' : frame
+    }
+    const at = new Map(l.items.map((t) => [t.row * 100 + t.col, t]))
+    const inside = (r, c) => l.items.some((t) => r >= t.row && r < t.row + t.rowSpan && c >= t.col && c < t.col + t.colSpan)
+    let xml = '<table:table table:name="Table' + (++tableNo) + '" table:style-name="' + ts + '"><table:table-column table:style-name="' + colS + '" table:number-columns-repeated="' + l.cols + '"/>'
+    for (let r = 0; r < l.rows; r++) {
+      let row = ''
+      for (let c = 0; c < l.cols; c++) {
+        const t = at.get(r * 100 + c)
+        if (t) {
+          row += '<table:table-cell table:style-name="' + cellS + '" office:value-type="string"' + (t.colSpan > 1 ? ' table:number-columns-spanned="' + t.colSpan + '"' : '') + (t.rowSpan > 1 ? ' table:number-rows-spanned="' + t.rowSpan + '"' : '') + '><text:p text:style-name="' + ps + '">' + frameOf(t) + '</text:p></table:table-cell>'
+        } else if (inside(r, c)) row += '<table:covered-table-cell/>'
+        else row += '<table:table-cell table:style-name="' + cellS + '" office:value-type="string"><text:p text:style-name="' + ps + '"/></table:table-cell>'
+      }
+      xml += '<table:table-row table:style-name="' + rowS + '">' + row + '</table:table-row>'
+    }
+    return xml + '</table:table>'
+  }
 
   return { blocks, files, automaticStyles: () => [...auto.values()].map((x) => x[1]).join('') }
 }

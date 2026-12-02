@@ -145,3 +145,19 @@ test('dragging the crop moves the picture with the pointer, up to its edge', asy
   // no room to move up or down at 100%: the height stays put
   assert.equal(g.panCrop({ focusY: 50 }, 400, 200, 100, 100, 0, 30).focusY, 50)
 })
+
+test('exports: crop edges, group boxes and fitting inside', async () => {
+  const g = await load()
+  // a 4:3 picture in a square at 100%: an eighth cut from each side
+  const e = g.cropEdges({}, 400, 300, 100, 100)
+  assert.ok(Math.abs(e.left - 12.5) < 0.01 && Math.abs(e.right - 12.5) < 0.01)
+  assert.equal(e.top, 0)
+  // at 200% centred, a quarter more off each side
+  const z = g.cropEdges({ zoom: 200 }, 300, 300, 100, 100)
+  assert.deepEqual([z.left, z.right, z.top, z.bottom].map(Math.round), [25, 25, 25, 25])
+  const b = g.groupBoxes({ height: null }, { cols: 2, rows: 2, items: [{ key: 0, col: 0, row: 0, colSpan: 1, rowSpan: 2 }] }, 600)
+  assert.equal(b.height, 400)
+  assert.deepEqual(b.boxes[0], { key: 0, x: 0, y: 0, w: 300, h: 400 })
+  assert.equal(g.groupBoxes({ height: 50 }, { cols: 1, rows: 1, items: [] }, 600).height, 300)
+  assert.deepEqual(g.fitInside(400, 200, 100, 100), { w: 100, h: 50 })
+})
