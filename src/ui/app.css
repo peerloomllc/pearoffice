@@ -191,6 +191,9 @@ button, input, select { font: inherit; color: inherit; }
 .formula-bar { display: flex; align-items: center; gap: 8px; padding: 6px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .formula-bar .address { width: 64px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); border-right: 1px solid var(--line); padding-right: 8px; }
 .formula-bar .fx { color: var(--muted); font-style: italic; font-family: Georgia, serif; }
+.formula-bar button.fx { border: 0; background: none; padding: 2px 6px; border-radius: 5px; font-size: 14px; line-height: 1.2; cursor: pointer; }
+.formula-bar button.fx:hover:not(:disabled), .formula-bar button.fx.on { background: var(--head); color: var(--ink); }
+.formula-bar button.fx:disabled { opacity: 0.4; cursor: default; }
 .formula-bar input { flex: 1; border: 1px solid transparent; background: none; padding: 4px 6px; border-radius: 4px; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 13px; }
 .formula-bar input:focus { outline: none; border-color: var(--pear); background: var(--paper); }
 
@@ -542,6 +545,20 @@ button, input, select { font: inherit; color: inherit; }
 .formula-help .args { color: var(--muted); font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; }
 .formula-help .args b { color: var(--ink); }
 .formula-help .about { color: var(--muted); font-size: 12px; margin-top: 2px; }
+/* Insert function picker (FormulaHelp.jsx). */
+.panel.function-picker { width: min(480px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 48px)); display: flex; flex-direction: column; gap: 10px; }
+.function-picker .fp-search { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 14px; }
+.function-picker .fp-search:focus { outline: none; border-color: var(--pear); box-shadow: 0 0 0 3px var(--pear-soft); }
+.function-picker .fp-tabs { display: flex; gap: 6px; }
+.panel.function-picker .fp-tabs button { flex: none; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.panel.function-picker .fp-tabs button.on { border-color: var(--pear); background: var(--pear-soft); color: var(--ink); font-weight: 500; }
+.function-picker .fp-list { flex: 1; min-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 4px; background: var(--paper); }
+.panel.function-picker .fp-item { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; text-align: left; border: 0; background: none; padding: 7px 9px; border-radius: 6px; cursor: pointer; font: inherit; color: var(--ink); width: 100%; box-sizing: border-box; }
+.panel.function-picker .fp-item.on, .panel.function-picker .fp-item:hover { background: var(--pear-soft); }
+.function-picker .fname { font-weight: 650; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 13px; }
+.function-picker .args { color: var(--muted); font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; }
+.function-picker .about { color: var(--muted); font-size: 12px; }
+.function-picker .fp-empty { padding: 20px 8px; }
 
 /* ---------------------------------------------------------------------------
    Suite UI rules, shared with PearList and PearPetal: Manrope, centered

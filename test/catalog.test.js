@@ -5,7 +5,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const { FUNCTIONS, suggest } = require('../src/sheet/formula/catalog')
+const { FUNCTIONS, COMMON_FUNCTIONS, suggest, search } = require('../src/sheet/formula/catalog')
 const { analyze, helpFor, insertFunction, canPoint, refText } = require('../src/sheet/formula/help')
 const { fillFunctions } = require('../src/sheet/formula/fills')
 
@@ -28,6 +28,13 @@ test('names that start with the typed text come first', () => {
   assert.deepEqual(suggest('su').map((f) => f.name).slice(0, 3), ['SUBSTITUTE', 'SUBTOTAL', 'SUM'])
   assert.ok(suggest('lookup').some((f) => f.name === 'XLOOKUP'), 'contains matches follow')
   assert.deepEqual(suggest(''), [])
+})
+
+test('function picker search returns common functions first and searches descriptions', () => {
+  assert.deepEqual(search(''), COMMON_FUNCTIONS)
+  assert.equal(search('', { all: true }).length, FUNCTIONS.length)
+  assert.equal(search('sum')[0].name, 'SUM')
+  assert.ok(search('roman numeral').some((f) => f.name === 'ARABIC'), 'matches description text')
 })
 
 test('help reads what is being typed', () => {

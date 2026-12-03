@@ -310,11 +310,54 @@ module.exports = async function sheets (t) {
   await waitFor('zoom reset', "document.querySelector('.zoom-level').textContent === '100%'")
   step('zoom')
 
+  // Insert function picker: toolbar button, formula bar fx button and cell
+  // right-click context menu.
+  await js("document.querySelector('.grid .body').focus()")
+  await js("document.querySelector('.tools .insert-function').click()")
+  await waitFor('function picker open', "!!document.querySelector('.function-picker') && document.querySelector('.function-picker .fname').textContent === 'SUM'")
+  await t.shot('PEAROFFICE_SMOKE_FN_PICKER_SHOT', 200)
+  await type('average', 10)
+  await waitFor('search filters to AVERAGE', "document.querySelector('.function-picker .fname').textContent === 'AVERAGE'")
+  await key('Enter')
+  await waitFor('AVERAGE inserted in formula bar', "document.querySelector('.formula-bar input').value === '=AVERAGE(' && document.activeElement === document.querySelector('.formula-bar input') && !!document.querySelector('.formula-help .sig')")
+  if (process.env.PEAROFFICE_SMOKE_FN_PICKER_SHOT) {
+    process.env.PEAROFFICE_SMOKE_FN_ACTIVE_SHOT = process.env.PEAROFFICE_SMOKE_FN_PICKER_SHOT.replace(/(\.png)?$/, '-active.png')
+    await t.shot('PEAROFFICE_SMOKE_FN_ACTIVE_SHOT', 200)
+  }
+  await type('B1:B2)')
+  await key('Enter')
+  await waitFor('AVERAGE computed', "[...document.querySelectorAll('.cell')].some((c) => c.textContent === '825.25')")
+  // Formula bar fx button inserts a nested function mid-formula without losing the draft.
+  await js("document.querySelector('.grid .body').focus()")
+  await type('=IF(B1>0, ')
+  await waitFor('mid-formula', "(document.querySelector('.grid .editor') || document.querySelector('.formula-bar input')).value === '=IF(B1>0, '")
+  await js("document.querySelector('.formula-bar button.fx').click()")
+  await waitFor('picker from fx', "!!document.querySelector('.function-picker')")
+  await key('Enter')
+  await waitFor('nested SUM inserted', "document.querySelector('.formula-bar input').value === '=IF(B1>0, SUM('")
+  await key('Escape')
+  await waitFor('nested edit cancelled', "!document.querySelector('.formula-help')")
+  // Cell right-click menu also offers Insert function...
+  const [cx, cy] = await middle(cellNode(8, 2))
+  wc.sendInputEvent({ type: 'mouseDown', x: cx, y: cy, button: 'right', clickCount: 1 })
+  wc.sendInputEvent({ type: 'mouseUp', x: cx, y: cy, button: 'right', clickCount: 1 })
+  await waitFor('cell menu has Insert function', "[...document.querySelectorAll('[role=\"menuitem\"]')].some((li) => li.textContent.trim() === 'Insert function...')")
+  if (process.env.PEAROFFICE_SMOKE_FN_PICKER_SHOT) {
+    process.env.PEAROFFICE_SMOKE_FN_MENU_SHOT = process.env.PEAROFFICE_SMOKE_FN_PICKER_SHOT.replace(/(\.png)?$/, '-menu.png')
+    await t.shot('PEAROFFICE_SMOKE_FN_MENU_SHOT', 200)
+  }
+  await js("[...document.querySelectorAll('[role=\"menuitem\"]')].find((li) => li.textContent.trim() === 'Insert function...').click()")
+  await waitFor('picker from context menu', "!!document.querySelector('.function-picker')")
+  await key('Escape')
+  await waitFor('picker closed', "!document.querySelector('.function-picker')")
+  result.functionPicker = true
+  step('function picker')
+
   await sleep(300)
   if (process.env.PEAROFFICE_SMOKE_SHOT) {
     await t.shot('PEAROFFICE_SMOKE_SHOT')
     step('screenshot', process.env.PEAROFFICE_SMOKE_SHOT)
   }
 
-  return result.sizeShown === '11,false' && result.editorFits && result.pointed && result.moreChartTypes && result.spill && result.quickWins && result.findSort && result.fill && result.charts && result.suggested === 'SUBSTITUTE,SUBTOTAL,SUM' && result.argHelp === 'number1' && result.pastedFormula === '=SUM(C1:C2)' && result.afterUndo === '1650.5' && result.grid.B3 === '1650.5' && result.grid.A1 === 'Rent' && result.formulaBar === '=SUM(B1:B2)'
+  return result.sizeShown === '11,false' && result.editorFits && result.pointed && result.moreChartTypes && result.spill && result.quickWins && result.findSort && result.fill && result.charts && result.functionPicker && result.suggested === 'SUBSTITUTE,SUBTOTAL,SUM' && result.argHelp === 'number1' && result.pastedFormula === '=SUM(C1:C2)' && result.afterUndo === '1650.5' && result.grid.B3 === '1650.5' && result.grid.A1 === 'Rent' && result.formulaBar === '=SUM(B1:B2)'
 }
