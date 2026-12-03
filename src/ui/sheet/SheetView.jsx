@@ -28,8 +28,8 @@ import { ChartPanel } from './ChartPanel.jsx'
 import { ChartView, downloadChart, chartSvg } from './Chart.jsx'
 import { guessChart } from '../../sheet/charts.js'
 import { readPref, writePref } from '../prefs.js'
-import { Minus, ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextAUnderline, PaintBucket, Copy, Scissors, ClipboardText, Eraser, Numpad, FileXls, Plus, MagnifyingGlass, X, ChartBar, PencilSimple, DownloadSimple, Trash, TextUnderline, TextStrikethrough, TextAlignLeft, TextAlignCenter, TextAlignRight, ArrowUDownLeft, FrameCorners, AlignTop, AlignCenterVertical, AlignBottom, ArrowsOutLineHorizontal, LinkSimple, Check } from '@phosphor-icons/react'
-import { FormulaHelp, helpFor, insertFunction, canPoint, refText } from './FormulaHelp.jsx'
+import { Minus, ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextAUnderline, PaintBucket, Copy, Scissors, ClipboardText, Eraser, Numpad, FileXls, Plus, MagnifyingGlass, X, ChartBar, PencilSimple, DownloadSimple, Trash, TextUnderline, TextStrikethrough, TextAlignLeft, TextAlignCenter, TextAlignRight, ArrowUDownLeft, FrameCorners, AlignTop, AlignCenterVertical, AlignBottom, ArrowsOutLineHorizontal, LinkSimple, Check, Sigma } from '@phosphor-icons/react'
+import { FormulaHelp, FunctionPicker, analyze, helpFor, insertFunction, canPoint, refText } from './FormulaHelp.jsx'
 import { exportSheet, exportOds, exportCsv, exportJson, printTab, isMobile } from './xlsx.js'
 import { usePrintKey } from '../printKey.js'
 import { useToolOverflow } from '../toolOverflow.jsx'
@@ -130,6 +130,9 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   const [helpOff, setHelpOff] = useState(null) // the partial name Escape hid
   const [atSel, setAtSel] = useState(0) // the highlighted item in the @ menu
   const [atOff, setAtOff] = useState(false) // Escape hid the @ menu
+  const [pickingFn, setPickingFn] = useState(null) // { ed, caret } while Insert function is open
+  const pickingFnRef = useRef(null)
+  const formulaInput = useRef(null)
   const dateInput = useRef(null) // the hidden date field the calendar button opens
   const nextCaret = useRef(null)
   const pointRef = useRef(null) // { start, end, anchor, to }: see point()
@@ -699,6 +702,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
       selDay && { label: 'Open in PearCal', onSelect: () => openPear(selDay) },
       canEdit && { label: ownLink(selLink) ? 'Edit link...' : 'Insert link...', onSelect: startLink },
       canEdit && ownLink(selLink) && { label: 'Remove link', onSelect: removeLink },
+      canEdit && !spilled && { label: 'Insert function...', onSelect: openFunctionPicker },
       (canEdit || threadAt.has(here)) && { label: threadAt.has(here) ? 'Show comments' : 'Comment', onSelect: () => setCommenting({ row: sel.row, col: sel.col }) },
       '-',
       canEdit && {
@@ -1015,6 +1019,63 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     setEditing((ed) => ({ ...ed, value: r.value }))
   }
 
+  function openFunctionPicker () {
+    if (!canEdit || spilled) return
+    const ed = editingRef.current ? { ...editingRef.current } : null
+    const snap = { ed, caret: ed ? pointCaret() : null }
+    pickingFnRef.current = snap
+    setPickingFn(snap)
+  }
+
+  function insertPickedFunction (name) {
+    const snap = pickingFnRef.current
+    pickingFnRef.current = null
+    setPickingFn(null)
+    let value
+    let pos
+    if (snap && snap.ed && typeof snap.ed.value === 'string' && snap.ed.value.startsWith('=')) {
+      const at = typeof snap.caret === 'number' ? snap.caret : snap.ed.value.length
+      const a = analyze(snap.ed.value, at)
+      const r = insertFunction(snap.ed.value, at, a && a.partial ? a.partial : '', name, false)
+      value = r.value
+      pos = r.caret
+    } else {
+      value = '=' + name + '('
+      pos = value.length
+    }
+    const target = snap && snap.ed ? { row: snap.ed.row, col: snap.ed.col } : sel
+    pointRef.current = null
+    setHelpOff(null)
+    setEditing({ ...target, value, source: 'bar' })
+    requestAnimationFrame(() => {
+      const el = formulaInput.current
+      if (el) {
+        el.focus()
+        el.setSelectionRange(pos, pos)
+      }
+      setCaret(pos)
+    })
+  }
+
+  function closeFunctionPicker () {
+    const snap = pickingFnRef.current
+    pickingFnRef.current = null
+    setPickingFn(null)
+    if (snap && snap.ed) {
+      const pos = typeof snap.caret === 'number' ? snap.caret : snap.ed.value.length
+      requestAnimationFrame(() => {
+        const el = formulaInput.current
+        if (el) {
+          el.focus()
+          el.setSelectionRange(pos, pos)
+        }
+        setCaret(pos)
+      })
+    } else {
+      afterPanel()
+    }
+  }
+
   // Pointing, as in Excel: while a formula is typed, a clicked, dragged or
   // tapped cell puts its address in at the caret. pointRef is the address
   // put in last (where it sits in the text and the cells it names), so a
@@ -1271,6 +1332,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
             }}
           ><ArrowsOutLineHorizontal size={ICON} />
           </button>
+          <button title='Insert function' aria-label='Insert function' className={'insert-function' + (pickingFn ? ' on' : '')} disabled={spilled} onMouseDown={(e) => e.preventDefault()} onClick={openFunctionPicker}><Sigma size={ICON} /></button>
           <button title='Insert a chart of the selection' aria-label='Insert chart' className='insert-chart' onClick={() => insertChart().catch((err) => onError(err.message))}><ChartBar size={ICON} /></button>
           <button title='Link (Ctrl+K)' aria-label='Link' className={ownLink(selLink) ? 'on' : ''} onClick={startLink}><LinkSimple size={ICON} /></button>
           {phone && (
@@ -1308,8 +1370,11 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         {goingTo === null
           ? <span className='address' role='button' tabIndex={-1} title='Go to a cell or named range' onClick={() => setGoingTo('')}>{colName(sel.col) + sel.row}</span>
           : <input className='address' aria-label='Go to' autoFocus value={goingTo} placeholder={colName(sel.col) + sel.row} onChange={(e) => setGoingTo(e.target.value)} onBlur={() => setGoingTo(null)} onKeyDown={(e) => { if (e.key === 'Enter') { goTo(goingTo); setGoingTo(null); focusGrid() } if (e.key === 'Escape') { setGoingTo(null); focusGrid() } }} />}
-        <span className='fx' aria-hidden='true'>fx</span>
+        {canEdit
+          ? <button type='button' className={'fx' + (pickingFn ? ' on' : '')} title='Insert function' aria-label='Insert function' disabled={spilled} onMouseDown={(e) => e.preventDefault()} onClick={openFunctionPicker}>fx</button>
+          : <span className='fx' aria-hidden='true'>fx</span>}
         <input
+          ref={formulaInput}
           aria-label='Cell contents'
           inputMode={numPad ? 'decimal' : undefined}
           className={spilled && !editing ? 'spilled' : undefined}
@@ -1320,7 +1385,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
           onChange={(e) => { pointRef.current = null; setEditing({ ...sel, value: e.target.value, source: 'bar' }); setCaret(e.target.selectionStart) }}
           onSelect={(e) => setCaret(e.target.selectionStart)}
           onKeyDown={onEditKey}
-          onBlur={() => { if (editing) commit(null) }}
+          onBlur={() => { if (editing && !pickingFnRef.current) commit(null) }}
         />
       </div>
       {linking && (
@@ -1380,7 +1445,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         pointBox={pointBox}
         onEditCaret={setCaret}
         onEditKey={onEditKey}
-        onEditBlur={() => commit(null)}
+        onEditBlur={() => { if (!pickingFnRef.current) commit(null) }}
         onKeyDown={onKeyDown}
         onHeaderMenu={(kind, index, x, y) => { if (canEdit) setMenu({ kind, index, x, y }) }}
         onFill={canEdit && !phone ? fillFrom : null}
@@ -1661,7 +1726,8 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
       )}
       {atList.length > 0 && <AtMenu items={atList} selected={atSel} sheetId={sheetId} onPick={pickAt} anchor={document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null} />}
       <input ref={dateInput} type='date' className='hidden-date' tabIndex={-1} aria-hidden='true' onChange={datePicked} />
-      {shownHelp && <FormulaHelp help={shownHelp} selected={helpSel} onPick={pickFunction} anchor={document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null} />}
+      {shownHelp && !pickingFn && <FormulaHelp help={shownHelp} selected={helpSel} onPick={pickFunction} anchor={document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null} />}
+      {pickingFn && <FunctionPicker onPick={insertPickedFunction} onClose={closeFunctionPicker} />}
 
       {menu && <Menu label='Cell' where={{ x: menu.x, y: menu.y }} onClose={() => setMenu(null)} items={menuItems(gridMenu())} />}
 

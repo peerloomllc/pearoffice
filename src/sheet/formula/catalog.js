@@ -432,4 +432,25 @@ function lookup (name) {
   return byName.get(String(name || '').toUpperCase()) || null
 }
 
-module.exports = { FUNCTIONS, suggest, lookup }
+// Everyday functions shown first in the Insert function picker before the user
+// types a search term.
+const COMMON_NAMES = ['SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'MIN', 'MAX', 'IF', 'SUMIF', 'COUNTIF', 'XLOOKUP', 'VLOOKUP', 'ROUND', 'CONCAT', 'TODAY']
+const COMMON_FUNCTIONS = COMMON_NAMES.map((n) => byName.get(n)).filter(Boolean)
+
+// Search functions by name or description for the Insert function picker.
+function search (query, { all = false, limit = 60 } = {}) {
+  const q = String(query || '').trim().toUpperCase()
+  if (!q) return all ? FUNCTIONS : COMMON_FUNCTIONS
+  const starts = []
+  const contains = []
+  const about = []
+  const ql = q.toLowerCase()
+  for (const f of FUNCTIONS) {
+    if (f.name.startsWith(q)) starts.push(f)
+    else if (f.name.includes(q)) contains.push(f)
+    else if (f.about.toLowerCase().includes(ql)) about.push(f)
+  }
+  return starts.concat(contains, about).slice(0, limit)
+}
+
+module.exports = { FUNCTIONS, COMMON_FUNCTIONS, suggest, search, lookup }
