@@ -1,9 +1,9 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X } from '@phosphor-icons/react'
 import { FUNCTIONS, search } from '../../sheet/formula/catalog.js'
-import { analyze, helpFor, insertFunction, canPoint, refText } from '../../sheet/formula/help.js'
+import { analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText } from '../../sheet/formula/help.js'
 
-export { analyze, helpFor, insertFunction, canPoint, refText }
+export { analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText }
 
 function Args ({ args, current }) {
   if (!args) return <span className='args'>()</span>

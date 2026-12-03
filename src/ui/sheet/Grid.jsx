@@ -374,7 +374,7 @@ export const Grid = forwardRef(function Grid (props, ref) {
             data-c={c}
             // While a formula is typed, the cell goes into it instead and the
             // editor keeps focus.
-            onMouseDown={(e) => { if (link && (e.ctrlKey || e.metaKey) && !editing) { e.preventDefault(); onSelect(r, c, false); onOpenLink(r, c); return } if (onPoint(r, c, e.shiftKey)) { e.preventDefault(); pointing.current = true; return } dragging.current = true; onSelect(r, c, e.shiftKey) }}
+            onMouseDown={(e) => { if (link && (e.ctrlKey || e.metaKey) && !editing) { e.preventDefault(); onSelect(r, c, false); onOpenLink(r, c); return } if (onPoint(r, c, e.shiftKey, e.ctrlKey || e.metaKey)) { e.preventDefault(); pointing.current = true; return } dragging.current = true; onSelect(r, c, e.shiftKey) }}
             onMouseEnter={() => { if (pointing.current) onPoint(r, c, true); else if (filling.current) setFillTo({ row: r, col: c }); else if (dragging.current) onSelect(r, c, true) }}
             onDoubleClick={() => onEdit(r, c)}
             onContextMenu={(e) => { e.preventDefault(); onCellMenu(r, c, e.clientX, e.clientY) }}

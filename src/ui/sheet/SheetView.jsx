@@ -29,7 +29,7 @@ import { ChartView, downloadChart, chartSvg } from './Chart.jsx'
 import { guessChart } from '../../sheet/charts.js'
 import { readPref, writePref } from '../prefs.js'
 import { Minus, ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextAUnderline, PaintBucket, Copy, Scissors, ClipboardText, Eraser, Numpad, FileXls, Plus, MagnifyingGlass, X, ChartBar, PencilSimple, DownloadSimple, Trash, TextUnderline, TextStrikethrough, TextAlignLeft, TextAlignCenter, TextAlignRight, ArrowUDownLeft, FrameCorners, AlignTop, AlignCenterVertical, AlignBottom, ArrowsOutLineHorizontal, LinkSimple, Check, Sigma } from '@phosphor-icons/react'
-import { FormulaHelp, FunctionPicker, analyze, helpFor, insertFunction, canPoint, refText } from './FormulaHelp.jsx'
+import { FormulaHelp, FunctionPicker, analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText } from './FormulaHelp.jsx'
 import { exportSheet, exportOds, exportCsv, exportJson, printTab, isMobile } from './xlsx.js'
 import { usePrintKey } from '../printKey.js'
 import { useToolOverflow } from '../toolOverflow.jsx'
@@ -425,7 +425,8 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   async function commit (move) {
     const current = editingRef.current
     if (!current) return
-    const { row, col, value } = current
+    const { row, col } = current
+    const value = closeParens(current.value)
     setEditing(null)
     // A typed value (not a formula) a validation rule does not allow.
     const rule = value[0] !== '=' && ruleFor(validations, row, col)
@@ -1085,12 +1086,30 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     return el && el.tagName === 'INPUT' && typeof el.selectionStart === 'number' ? el.selectionStart : caretAt
   }
   // True if the cell went into the formula; false leaves the click to select.
-  function point (row, col, extend = false) {
+  // `add` (Ctrl/Cmd+click) appends `,CELL` as the next argument in a function call.
+  function point (row, col, extend = false, add = false) {
     const ed = editingRef.current
     if (!ed || !canEdit) return false
     const at = pointCaret()
     const p = pointRef.current && pointRef.current.end === at ? pointRef.current : null
-    if (!p && !canPoint(ed.value, at)) return false
+    if (add && !extend && canAddArg(ed.value, at)) {
+      const text = refText({ row, col })
+      pointRef.current = { start: at + 1, end: at + 1 + text.length, anchor: { row, col }, to: { row, col } }
+      nextCaret.current = at + 1 + text.length
+      setEditing({ ...ed, value: ed.value.slice(0, at) + ',' + text + ed.value.slice(at) })
+      return true
+    }
+    if (!p && !canPoint(ed.value, at)) {
+      const pf = !extend ? pointFunction(ed.value, at) : null
+      if (!pf) return false
+      const opened = insertFunction(ed.value, at, pf.partial, pf.name, false)
+      const text = refText({ row, col })
+      const start = opened.caret
+      pointRef.current = { start, end: start + text.length, anchor: { row, col }, to: { row, col } }
+      nextCaret.current = start + text.length
+      setEditing({ ...ed, value: opened.value.slice(0, start) + text + opened.value.slice(start) })
+      return true
+    }
     const start = p ? p.start : at
     const end = p ? p.end : at
     const anchor = p && extend ? p.anchor : { row, col }
