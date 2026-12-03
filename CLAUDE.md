@@ -179,7 +179,11 @@ Code that works for any kind of file sits apart from each editor's own
   `devices.js` (your linked devices and their names: localDb
   `devices:<deviceKey>`, the signed `deviceName` op on each file's
   `device/<writerKey>` record, a first name from the platform; `app:devices`,
-  `app:renameDevice`, event `devices:changed`), `fileMethods.js` (`file:*` IPC for any kind of file; `sheet:*` names kept as aliases),
+  `app:renameDevice`, `app:removeDevice`, event `devices:changed`; removed
+  devices in localDb `deviceRemoved:<deviceKey>`, synced over `own-devices`
+  (`removedDevices`) and the seeder keyring so removed devices stay hidden and
+  sign themselves out with event `app:unlinked` and `app:unlinkedNotice`,
+  proposals/2026-12-03-remove-linked-device.md), `fileMethods.js` (`file:*` IPC for any kind of file; `sheet:*` names kept as aliases),
   `pictures.js` (pictures in documents: a Hyperblobs picture core per
   writer device per file, `pictures/<fileId>`, encrypted with a keyed
   BLAKE2b of `pearoffice/pictures/1` under the file key; the document holds

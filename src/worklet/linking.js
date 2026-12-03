@@ -18,6 +18,7 @@ const { signValue, verifyValueWithSigner } = require('@peerloom/core/records')
 const { identityFromRoot, rootToPhrase, phraseToRoot } = require('../shared/phrase')
 const { defaultEncodeInvite } = require('@peerloom/core/engine')
 const { inviteKeyPair, cleanName, checkAvatar } = require('./membership')
+const { cleanRemovedDevices } = require('./devices')
 
 const PROTOCOL = 'pearoffice/link/1'
 const NAMESPACE = 'pearoffice/link/v1'
@@ -56,7 +57,7 @@ const HAS_FILES = 'This device already has files.'
 
 // removeFiles: removes every file from this device (deleting.js removeLocal),
 // for taking on another identity on a device that was already in use.
-function createLinking ({ engine, removeFiles = async () => {}, log = () => {}, now = () => Date.now() }) {
+function createLinking ({ engine, getDevices = () => null, removeFiles = async () => {}, log = () => {}, now = () => Date.now() }) {
   let active = null // A's open link: { rv, topic, pub, expiresAt, used, timer }
   let waiting = null // B's join while it looks for A: stops it early (cancel)
 
@@ -123,9 +124,11 @@ function createLinking ({ engine, removeFiles = async () => {}, log = () => {}, 
         const profile = (await engine.localDb.get('profile'))?.value
         const seeders = []
         for await (const { value } of engine.localDb.createReadStream({ gt: 'seeders:', lt: 'seeders:~' })) seeders.push(value.seederKey)
-        log('linking a device ' + hex(conn.remotePublicKey).slice(0, 8))
-        msg.send({ t: 'welcome', root: hex(root), name: profile ? profile.name : '', profile: profile || null, sheets: await memberships(), seeders })
-        engine.emit('link:done', { deviceKey: hex(conn.remotePublicKey) })
+        const remoteKey = hex(conn.remotePublicKey)
+        const removedDevices = getDevices() ? await getDevices().unremove(remoteKey) : {}
+        log('linking a device ' + remoteKey.slice(0, 8))
+        msg.send({ t: 'welcome', root: hex(root), name: profile ? profile.name : '', profile: profile || null, sheets: await memberships(), seeders, removedDevices })
+        engine.emit('link:done', { deviceKey: remoteKey })
         const used = active
         setTimeout(() => close(used), 2000)
       }
@@ -223,6 +226,9 @@ function createLinking ({ engine, removeFiles = async () => {}, log = () => {}, 
     for (const key of welcome.seeders || []) {
       if (/^[0-9a-f]{64}$/.test(key)) await engine.localDb.put('seeders:' + key, { seederKey: key, pairedAt: Date.now() })
     }
+    for (const [k, rec] of Object.entries(cleanRemovedDevices(welcome.removedDevices))) {
+      await engine.localDb.put('deviceRemoved:' + k, rec)
+    }
     await engine.localDb.put('link:pending', { sheets: welcome.sheets || [] })
   }
 
@@ -230,6 +236,10 @@ function createLinking ({ engine, removeFiles = async () => {}, log = () => {}, 
     const id = identityFromRoot(root)
     await engine.localDb.put('phrase:root', { root: hex(root) })
     await engine.localDb.put('identity', { publicKey: hex(id.publicKey), secretKey: hex(id.secretKey), createdAt: Date.now() })
+    // Clear old identity's removed-device records before adopting or restoring.
+    const oldRemoved = []
+    for await (const { key } of engine.localDb.createReadStream({ gt: 'deviceRemoved:', lt: 'deviceRemoved:~' })) oldRemoved.push(key)
+    for (const key of oldRemoved) await engine.localDb.del(key)
     // The last keyring this device wrote belongs to the old identity: never
     // merge its files or seeders into the new one's (keyringSync.js).
     await engine.localDb.del('keyring:local')

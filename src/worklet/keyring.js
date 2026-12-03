@@ -40,6 +40,7 @@ const sodium = require('sodium-universal')
 const { cleanEntry } = require('./ownDevices')
 const { cleanFolders, cleanPlaces, mergeRecords } = require('./folders')
 const { cleanTags, cleanTaggedAll, mergeTags, mergeTagged } = require('./tags')
+const { cleanRemovedDevices, mergeRemovedDevices } = require('./devices')
 const { hash, signed, checkSealed, topicOf, signClaim, MAX_BYTES } = require('../seeder/keyringRecord')
 
 const NS = {
@@ -66,7 +67,7 @@ function deriveKeys (seed) {
 }
 
 function empty () {
-  return { v: 1, files: {}, seeders: {}, folders: {}, places: {}, tags: {}, tagged: {} }
+  return { v: 1, files: {}, seeders: {}, folders: {}, places: {}, tags: {}, tagged: {}, removedDevices: {} }
 }
 
 function seal (keyring, keys, seq) {
@@ -135,6 +136,7 @@ function clean (k) {
   out.places = cleanPlaces(k.places)
   out.tags = cleanTags(k.tags)
   out.tagged = cleanTaggedAll(k.tagged)
+  out.removedDevices = cleanRemovedDevices(k.removedDevices)
   return out
 }
 
@@ -170,6 +172,7 @@ function merge (a, b, now = Date.now()) {
   out.tags = mergeTags(a.tags, b.tags, now)
   out.tagged = mergeTagged(a.tagged, b.tagged, now)
   for (const key of Object.keys(out.tagged)) if (!out.files[key.split(':')[0]]) delete out.tagged[key]
+  out.removedDevices = mergeRemovedDevices(a.removedDevices, b.removedDevices, now)
   return out
 }
 

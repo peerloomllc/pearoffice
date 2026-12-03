@@ -365,6 +365,14 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
       else await ctx.localDb.del('welcomeBack')
       return { show: !!show }
     },
+    // A note shown after another linked device removed this one
+    // (proposals/2026-12-03-remove-linked-device.md).
+    'app:unlinkedNotice': async (args, ctx) => ({ show: !!(await ctx.localDb.get('unlinkedNotice')) }),
+    'app:setUnlinkedNotice': async ({ show } = {}, ctx) => {
+      if (show) await ctx.localDb.put('unlinkedNotice', { at: Date.now() })
+      else await ctx.localDb.del('unlinkedNotice')
+      return { show: !!show }
+    },
 
     // A nudge to donate, once, two weeks after first use (as in the other
     // PeerLoom apps). The UI never shows it on iOS before the first release.

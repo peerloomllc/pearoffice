@@ -1333,6 +1333,11 @@ body.dpg-dragging .picture-bubble { display: none; }
 .panel .device-text input { padding: 5px 8px; font-size: 15px; }
 .panel .device-row .icon-button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: 0; background: none; color: var(--muted); border-radius: 8px; cursor: pointer; }
 .panel .device-row .icon-button:hover { background: var(--head); color: var(--ink); }
+.panel .device-row .icon-button.danger-icon:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.devices-note { margin: 4px 0 8px; }
+.remove-device-confirm { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; padding: 12px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--danger) 5%, var(--panel)); }
+.remove-device-confirm p { margin: 0; }
+.remove-device-confirm .row.end { margin-top: 2px; }
 
 /* Typing the recovery phrase (PhraseInput.jsx): a grid of 12 boxes on
    desktop, one word at a time on phones, suggestions under both. */

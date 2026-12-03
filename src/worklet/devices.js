@@ -24,7 +24,55 @@ const { verifyValueWithSigner } = require('@peerloom/core/records')
 const m = require('./membership')
 
 const RESEND_MS = 5000
+const MAX_REMOVED_DEVICES = 200
+const TOMBSTONE_MS = 30 * 24 * 60 * 60 * 1000
+const KEY = /^[0-9a-f]{64}$/
 const hex = (buf) => b4a.toString(buf, 'hex')
+
+function cleanRemovedRecord (r) {
+  if (!r || typeof r !== 'object' || !Number.isSafeInteger(r.at) || r.at < 0 || typeof r.removed !== 'boolean') return null
+  return { at: r.at, removed: r.removed }
+}
+
+function capRemovedDevices (map) {
+  const entries = Object.entries(map)
+  if (entries.length <= MAX_REMOVED_DEVICES) return map
+  entries.sort((a, b) => (b[1].at - a[1].at) || a[0].localeCompare(b[0]))
+  return Object.fromEntries(entries.slice(0, MAX_REMOVED_DEVICES))
+}
+
+function cleanRemovedDevices (raw) {
+  if (!raw || typeof raw !== 'object') return {}
+  const out = {}
+  for (const [k, v] of Object.entries(raw)) {
+    if (!KEY.test(k)) continue
+    const c = cleanRemovedRecord(v)
+    if (c) out[k] = c
+  }
+  return capRemovedDevices(out)
+}
+
+function removedWins (a, b) {
+  if (!b) return true
+  if (a.at !== b.at) return a.at > b.at
+  return a.removed && !b.removed
+}
+
+// Merge two removedDevices maps. Later `at` wins; ties favor `removed: true`.
+// `removed: true` never expires (old files keep device records forever);
+// `removed: false` (re-linked) expires after 30 days.
+function mergeRemovedDevices (a, b, now = Date.now()) {
+  const out = {}
+  for (const src of [cleanRemovedDevices(a), cleanRemovedDevices(b)]) {
+    for (const [k, v] of Object.entries(src)) {
+      if (removedWins(v, out[k])) out[k] = v
+    }
+  }
+  for (const [k, v] of Object.entries(out)) {
+    if (!v.removed && v.at < now - TOMBSTONE_MS) delete out[k]
+  }
+  return capRemovedDevices(out)
+}
 
 const PLATFORMS = {
   linux: { name: 'Linux computer', kind: 'computer' },
@@ -44,12 +92,13 @@ function defaultName (platform = hostPlatform()) {
   return PLATFORMS[platform] || { name: 'Computer', kind: 'computer' }
 }
 
-function createDevices ({ engine, getJoin, getPresence = () => null, emit = () => {}, log = () => {}, platform }) {
+function createDevices ({ engine, getJoin, getPresence = () => null, getOwnDevices = () => null, getKeyring = () => null, onSelfRemoved = null, emit = () => {}, log = () => {}, now = () => Date.now(), platform }) {
   const busy = new Map() // sheetId -> Promise, one reconcile at a time per sheet
   const again = new Set()
   const relaying = new Map() // sheetId -> [op] waiting for a writer
   const recentlyAppended = new Map() // sig -> time
   let timer = null
+  let signingOut = false
 
   const myKey = () => hex(engine.swarm.keyPair.publicKey)
   const me = () => hex(engine.identity.publicKey)
@@ -97,11 +146,94 @@ function createDevices ({ engine, getJoin, getPresence = () => null, emit = () =
     return out
   }
 
+  // --- removed devices (proposals/2026-12-03-remove-linked-device.md) --------
+
+  async function removedOf (deviceKey) {
+    return cleanRemovedRecord((await engine.localDb.get('deviceRemoved:' + deviceKey))?.value)
+  }
+
+  async function allRemoved () {
+    const out = {}
+    for await (const { key, value } of engine.localDb.createReadStream({ gt: 'deviceRemoved:', lt: 'deviceRemoved:~' })) {
+      const k = key.slice('deviceRemoved:'.length)
+      if (!KEY.test(k)) continue
+      const c = cleanRemovedRecord(value)
+      if (c) out[k] = c
+    }
+    return capRemovedDevices(out)
+  }
+
+  async function isRemoved (deviceKey) {
+    if (!KEY.test(deviceKey || '')) return false
+    const r = await removedOf(deviceKey)
+    return !!(r && r.removed)
+  }
+
+  async function remove (deviceKey) {
+    if (!KEY.test(deviceKey || '')) throw new Error('Unknown device')
+    if (deviceKey === myKey()) throw new Error('Cannot remove this device.')
+    const prev = await removedOf(deviceKey)
+    const rec = { at: Math.max(now(), prev ? prev.at + 1 : 0), removed: true }
+    await engine.localDb.put('deviceRemoved:' + deviceKey, rec)
+    emit('devices:changed', {})
+    const own = getOwnDevices()
+    if (own && own.sendRemovedDevices) own.sendRemovedDevices({ [deviceKey]: rec })
+    const kr = getKeyring()
+    if (kr && kr.poke) kr.poke()
+    return { ok: true }
+  }
+
+  // Called when re-linking a device (linking.js) or restoring from the phrase
+  // on a previously removed device (restoring.js).
+  async function unremove (deviceKey) {
+    if (!KEY.test(deviceKey || '')) return allRemoved()
+    const prev = await removedOf(deviceKey)
+    const rec = { at: Math.max(now(), prev ? prev.at + 1 : 0), removed: false }
+    await engine.localDb.put('deviceRemoved:' + deviceKey, rec)
+    emit('devices:changed', {})
+    const own = getOwnDevices()
+    if (own && own.sendRemovedDevices) own.sendRemovedDevices({ [deviceKey]: rec })
+    const kr = getKeyring()
+    if (kr && kr.poke) kr.poke()
+    return allRemoved()
+  }
+
+  async function takeRemoved (raw) {
+    const incoming = cleanRemovedDevices(raw)
+    let changed = false
+    for (const [k, rec] of Object.entries(incoming)) {
+      const local = await removedOf(k)
+      if (removedWins(rec, local)) {
+        await engine.localDb.put('deviceRemoved:' + k, rec)
+        changed = true
+      }
+    }
+    if (changed) emit('devices:changed', {})
+    const mine = myKey()
+    const myRec = await removedOf(mine)
+    if (myRec && myRec.removed && !signingOut && onSelfRemoved) {
+      signingOut = true
+      await onSelfRemoved()
+    }
+    return { changed }
+  }
+
+  async function pruneRemoved () {
+    const cutoff = now() - TOMBSTONE_MS
+    const drop = []
+    for await (const { key, value } of engine.localDb.createReadStream({ gt: 'deviceRemoved:', lt: 'deviceRemoved:~' })) {
+      const c = cleanRemovedRecord(value)
+      if (!c || (!c.removed && c.at < cutoff)) drop.push(key)
+    }
+    for (const key of drop) await engine.localDb.del(key)
+  }
+
   // --- the list ---------------------------------------------------------------
 
   async function list () {
     const mine = myKey()
     await self()
+    const removed = await allRemoved()
     const found = new Map() // deviceKey -> { files, name, at, kind }
     found.set(mine, { files: 0, name: '', at: -1, kind: '' })
     for (const { sheetId, view: v } of await myFiles()) {
@@ -109,7 +241,8 @@ function createDevices ({ engine, getJoin, getPresence = () => null, emit = () =
       const myWriter = base && base.local ? hex(base.local.key) : null
       for (const rec of await recordsOf(v, me())) {
         const key = rec.writerKey === myWriter ? mine : rec.deviceKey
-        if (!key || !/^[0-9a-f]{64}$/.test(key)) continue
+        if (!key || !KEY.test(key)) continue
+        if (key !== mine && removed[key] && removed[key].removed) continue
         const d = found.get(key) || { files: 0, name: '', at: -1, kind: '' }
         d.files++
         if (rec.name && typeof rec.nameAt === 'number' && rec.nameAt > d.at) { d.name = rec.name; d.at = rec.nameAt; d.kind = rec.kind || d.kind }
@@ -265,7 +398,7 @@ function createDevices ({ engine, getJoin, getPresence = () => null, emit = () =
 
   function close () { if (timer) clearInterval(timer); timer = null }
 
-  return { self, list, rename, reconcile, reconcileAll, take, seen, close }
+  return { self, list, rename, remove, unremove, allRemoved, isRemoved, takeRemoved, pruneRemoved, reconcile, reconcileAll, take, seen, close }
 }
 
-module.exports = { createDevices, defaultName }
+module.exports = { createDevices, defaultName, cleanRemovedDevices, mergeRemovedDevices, MAX_REMOVED_DEVICES }

@@ -175,7 +175,24 @@ function startWorklet () {
   })
   // Events go to every window: the audience window of a slide show keeps
   // its own copy of the deck too.
-  worklet.on('event', (msg) => sendAll(msg))
+  let restartingUnlinked = false
+  worklet.on('event', (msg) => {
+    if (msg && msg.name === 'app:unlinked') {
+      if (restartingUnlinked || quitting) return
+      restartingUnlinked = true
+      sendAll(msg)
+      ;(async () => {
+        try {
+          await worklet.stop()
+          await startWorklet()
+          fileWindows.closeAll()
+          if (win && !win.isDestroyed()) win.webContents.reload()
+        } catch (err) { log('restart after unlink failed', err && err.message) }
+      })()
+      return
+    }
+    sendAll(msg)
+  })
   worklet.on('exit', ({ code, signal }) => {
     log('worklet exited', code, signal)
     if (!quitting) sendAll({ name: 'worklet:exit', data: { code, signal } })

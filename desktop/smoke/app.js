@@ -148,7 +148,7 @@ module.exports = async function app (t) {
   await js("document.querySelector('.panel .settings-devices').click()")
   const defaultName = { linux: 'Linux computer', win32: 'Windows computer', darwin: 'Mac' }[process.platform] || 'Computer'
   const rowText = "[...document.querySelectorAll('.linked-devices .device-row')].map((r) => r.querySelector('.device-name')?.textContent + '|' + (r.querySelector('.device-status')?.textContent || '')).join(',')"
-  await waitFor('this device listed', rowText + " === '" + defaultName + "|This device' && document.querySelector('.linked-devices').textContent.includes('Link another device to see it here.')")
+  await waitFor('this device listed', rowText + " === '" + defaultName + "|This device' && document.querySelector('.linked-devices').textContent.includes('Link another device to see it here.') && !!document.querySelector('.linked-devices .devices-note') && !document.querySelector('.linked-devices .danger-icon')")
   await js("document.querySelector('.device-row .icon-button').click()")
   await waitFor('rename field', "document.activeElement === document.querySelector('.device-row input')")
   await t.type('Nope', 10)
@@ -173,8 +173,15 @@ module.exports = async function app (t) {
   await waitFor('name kept after a reload', rowText + " === 'Work laptop|This device'")
   result.linkedDevices = await js(rowText)
   await devicesShot(t)
+  // Post-removal notice banner when this device was removed by another.
+  await js("window.pearoffice.call('app:setUnlinkedNotice', { show: true })")
+  win.webContents.reload()
+  await waitFor('unlinked notice shown', "!!document.querySelector('.unlinked-notice')", 20000)
+  await t.shot('PEAROFFICE_SMOKE_UNLINKED_SHOT', 200)
+  await js("document.querySelector('.unlinked-notice button').click()")
+  await waitFor('unlinked notice dismissed', "!document.querySelector('.unlinked-notice')")
+  result.unlinkedNotice = true
   // The reload closed the open sheet: open one again for the steps below.
-  await js("document.querySelector('.panel .close').click()")
   await waitFor('file list back', "!!document.querySelector('.sheet-link:not(.all-files)')")
   await js("document.querySelector('.sheet-link:not(.all-files)').click()")
   await waitFor('sheet open again', "!!document.querySelector('.grid .body') && !!document.querySelector('.toolbar .share')")
@@ -313,35 +320,57 @@ module.exports = async function app (t) {
   await waitFor('opened from the list', "!!document.querySelector('.grid .body')")
   step('file list')
 
-  return Math.abs(result.aboutLevel) <= 0.5 && result.startButtonsEqual && result.nudgeShown && result.nudgeGone && result.relaySwitch && result.replaceScreen && result.about && result.donation && result.kinds === 'Spreadsheet, Document, Slides' && result.fileIcons === result.sheetsAfter && result.keepOnline && result.avatar && result.autostart && result.backups && result.sheetsAfter === result.sheetsBefore - 1 && result.inviteLink.startsWith('pearoffice://join?s=')
+  return Math.abs(result.aboutLevel) <= 0.5 && result.startButtonsEqual && result.nudgeShown && result.nudgeGone && result.relaySwitch && result.replaceScreen && result.unlinkedNotice && result.about && result.donation && result.kinds === 'Spreadsheet, Document, Slides' && result.fileIcons === result.sheetsAfter && result.keepOnline && result.avatar && result.autostart && result.backups && result.sheetsAfter === result.sheetsBefore - 1 && result.inviteLink.startsWith('pearoffice://join?s=')
 }
 
-// Screenshots of the Linked devices list with a second device, light and dark
-// (PEAROFFICE_SMOKE_DEVICES_SHOT=<file>, -dark added for the second). Only
-// for pictures: a made-up phone is added to what app:devices returns.
+// Screenshots and smoke checks of the Linked devices list with a second device,
+// including Remove confirmation (PEAROFFICE_SMOKE_DEVICES_SHOT=<file>,
+// -dark and -confirm added for extra shots).
 async function devicesShot (t) {
   const file = process.env.PEAROFFICE_SMOKE_DEVICES_SHOT
-  if (!file) return
   const { ipcMain } = require('electron')
   const handlers = ipcMain._invokeHandlers
   const real = handlers && handlers.get('worklet:call')
   if (!real) return
+  let removedFake = false
+  const fakeKey = 'f'.repeat(64)
   handlers.set('worklet:call', async (e, method, args) => {
+    if (method === 'app:removeDevice' && args && args.deviceKey === fakeKey) {
+      removedFake = true
+      return { ok: true }
+    }
     const out = await real(e, method, args)
-    if (method !== 'app:devices') return out
-    return [...out, { deviceKey: 'f'.repeat(64), name: 'Pixel 9', kind: 'phone', thisDevice: false, online: false, lastSeen: Date.now() - 3 * 3600 * 1000, files: 2 }]
+    if (method !== 'app:devices' || removedFake) return out
+    return [...out, { deviceKey: fakeKey, name: 'Pixel 9', kind: 'phone', thisDevice: false, online: false, lastSeen: Date.now() - 3 * 3600 * 1000, files: 2 }]
   })
   try {
     await t.js("document.querySelector('.panel .close').click()")
     await t.openSettings()
     await t.js("document.querySelector('.panel .settings-devices').click()")
     await t.waitFor('two devices', "document.querySelectorAll('.linked-devices .device-row').length === 2")
-    await t.js("document.documentElement.dataset.theme = 'light'")
-    await t.shot('PEAROFFICE_SMOKE_DEVICES_SHOT', 300)
-    await t.js("document.documentElement.dataset.theme = 'dark'")
-    process.env.PEAROFFICE_SMOKE_DEVICES_SHOT_DARK = file.replace(/(\.png)?$/, '-dark.png')
-    await t.shot('PEAROFFICE_SMOKE_DEVICES_SHOT_DARK', 300)
-    await t.js("delete document.documentElement.dataset.theme")
+    if (file) {
+      await t.js("document.documentElement.dataset.theme = 'light'")
+      await t.shot('PEAROFFICE_SMOKE_DEVICES_SHOT', 300)
+      await t.js("document.documentElement.dataset.theme = 'dark'")
+      process.env.PEAROFFICE_SMOKE_DEVICES_SHOT_DARK = file.replace(/(\.png)?$/, '-dark.png')
+      await t.shot('PEAROFFICE_SMOKE_DEVICES_SHOT_DARK', 300)
+      await t.js("document.documentElement.dataset.theme = 'light'")
+    }
+    // Remove button opens confirmation; Cancel closes it; Confirm removes the device.
+    await t.js("document.querySelector('.linked-devices .danger-icon').click()")
+    await t.waitFor('remove confirmation', "!!document.querySelector('.remove-device-confirm') && document.querySelector('.remove-device-confirm').textContent.includes('Pixel 9')")
+    if (file) {
+      process.env.PEAROFFICE_SMOKE_DEVICES_SHOT_CONFIRM = file.replace(/(\.png)?$/, '-confirm.png')
+      await t.shot('PEAROFFICE_SMOKE_DEVICES_SHOT_CONFIRM', 300)
+      await t.js("delete document.documentElement.dataset.theme")
+    }
+    await t.js("[...document.querySelectorAll('.remove-device-confirm button')].find((b) => b.textContent.trim() === 'Cancel').click()")
+    await t.waitFor('confirmation cancelled', "!document.querySelector('.remove-device-confirm')")
+    await t.js("document.querySelector('.linked-devices .danger-icon').click()")
+    await t.waitFor('remove confirmation again', "!!document.querySelector('.remove-device-confirm')")
+    await t.js("document.querySelector('.remove-device-confirm button.danger').click()")
+    await t.waitFor('device removed from list', "document.querySelectorAll('.linked-devices .device-row').length === 1")
+    await t.js("document.querySelector('.panel .close').click()")
   } finally {
     handlers.set('worklet:call', real)
   }

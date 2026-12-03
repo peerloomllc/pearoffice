@@ -2,6 +2,14 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-03 - Removing a linked device hides it and signs it out when online
+Tier: T3
+Context: A user reported that Settings > Devices only offered linking and renaming with no way to remove a device. Linked devices share one identity key, so true cryptographic cut-off requires rotating to a new identity and moving every file. Proposal proposals/2026-12-03-remove-linked-device.md (PR #310).
+Decision: Add a Remove button beside other linked devices (not "This device") and move the lost-device warning directly under the Linked devices list. Removals are stored per deviceKey (`deviceRemoved:<deviceKey>` -> `{ at, removed }`), synced over `pearoffice/own-devices/1` (`removedDevices`) and backed up in the seeder keyring (no 30-day expiry for `removed: true`, capped at 200 entries). When a removed device hears its own key is removed, either directly from another device or from its seeder keyring, it stops syncing, clears its local files and identity-scoped records, generates a fresh identity, restarts and shows a one-time notice. Re-linking or restoring from the recovery phrase writes a newer `removed: false` record so stale removals on offline devices cannot kick it out later.
+Alternatives: UI note only (leaves dead devices cluttering the list); full identity rotation and file moves for lost-device cut-off (larger scope, kept as a separate option if needed later); allowing "Unlink this device" (deferred to avoid accidental wipes of files not backed up elsewhere).
+Compat: Older builds ignore `removedDevices` on `own-devices` and drop it when writing the keyring; newer devices restore it on their next keyring write. File format is unchanged.
+Rollback: Hide the Remove button in DevicesPanel.jsx and stop acting on `removedDevices` in devices.js.
+
 ## 2026-12-01 - Pictures in a document snap into a grid
 Tier: T2
 Context: Tim asked for Windows 11 style snapping for pictures in documents:
