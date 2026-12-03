@@ -21,10 +21,11 @@ const b4a = require('b4a')
 const { deriveKeys, empty, seal, open, clean, merge } = require('./keyring')
 const { mergeRecords } = require('./folders')
 const { mergeTags, mergeTagged } = require('./tags')
+const { mergeRemovedDevices } = require('./devices')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
-function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = () => null, getTags = () => null, emit = () => {}, log = () => {}, now = () => Date.now(), gapMs = 60 * 1000, checkMs = 60 * 1000, settleMs = 3000 }) {
+function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = () => null, getTags = () => null, getDevices = () => null, emit = () => {}, log = () => {}, now = () => Date.now(), gapMs = 60 * 1000, checkMs = 60 * 1000, settleMs = 3000 }) {
   let keys = null
   let keysFor = null
   let timer = null
@@ -71,7 +72,36 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     k.places = mergeRecords(k.places, folders.places, at)
     k.tags = mergeTags(k.tags, folders.tags, at)
     k.tagged = mergeTagged(k.tagged, folders.tagged, at)
+    k.removedDevices = mergeRemovedDevices(k.removedDevices, folders.removedDevices, at)
     return k
+  }
+
+  // Pull a newer keyring from seeders when nothing changed locally, so an idle
+  // device still learns about removed devices, folders and tags.
+  async function pull (seederKeys, last) {
+    const seeding = getSeeding()
+    if (!seeding || !seederKeys.length || closed) return { pulled: false }
+    const ks = keysNow()
+    const locator = hex(ks.locator)
+    const got = await Promise.all(seederKeys.map((s) => seeding.keyringGet(s, locator).catch(() => null)))
+    let seq = last.seq
+    let keyring = clean(last.keyring)
+    let newer = false
+    for (const rec of got) {
+      if (!rec || rec.seq <= last.seq) continue
+      const theirs = open(rec, ks)
+      if (!theirs) continue
+      seq = Math.max(seq, rec.seq)
+      keyring = merge(keyring, theirs, now())
+      newer = true
+    }
+    if (!newer || closed) return { pulled: false }
+    if (getFolders()) await getFolders().take({ folders: keyring.folders, places: keyring.places })
+    if (getTags()) await getTags().take({ tags: keyring.tags, tagged: keyring.tagged })
+    if (getDevices()) await getDevices().takeRemoved(keyring.removedDevices)
+    if (closed) return { pulled: true }
+    await engine.localDb.put('keyring:local', { ...last, seq, keyring, at: now() })
+    return { pulled: true, seq }
   }
 
   async function write ({ force = false } = {}) {
@@ -81,11 +111,18 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     const seederKeys = (await seeding.list()).map((s) => s.seederKey)
     if (!seederKeys.length) return { written: false }
     const files = await own.entries()
-    // Folders and tags (tags.js) go in together.
-    const folders = { ...(getFolders() ? await getFolders().all() : { folders: {}, places: {} }), ...(getTags() ? await getTags().all() : { tags: {}, tagged: {} }) }
+    // Folders, tags and removed devices go in together.
+    const folders = {
+      ...(getFolders() ? await getFolders().all() : { folders: {}, places: {} }),
+      ...(getTags() ? await getTags().all() : { tags: {}, tagged: {} }),
+      removedDevices: getDevices() ? await getDevices().allRemoved() : {}
+    }
     const last = await local()
     const fingerprint = fingerprintOf(files, seederKeys, folders)
-    if (!force && fingerprint === last.fingerprint && seederKeys.every((s) => last.held.includes(s))) return { written: false }
+    if (!force && fingerprint === last.fingerprint && seederKeys.every((s) => last.held.includes(s))) {
+      await pull(seederKeys, last)
+      return { written: false }
+    }
 
     const ks = keysNow()
     const locator = hex(ks.locator)
@@ -100,9 +137,11 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
       keyring = merge(keyring, theirs, now())
     }
     keyring = merge(keyring, empty(), now()) // drops removals older than 30 days
-    // Folders changed on a device this one has not met lately.
+    // Folders, tags and removed devices changed on a device this one has not met lately.
     if (getFolders()) await getFolders().take({ folders: keyring.folders, places: keyring.places })
     if (getTags()) await getTags().take({ tags: keyring.tags, tagged: keyring.tagged })
+    if (getDevices()) await getDevices().takeRemoved(keyring.removedDevices)
+    if (closed) return { written: false }
     seq = Math.max(seq + 1, 1)
     const rec = seal(keyring, ks, seq)
     const held = []

@@ -125,6 +125,7 @@ function createSheetEngine (opts = {}) {
     'app:setRelay': async ({ on }) => ({ useRelay: await relay.save(engine.localDb, on !== false) }),
     'app:keyring': async () => (keyring ? keyring.status() : { seeders: 0, paired: 0, at: null }),
     'app:renameDevice': async ({ deviceKey, name }) => { await devices.rename(deviceKey, name); return { ok: true } },
+    'app:removeDevice': async ({ deviceKey }) => devices.remove(deviceKey),
     // This person's folders (proposals/2026-10-10-folders.md).
     'file:folders': async () => (folders ? folders.list() : { folders: [], places: {} }),
     'file:newFolder': async ({ name }) => folders.create(name),
@@ -235,8 +236,44 @@ function createSheetEngine (opts = {}) {
       // Read the switch before any dial; until then nothing relays.
       relay.hydrate(engine.localDb).catch(() => {})
       const swarm = makeSwarm ? makeSwarm(args) : new (require('hyperswarm'))({ ...args, relayThrough: relay.swarmRelayThrough })
+      // Sign this device out after another linked device removed it
+      // (proposals/2026-12-03-remove-linked-device.md).
+      async function signOutSelf () {
+        log('this device was removed: signing out and rotating identity')
+        if (ownDevices) ownDevices.close()
+        if (keyring) keyring.close()
+        if (seeding) await seeding.close().catch(() => {})
+        if (restoring) restoring.close()
+        if (presence) presence.close()
+        if (rediscover) rediscover.close()
+        const ids = []
+        for await (const { value } of engine.localDb.createReadStream({ gt: 'groups:joined:', lt: 'groups:joined:~' })) if (value && value.groupId) ids.push(value.groupId)
+        for (const id of ids) {
+          await deleting.removeLocal(id, { reason: 'removed' })
+          await engine.localDb.del('removed:' + id)
+        }
+        const prefixes = ['folder:', 'place:', 'tag:', 'tagged:', 'seeders:', 'devices:', 'deviceSeen:', 'deviceRemoved:', 'recovered:', 'removed:', 'deleted:', 'moves:', 'joins:pending:', 'sharedTags:', 'shareTags:']
+        for (const prefix of prefixes) {
+          const keys = []
+          for await (const { key } of engine.localDb.createReadStream({ gt: prefix, lt: prefix + '~' })) keys.push(key)
+          for (const key of keys) await engine.localDb.del(key)
+        }
+        for (const key of ['profile', 'keyring:local', 'restore:status', 'restore:pending', 'link:pending', 'phraseNudged', 'welcomeBack']) {
+          await engine.localDb.del(key)
+        }
+        const root = newRoot()
+        const id = identityFromRoot(root)
+        const now = Date.now()
+        await engine.localDb.put('phrase:root', { root: b4a.toString(root, 'hex') })
+        await engine.localDb.put('identity', { publicKey: b4a.toString(id.publicKey, 'hex'), secretKey: b4a.toString(id.secretKey, 'hex'), createdAt: now })
+        await engine.localDb.put('onboarded', { at: now })
+        await engine.localDb.put('unlinkedNotice', { at: now })
+        emit('app:unlinked', {})
+      }
+
       profiles = createProfiles({ engine, getJoin: () => join, emit, log })
-      devices = createDevices({ engine, getJoin: () => join, getPresence: () => presence, emit, log, platform })
+      devices = createDevices({ engine, getJoin: () => join, getPresence: () => presence, getOwnDevices: () => ownDevices, getKeyring: () => keyring, onSelfRemoved: signOutSelf, emit, log, platform })
+      setTimeout(() => devices.pruneRemoved().catch(() => {}), 0)
       join = createJoinService({ engine, emit, onProfile: (sheetId, op) => (op && op.type === 'deviceName' ? devices.take(sheetId, op) : profiles.take(sheetId, op)), kindOf: async (sheetId) => model.kind((await sheets.load(sheetId)).guarded.doc), onAdded: (sheetId) => { if (ownDevices) ownDevices.notify(sheetId); if (keyring) keyring.poke() }, log })
       presence = createPresence({ engine, emit, onSeen: (identity, device) => devices.seen(identity, device), log })
       rediscover = createRediscover({ engine, log })
@@ -266,6 +303,7 @@ function createSheetEngine (opts = {}) {
       moves = createMoves({ engine, sheets, getJoin: () => join, getDeleting: () => deleting, getPictures: () => pictures, emit: movesEmit, log })
       linking = createLinking({
         engine,
+        getDevices: () => devices,
         log,
         // Every file on this device, frozen copies included (deleting.js).
         removeFiles: async () => {
@@ -288,6 +326,7 @@ function createSheetEngine (opts = {}) {
         getMoves: () => moves,
         getFolders: () => folders,
         getTags: () => tags,
+        getDevices: () => devices,
         describe: (sheetId) => {
           const e = sheets.peek(sheetId)
           return e ? { title: model.title(e.guarded.doc), kind: e.guarded.doc.getMap('meta').get('kind') } : null
@@ -303,6 +342,7 @@ function createSheetEngine (opts = {}) {
         getOwnDevices: () => ownDevices,
         getFolders: () => folders,
         getTags: () => tags,
+        getDevices: () => devices,
         emit,
         log,
         ...(opts.keyringGapMs ? { gapMs: opts.keyringGapMs, checkMs: opts.keyringGapMs, settleMs: Math.min(3000, opts.keyringGapMs) } : {}),
@@ -316,6 +356,7 @@ function createSheetEngine (opts = {}) {
         getOwnDevices: () => ownDevices,
         getFolders: () => folders,
         getTags: () => tags,
+        getDevices: () => devices,
         emit,
         log,
         ...(opts.restoreLookMs ? { lookMs: opts.restoreLookMs, settleMs: Math.min(5000, opts.restoreLookMs) } : {})
@@ -343,7 +384,7 @@ function createSheetEngine (opts = {}) {
   engine.close = async () => {
     try { await sheets.flushSnapshots() } catch {}
     if (join) join.close()
-    if (seeding) await seeding.close()
+    if (seeding) { try { await seeding.close() } catch {} }
     if (moves) moves.close()
     if (deleting) deleting.close()
     if (linking) linking.close()
@@ -354,7 +395,7 @@ function createSheetEngine (opts = {}) {
     if (devices) devices.close()
     if (presence) presence.close()
     if (rediscover) rediscover.close()
-    if (pictures) await pictures.close()
+    if (pictures) { try { await pictures.close() } catch {} }
     return coreClose()
   }
   // Phones: rebuild the swarm when the worklet resumes after a pause.

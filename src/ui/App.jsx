@@ -192,6 +192,7 @@ export function App () {
   // After a restore from the recovery phrase: the identity is back, the
   // files are not, so a note says how to get them (app:welcomeBack).
   const [welcomeBack, setWelcomeBack] = useState(false)
+  const [unlinkedNotice, setUnlinkedNotice] = useState(false)
   const welcomeBackRef = useRef(false)
   welcomeBackRef.current = welcomeBack
   // Files coming back from the seeders after that restore (worklet restoring.js).
@@ -392,6 +393,7 @@ export function App () {
     loadMe()
     call('app:onboarding').then((r) => { if (r && !r.done) setOnboarding({ tourOnly: false }) }).catch(() => {})
     call('app:welcomeBack').then((r) => setWelcomeBack(!!(r && r.show))).catch(() => {})
+    call('app:unlinkedNotice').then((r) => setUnlinkedNotice(!!(r && r.show))).catch(() => {})
     call('app:restoreStatus').then((r) => setRestore(r || null)).catch(() => {})
     if (desktop) call('app:settings').then((s) => { setKeepOnline(!!s.keepOnline); setStartAtLogin(!!s.startAtLogin); setPortable(!!s.portable) }).catch(() => {})
     const offs = [
@@ -413,6 +415,7 @@ export function App () {
         if (folderRef.current) return setFolder(null)
         call('app:exit').catch(() => {})
       }),
+      on('app:unlinked', () => { window.__pearRestarting = true }),
       on('restore:changed', (r) => { setRestore(r); refresh() }),
       on('worklet:exit', () => setError('The sync engine stopped. Restart PearOffice.')),
       on('join:progress', refresh),
@@ -845,6 +848,12 @@ export function App () {
           />
         )}
         {notice && <div className='banner info'>{notice} <button className='link-button' onClick={() => setNotice(null)}>OK</button></div>}
+        {unlinkedNotice && !onboarding && (
+          <div className='banner info unlinked-notice' role='status'>
+            <span>This device was removed from your linked devices. Its local copies of those files were removed; your other devices still have them.</span>
+            <button className='link-button' onClick={() => { setUnlinkedNotice(false); call('app:setUnlinkedNotice', { show: false }).catch(() => {}) }}>OK</button>
+          </div>
+        )}
         {welcomeBack && !onboarding && !(restore && restore.state === 'done' && restore.files > 0) && !(restore && restore.state === 'none' && sheets && sheets.length > 0) && (
           <RestoreCard
             restore={restore}

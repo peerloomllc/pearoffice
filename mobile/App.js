@@ -293,7 +293,17 @@ export default function App () {
     Promise.all([startWorklet(), loadHtml(dark)])
       .then(([, h]) => { if (alive) setHtml(h) })
       .catch((err) => { if (alive) setError(String(err && err.message ? err.message : err)) })
-    const onEvent = (name, data) => inject('window.__psEvent && window.__psEvent(' + JSON.stringify(name) + ',' + JSON.stringify(data ?? null) + ')')
+    let unlinking = false
+    const onEvent = (name, data) => {
+      if (name === 'app:unlinked') {
+        if (unlinking) return
+        unlinking = true
+        inject('window.__pearRestarting = true')
+        restartWorklet().then(() => { unlinking = false; reloadPage() }).catch(() => { unlinking = false })
+        return
+      }
+      inject('window.__psEvent && window.__psEvent(' + JSON.stringify(name) + ',' + JSON.stringify(data ?? null) + ')')
+    }
     listeners.add(onEvent)
     // pearoffice:// links (invites, seeder pairing) go to the UI.
     const sendLink = (url) => {

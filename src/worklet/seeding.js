@@ -384,7 +384,9 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
   async function close () {
     closed = true
     clearInterval(sweepTimer)
-    if (peering) await peering.close().catch(() => {})
+    const p = peering
+    peering = null
+    if (p) await Promise.resolve(p.close()).catch(() => {})
   }
 
   return { start, pair, list, hint, keyringPut, keyringGet, keyringClaim, register, sweep, close, requestDrop, requestKeep, sheetSeeders, removeFromSheet, addToSheet, stopUsing, stopPreview, settled, get peering () { return peering } }

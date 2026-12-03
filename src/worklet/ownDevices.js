@@ -14,6 +14,9 @@
 //                                                    (folders.js records)
 //   tags   { t, tags, tagged }                       after the folders, the
 //                                                    same way (tags.js records)
+//   removedDevices { t, devices }                    after the hello, and on
+//                                                    each removal or re-link
+//                                                    (devices.js records)
 //
 //   entry  { sheetId, groupKey, encryptionKey, bootstrap, name, kind, from }
 //
@@ -98,8 +101,9 @@ function cleanEntry (e) {
 
 // describe(sheetId): { title, kind } for a file whose content is loaded here,
 // else null. getMoves: moves.js, to get this device admitted.
-// getFolders: folders.js, for this person's folders; getTags: tags.js.
-function createOwnDevices ({ engine, getJoin = () => null, getMoves = () => null, getFolders = () => null, getTags = () => null, describe = () => null, emit, log = () => {}, now = () => Date.now() }) {
+// getFolders: folders.js, for this person's folders; getTags: tags.js;
+// getDevices: devices.js, for removed devices.
+function createOwnDevices ({ engine, getJoin = () => null, getMoves = () => null, getFolders = () => null, getTags = () => null, getDevices = () => null, describe = () => null, emit, log = () => {}, now = () => Date.now() }) {
   const muxes = new Set()
   const channels = new Set()
   // For tests: hellos accepted and refused, entries looked at, files opened
@@ -176,6 +180,15 @@ function createOwnDevices ({ engine, getJoin = () => null, getMoves = () => null
       }
       ch.peer = remote
       stats.accepted++
+      const devices = getDevices()
+      if (devices) {
+        const removed = await devices.allRemoved()
+        if (Object.keys(removed).length) send(ch, { t: 'removedDevices', devices: removed })
+        if (removed[remote] && removed[remote].removed) {
+          ch.peerRemoved = true
+          return
+        }
+      }
       const files = await entries()
       for (let i = 0; i < files.length; i += PART) send(ch, { t: 'files', files: files.slice(i, i + PART) })
       const folders = getFolders()
@@ -195,6 +208,15 @@ function createOwnDevices ({ engine, getJoin = () => null, getMoves = () => null
       return
     }
     if (!ch.peer) return
+    if (msg.t === 'removedDevices' && getDevices()) {
+      await getDevices().takeRemoved(msg.devices)
+      if (await getDevices().isRemoved(ch.peer)) ch.peerRemoved = true
+      return
+    }
+    if (ch.peerRemoved || (getDevices() && await getDevices().isRemoved(ch.peer))) {
+      ch.peerRemoved = true
+      return
+    }
     if (msg.t === 'files' && Array.isArray(msg.files) && msg.files.length <= MAX_FILES) take(msg.files)
     else if (msg.t === 'file') take([msg.file])
     else if (msg.t === 'folders' && getFolders()) await getFolders().take(msg)
@@ -308,7 +330,7 @@ function createOwnDevices ({ engine, getJoin = () => null, getMoves = () => null
   async function flush () {
     const ids = [...notifying]
     notifying.clear()
-    const open = [...channels].filter((ch) => ch.peer)
+    const open = [...channels].filter((ch) => ch.peer && !ch.peerRemoved)
     if (!open.length) return
     const froms = await movedFrom()
     for (const sheetId of ids) {
@@ -321,13 +343,25 @@ function createOwnDevices ({ engine, getJoin = () => null, getMoves = () => null
   // Ones that are not hear it in the next hello, or from the keyring.
   function sendFolders ({ folders = {}, places = {} }) {
     if (closed) return
-    for (const ch of channels) if (ch.peer) send(ch, { t: 'folders', folders, places })
+    for (const ch of channels) if (ch.peer && !ch.peerRemoved) send(ch, { t: 'folders', folders, places })
   }
 
   // Tags or tagged files changed here: the same.
   function sendTags ({ tags = {}, tagged = {} }) {
     if (closed) return
-    for (const ch of channels) if (ch.peer) send(ch, { t: 'tags', tags, tagged })
+    for (const ch of channels) if (ch.peer && !ch.peerRemoved) send(ch, { t: 'tags', tags, tagged })
+  }
+
+  // Removed devices changed here: tell every connected device, including the
+  // one just removed so it can sign itself out.
+  function sendRemovedDevices (devices = {}) {
+    if (closed) return
+    for (const ch of channels) {
+      if (!ch.peer) continue
+      send(ch, { t: 'removedDevices', devices })
+      if (devices[ch.peer] && devices[ch.peer].removed) ch.peerRemoved = true
+      else if (devices[ch.peer] && !devices[ch.peer].removed) ch.peerRemoved = false
+    }
   }
 
   function close () {
@@ -338,7 +372,7 @@ function createOwnDevices ({ engine, getJoin = () => null, getMoves = () => null
     if (topic) engine.swarm.leave(topic).catch(() => {})
   }
 
-  return { start, onConnection, notify, sendFolders, sendTags, close, entries, take, stats, get topic () { return topic } }
+  return { start, onConnection, notify, sendFolders, sendTags, sendRemovedDevices, close, entries, take, stats, get topic () { return topic } }
 }
 
 module.exports = { createOwnDevices, ownTopic, channelId, makeHello, checkHello, cleanEntry, PROTOCOL, PURPOSE }

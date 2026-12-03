@@ -20,7 +20,7 @@ const { deriveKeys, open, merge, empty, files, seeders, signClaim } = require('.
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
-function createRestoring ({ engine, getSeeding, getOwnDevices, getFolders = () => null, getTags = () => null, emit = () => {}, log = () => {}, now = () => Date.now(), lookMs = 90 * 1000, settleMs = 5000 }) {
+function createRestoring ({ engine, getSeeding, getOwnDevices, getFolders = () => null, getTags = () => null, getDevices = () => null, emit = () => {}, log = () => {}, now = () => Date.now(), lookMs = 90 * 1000, settleMs = 5000 }) {
   let closed = false
   let running = null
   let stop = null // ends a search under way
@@ -129,6 +129,15 @@ function createRestoring ({ engine, getSeeding, getOwnDevices, getFolders = () =
     if (getFolders()) await getFolders().take({ folders: found.keyring.folders, places: found.keyring.places })
     // And their tags (proposals/2026-10-28-file-tags.md).
     if (getTags()) await getTags().take({ tags: found.keyring.tags, tagged: found.keyring.tagged })
+    // Removed devices stay hidden after a restore, except this device if it
+    // was removed earlier and the user just restored with the phrase here.
+    if (getDevices() && found.keyring.removedDevices) {
+      const removed = { ...found.keyring.removedDevices }
+      const selfRemoved = removed[deviceKey] && removed[deviceKey].removed
+      delete removed[deviceKey]
+      await getDevices().takeRemoved(removed)
+      if (selfRemoved) await getDevices().unremove(deviceKey)
+    }
     await own.take(list)
     for (const e of list) seeding.hint(e.sheetId, fromSeeders)
     // Then every seeder at once: one that is gone does not hold up the rest.

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowCounterClockwise, CaretLeft, Check, DeviceMobile, Key, Laptop, PencilSimple, X } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, CaretLeft, Check, DeviceMobile, Key, Laptop, PencilSimple, Trash, X } from '@phosphor-icons/react'
 import { QrCode, ScanButton } from './Qr.jsx'
 import { call, on } from './bridge.js'
 import { PhraseInput } from './PhraseInput.jsx'
@@ -22,6 +22,8 @@ function LinkedDevices ({ onError }) {
   const [list, setList] = useState(null)
   const [editing, setEditing] = useState(null) // deviceKey
   const [draft, setDraft] = useState('')
+  const [confirmRemove, setConfirmRemove] = useState(null) // device object
+  const [removing, setRemoving] = useState(false)
   const timer = useRef(null)
 
   useEffect(() => {
@@ -42,6 +44,20 @@ function LinkedDevices ({ onError }) {
       setList((l) => l.map((x) => (x.deviceKey === d.deviceKey ? { ...x, name } : x)))
       setEditing(null)
     } catch (err) { onError(err.message) }
+  }
+
+  async function removeDevice () {
+    if (!confirmRemove || removing) return
+    setRemoving(true)
+    try {
+      await call('app:removeDevice', { deviceKey: confirmRemove.deviceKey })
+      setList((l) => (l || []).filter((x) => x.deviceKey !== confirmRemove.deviceKey))
+      setConfirmRemove(null)
+    } catch (err) {
+      onError(err.message)
+    } finally {
+      setRemoving(false)
+    }
   }
 
   const status = (d) => d.thisDevice ? 'This device' : d.online ? 'Online now' : d.lastSeen ? 'Last seen ' + ago(d.lastSeen) : ''
@@ -71,11 +87,30 @@ function LinkedDevices ({ onError }) {
             </span>
             {editing === d.deviceKey
               ? <button className='icon-button' aria-label='Save name' title='Save' onClick={() => save(d)}><Check size={18} /></button>
-              : <button className='icon-button' aria-label={'Rename ' + d.name} title='Rename' onClick={() => { setDraft(d.name); setEditing(d.deviceKey) }}><PencilSimple size={18} /></button>}
+              : (
+                <>
+                  <button className='icon-button' aria-label={'Rename ' + d.name} title='Rename' onClick={() => { setConfirmRemove(null); setDraft(d.name); setEditing(d.deviceKey) }}><PencilSimple size={18} /></button>
+                  {!d.thisDevice && (
+                    <button className='icon-button danger-icon' aria-label={'Remove ' + d.name} title='Remove' onClick={() => { setEditing(null); setConfirmRemove(d) }}><Trash size={18} /></button>
+                  )}
+                </>
+              )}
           </li>
         ))}
       </ul>
+      {confirmRemove && (
+        <div className='remove-device-confirm' role='alertdialog' aria-label={'Remove ' + confirmRemove.name}>
+          <p><strong>Remove {confirmRemove.name}?</strong></p>
+          <p>This drops {confirmRemove.name} from your linked devices list. When it comes online, it signs out and removes this identity&apos;s files from it. Your other devices keep your files.</p>
+          <p className='muted small'>Because linked devices share one identity, a lost or stolen device can ignore this. To cut off a lost device, ask each file&apos;s owner to remove you and invite you again under a new identity.</p>
+          <div className='row end'>
+            <button type='button' disabled={removing} onClick={() => setConfirmRemove(null)}>Cancel</button>
+            <button type='button' className='danger' disabled={removing} onClick={removeDevice}>{removing ? 'Removing...' : 'Remove'}</button>
+          </div>
+        </div>
+      )}
       {list && list.length === 1 && <p className='muted small center-text'>Link another device to see it here.</p>}
+      {!confirmRemove && <p className='muted small devices-note'>Removing a device drops it from this list and signs it out when online. A lost or stolen device still holds your identity and can ignore this: to cut it off, ask each file&apos;s owner to remove you and invite you again under a new identity.</p>}
     </div>
   )
 }
@@ -150,7 +185,6 @@ export function DevicesPanel ({ initialLink = '', startWith = null, onBack = nul
               <button onClick={async () => { try { setPhrase((await call('link:phrase')).phrase); setMode('phrase'); call('app:phraseNudged').catch(() => {}) } catch (err) { onError(err.message) } }}><Key size={16} /> Show phrase</button>
               <button onClick={() => setMode('restore')}><ArrowCounterClockwise size={16} /> Restore</button>
             </div>
-            <p className='muted small'>If you lose a linked device, it still holds your identity. To cut it off, the owner of each file removes you and invites you again under a new identity.</p>
           </>
         )}
 
