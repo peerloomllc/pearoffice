@@ -350,6 +350,22 @@ module.exports = async function sheets (t) {
   await waitFor('picker from context menu', "!!document.querySelector('.function-picker')")
   await key('Escape')
   await waitFor('picker closed', "!document.querySelector('.function-picker')")
+  // Pointing: typing `=sum` (without `(`) and clicking B1 opens `=SUM(B1`,
+  // Ctrl+clicking B2 adds `,B2`, and Enter auto-closes `)` to compute 1650.5.
+  await js("document.querySelector('.grid .body').focus()")
+  await type('=sum')
+  await waitFor('typed =sum', editorValue + " === '=sum'")
+  wc.sendInputEvent({ type: 'mouseDown', x: b1x, y: b1y, button: 'left', clickCount: 1 })
+  wc.sendInputEvent({ type: 'mouseUp', x: b1x, y: b1y, button: 'left', clickCount: 1 })
+  await waitFor('auto-opened =SUM(B1', editorValue + " === '=SUM(B1'")
+  wc.sendInputEvent({ type: 'mouseDown', x: b2x, y: b2y, button: 'left', clickCount: 1, modifiers: ['control'] })
+  wc.sendInputEvent({ type: 'mouseUp', x: b2x, y: b2y, button: 'left', clickCount: 1, modifiers: ['control'] })
+  await waitFor('Ctrl+click added ,B2', editorValue + " === '=SUM(B1,B2'")
+  await key('Enter')
+  await waitFor('auto-closed paren computed', "[...document.querySelectorAll('.cell')].some((c) => c.textContent === '1650.5')")
+  // Verify the stored formula has the closed bracket.
+  await key('Up')
+  await waitFor('closed bracket stored', "document.querySelector('.formula-bar input').value === '=SUM(B1,B2)'")
   result.functionPicker = true
   step('function picker')
 

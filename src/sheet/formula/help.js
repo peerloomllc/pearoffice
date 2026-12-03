@@ -89,4 +89,44 @@ function refText (from, to = from) {
   return r1 === r2 && c1 === c2 ? a : a + ':' + colName(c2) + r2
 }
 
-module.exports = { analyze, helpFor, insertFunction, canPoint, refText }
+// If the caret sits right after a typed known function name (e.g. `=SUM`) with
+// no opening bracket yet, clicking a cell opens `(` and starts pointing.
+function pointFunction (value, caret) {
+  const a = analyze(value, caret)
+  if (!a || !a.partial) return null
+  const f = lookup(a.partial)
+  if (!f) return null
+  const next = value[caret]
+  if (next !== undefined && !' ),;+-*/^&<>=:'.includes(next)) return null
+  return { partial: a.partial, name: f.name }
+}
+
+// True when Ctrl/Cmd+clicking another cell should add `,CELL` as the next
+// argument of an open function call (e.g. `=SUM(A1` -> `=SUM(A1,B1`).
+function canAddArg (value, caret) {
+  if (typeof value !== 'string' || value[0] !== '=' || caret < 1) return false
+  if (canPoint(value, caret)) return false
+  const a = analyze(value, caret)
+  if (!a || !a.fn) return false
+  const next = value[caret]
+  return next === undefined || ' ),;+-*/^&<>=:'.includes(next)
+}
+
+// Close any unclosed `(` in a formula when committing (as Excel does), leaving
+// formulas with an unclosed string literal untouched.
+function closeParens (value) {
+  if (typeof value !== 'string' || value[0] !== '=') return value
+  let depth = 0
+  let inString = false
+  for (let i = 1; i < value.length; i++) {
+    const ch = value[i]
+    if (ch === '"') { inString = !inString; continue }
+    if (inString) continue
+    if (ch === '(') depth++
+    else if (ch === ')' && depth > 0) depth--
+  }
+  if (inString || depth <= 0) return value
+  return value + ')'.repeat(depth)
+}
+
+module.exports = { analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText }
