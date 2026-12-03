@@ -1,6 +1,6 @@
 # Removing a linked device
 
-**Status:** draft, waiting for Tim's review.
+**Status:** approved by Tim 2026-12-03 (PR #310): other devices only, and sign-out works both direct and via seeder keyring.
 
 **Goal:** let a person remove an old or unwanted device from Settings > Devices so it drops off their Linked devices list across all their devices and signs out when it comes online, while stating clearly right beside the list that a lost or stolen device cannot be forced off without a new identity.
 
@@ -73,7 +73,11 @@ A lost or stolen device kept offline or running modified code still holds the id
 
 Hide the Remove button in `DevicesPanel.jsx` and stop acting on `removedDevices` in `devices.js`. Existing files and identities stay untouched; `deviceRemoved:*` records sit unused.
 
+## Decided 2026-12-03
+
+1. **Other devices only.** Do not add "Unlink this device" for now, to avoid accidentally wiping a device whose files are not backed up elsewhere.
+2. **Sign out both direct and via seeder keyring.** A removed device signs itself out whether it hears from another linked device directly or from its seeder keyring.
+
 ## Open questions
 
-1. **Other devices only, or unlink this device too?** Recommended: other devices only for now, to avoid accidentally wiping a device whose files are not backed up elsewhere. Unlinking this device can follow later using the `link:filesHere` warning.
-2. **Sign out via seeder keyring too, or direct device-to-device only?** Recommended: both, so removing a device works even if the two devices are never online at the same time.
+None.
