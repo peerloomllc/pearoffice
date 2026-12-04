@@ -13,9 +13,10 @@ test('two devices converge after concurrent offline edits, and survive a restart
   const testnet = await createTestnet(3)
   const mkSwarm = ({ keyPair }) => new Hyperswarm({ keyPair, bootstrap: testnet.bootstrap })
   const dirA = tmpDir()
+  const dirB = tmpDir()
   const dbg = (who) => process.env.DEBUG_JOIN ? (msg) => console.log(Date.now() % 100000, who, msg) : undefined
   let A = createSheetEngine({ corestore: new Corestore(dirA), createSwarm: mkSwarm, log: dbg('A') })
-  const B = createSheetEngine({ corestore: new Corestore(tmpDir()), createSwarm: mkSwarm, log: dbg('B') })
+  let B = createSheetEngine({ corestore: new Corestore(dirB), createSwarm: mkSwarm, log: dbg('B') })
   t.after(async () => {
     try { await A.close() } catch {}
     try { await B.close() } catch {}
@@ -44,14 +45,21 @@ test('two devices converge after concurrent offline edits, and survive a restart
   })
   await waitFor('B is a writer', async () => B.bases.get(sheetId).writable && (await call(B, 'sheet:view', { sheetId })).myRole === 'editor')
 
-  // Concurrent edits while both are connected but before either sees the
-  // other's: same cell, different cells, row inserts.
-  await Promise.all([
-    call(A, 'sheet:setCell', { sheetId, row: 2, col: 2, input: '500' }),
-    call(B, 'sheet:setCell', { sheetId, row: 2, col: 2, input: '510' }),
-    call(A, 'sheet:insertRows', { sheetId, at: 1 }),
-    call(B, 'sheet:setCell', { sheetId, row: 1, col: 3, input: 'note from B' })
-  ])
+  // True offline concurrent edits: B edits while A is offline, then A edits
+  // while B is offline (same cell, different cells and a row insert), so
+  // insertRows can never race ahead of setCell before both come back online.
+  await A.close()
+  await call(B, 'sheet:setCell', { sheetId, row: 2, col: 2, input: '510' })
+  await call(B, 'sheet:setCell', { sheetId, row: 1, col: 3, input: 'note from B' })
+  await B.close()
+
+  A = createSheetEngine({ corestore: new Corestore(dirA), createSwarm: mkSwarm, log: dbg('A') })
+  await A.init({})
+  await call(A, 'sheet:setCell', { sheetId, row: 2, col: 2, input: '500' })
+  await call(A, 'sheet:insertRows', { sheetId, at: 1 })
+
+  B = createSheetEngine({ corestore: new Corestore(dirB), createSwarm: mkSwarm, log: dbg('B') })
+  await B.init({})
 
   let ga, gb
   await waitFor('converged', async () => {

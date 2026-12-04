@@ -56,7 +56,8 @@ function call (engine, method, args = {}) {
 async function grid (engine, sheetId, tabId) {
   const v = await call(engine, 'sheet:view', { sheetId, tabId })
   const out = {}
-  for (const c of v.cells) out[c.row + ',' + c.col] = c.input === c.display ? c.display : c.input + ' -> ' + c.display
+  const sorted = [...v.cells].sort((a, b) => (a.row - b.row) || (a.col - b.col))
+  for (const c of sorted) out[c.row + ',' + c.col] = c.input === c.display ? c.display : c.input + ' -> ' + c.display
   return out
 }
 
