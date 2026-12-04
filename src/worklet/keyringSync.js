@@ -18,7 +18,7 @@
 //     that came from elsewhere are taken in here after the merge.
 
 const b4a = require('b4a')
-const { deriveKeys, empty, seal, open, clean, merge } = require('./keyring')
+const { deriveKeys, empty, seal, open, clean, merge, files: filesOf } = require('./keyring')
 const { mergeRecords } = require('./folders')
 const { mergeTags, mergeTagged } = require('./tags')
 const { mergeRemovedDevices } = require('./devices')
@@ -76,6 +76,32 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     return k
   }
 
+  // Files another of your devices made while this one was not online with it
+  // (proposals/2026-12-04-new-files-via-seeder.md, peerloom-seeder #24). The
+  // keyring lists them with their keys; open each one this device has never
+  // had, the way a restore does. ownDevices.take skips anything removed,
+  // deleted or moved here, or already joining. Pointed at the seeders that
+  // hold the keyring first, so it can open while the device that made it is off.
+  async function takeNew (keyring, seederKeys) {
+    const own = getOwnDevices()
+    const seeding = getSeeding()
+    if (!own || !seeding || closed) return 0
+    const fresh = []
+    for (const e of filesOf(keyring)) {
+      if (engine.bases.get(e.sheetId)) continue
+      let skip = false
+      for (const k of ['groups:joined:', 'removed:', 'deleted:', 'moves:', 'joins:pending:']) {
+        if (await engine.localDb.get(k + e.sheetId)) { skip = true; break }
+      }
+      if (!skip) fresh.push(e)
+    }
+    if (!fresh.length || closed) return 0
+    for (const e of fresh) seeding.hint(e.sheetId, seederKeys)
+    log('keyring: opening ' + fresh.length + ' file(s) from another device')
+    await own.take(fresh)
+    return fresh.length
+  }
+
   // Pull a newer keyring from seeders when nothing changed locally, so an idle
   // device still learns about removed devices, folders and tags.
   async function pull (seederKeys, last) {
@@ -99,6 +125,7 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     if (getFolders()) await getFolders().take({ folders: keyring.folders, places: keyring.places })
     if (getTags()) await getTags().take({ tags: keyring.tags, tagged: keyring.tagged })
     if (getDevices()) await getDevices().takeRemoved(keyring.removedDevices)
+    await takeNew(keyring, seederKeys)
     if (closed) return { pulled: true }
     await engine.localDb.put('keyring:local', { ...last, seq, keyring, at: now() })
     return { pulled: true, seq }
@@ -141,6 +168,7 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     if (getFolders()) await getFolders().take({ folders: keyring.folders, places: keyring.places })
     if (getTags()) await getTags().take({ tags: keyring.tags, tagged: keyring.tagged })
     if (getDevices()) await getDevices().takeRemoved(keyring.removedDevices)
+    await takeNew(keyring, seederKeys)
     if (closed) return { written: false }
     seq = Math.max(seq + 1, 1)
     const rec = seal(keyring, ks, seq)
@@ -169,8 +197,10 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     return running
   }
 
-  // Something changed: write within `settleMs`, but at most once per `gapMs`.
-  function poke ({ soon = false } = {}) {
+  // Something changed: write within `settleMs`. Only the minute check waits out
+  // `gapMs`; a change is written straight away so a file made just before the
+  // app closes still reaches the seeder (proposals/2026-12-04-new-files-via-seeder.md).
+  function poke ({ soon = true } = {}) {
     if (closed || timer) return
     const wait = soon ? settleMs : Math.max(settleMs, lastRun + gapMs - now())
     timer = setTimeout(() => { timer = null; run() }, wait)
@@ -179,7 +209,7 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
 
   function start () {
     poke({ soon: true })
-    checker = setInterval(() => poke(), checkMs)
+    checker = setInterval(() => poke({ soon: false }), checkMs)
     if (checker.unref) checker.unref()
   }
 
