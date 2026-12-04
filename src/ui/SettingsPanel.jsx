@@ -8,6 +8,17 @@ import { themePref, setThemePref } from './theme.js'
 import { AboutContent, BitcoinContent } from './About.jsx'
 import { DataFolder } from './DataFolder.jsx'
 
+// What the relay has done since the app started, under "Connect anywhere".
+// The error code stays in the text on purpose: a user copying this line into
+// an email tells us exactly which direct attempt failed.
+export function relaySummary (r, on) {
+  if (!on) return 'Off. Your devices sync only when they can connect directly.'
+  const dials = r.relayDials || 0
+  const why = r.lastDirectFailure ? ` Last direct try failed (${r.lastDirectFailure.code}).` : ''
+  if (dials > 0) return `Asked the relay ${dials} time${dials > 1 ? 's' : ''} since PearOffice started.${why}`
+  return `On. Not needed yet, every connection has been direct.${why}`
+}
+
 const TITLES = { settings: 'Settings', about: 'About PearOffice', bitcoin: 'Bitcoin Lightning' }
 
 // One place for your profile and this device's settings, plus About.
@@ -20,7 +31,8 @@ export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnl
   // "Connect anywhere": the PeerLoom relay fallback (worklet relay.js). On
   // until the worklet says otherwise, so an unanswered read does not flicker.
   const [relayOn, setRelayOn] = useState(true)
-  useEffect(() => { call('app:relay').then((r) => setRelayOn(r.useRelay !== false)).catch(() => {}) }, [])
+  const [relayInfo, setRelayInfo] = useState(null)
+  useEffect(() => { call('app:relay').then((r) => { setRelayOn(r.useRelay !== false); setRelayInfo(r) }).catch(() => {}) }, [])
   const picRef = useRef(null)
   const { name, avatar, identity } = me
   const [nameDraft, setNameDraft] = useState(name || '')
@@ -136,7 +148,7 @@ export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnl
             </label>
             <label className='check connect-anywhere'>
               <input type='checkbox' checked={relayOn} onChange={async (e) => { const on = e.target.checked; setRelayOn(on); try { setRelayOn((await call('app:setRelay', { on })).useRelay) } catch (err) { onError(err.message) } }} />
-              <span>Connect anywhere<br /><span className='small muted'>Your devices normally talk straight to each other and to your seeders. Some networks block that direct link. With this on, PearOffice falls back to a PeerLoom relay that passes the scrambled data along. The relay cannot read your files. It only sees that two devices are talking and how much data went by, and it keeps nothing. Turn it off to stay strictly device to device, accepting that on those networks nothing syncs until a direct link works.</span></span>
+              <span>Connect anywhere<br /><span className='small muted'>Your devices normally talk straight to each other and to your seeders. Some networks block that direct link. With this on, PearOffice falls back to a PeerLoom relay that passes the scrambled data along. The relay cannot read your files. It only sees that two devices are talking and how much data went by, and it keeps nothing. Turn it off to stay strictly device to device, accepting that on those networks nothing syncs until a direct link works.</span>{relayInfo && <><br /><span className='small muted relay-summary'>{relaySummary(relayInfo, relayOn)}</span></>}</span>
             </label>
 
             <h3>Appearance</h3>

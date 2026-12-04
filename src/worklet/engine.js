@@ -53,9 +53,16 @@ function createSheetEngine (opts = {}) {
   let tags = null
   // The PeerLoom blind relay, direct first (proposals/2026-10-08-blind-relay.md).
   const relay = createRelay()
-  const relayingDhts = new WeakMap() // swarm.dht -> its direct-first wrapper
+  // swarm.dht -> its direct-first wrapper. The wrapper maps to itself, so
+  // once createSwarm has put it on the swarm, seeder code asking dhtOf for
+  // swarm.dht gets the same wrapper back and is never wrapped twice.
+  const relayingDhts = new WeakMap()
   const dhtOf = (dht) => {
-    if (!relayingDhts.has(dht)) relayingDhts.set(dht, relay.relayingDht(dht))
+    if (!relayingDhts.has(dht)) {
+      const wrapped = relay.relayingDht(dht)
+      relayingDhts.set(dht, wrapped)
+      relayingDhts.set(wrapped, wrapped)
+    }
     return relayingDhts.get(dht)
   }
   const emit = (event, data) => engine && engine.emit(event, data)
@@ -121,7 +128,10 @@ function createSheetEngine (opts = {}) {
     'app:restoreStatus': async () => (restoring ? restoring.status() : null),
     'file:recoverCopy': async ({ sheetId }) => moves.recoverCopy(sheetId),
     // "Connect anywhere" in Settings: this device only, never synced.
-    'app:relay': async () => ({ useRelay: relay.useRelay, configured: relay.configured, stats: engine.swarm ? dhtOf(engine.swarm.dht).relayStats : null }),
+    'app:relay': async () => {
+      const stats = engine.swarm ? dhtOf(engine.swarm.dht).relayStats : null
+      return { useRelay: relay.useRelay, configured: relay.configured, stats, relayDials: stats ? stats.relayed : 0, lastDirectFailure: stats ? stats.lastDirectFailure : null }
+    },
     'app:setRelay': async ({ on }) => ({ useRelay: await relay.save(engine.localDb, on !== false) }),
     'app:keyring': async () => (keyring ? keyring.status() : { seeders: 0, paired: 0, at: null }),
     'app:renameDevice': async ({ deviceKey, name }) => { await devices.rename(deviceKey, name); return { ok: true } },
@@ -236,6 +246,11 @@ function createSheetEngine (opts = {}) {
       // Read the switch before any dial; until then nothing relays.
       relay.hydrate(engine.localDb).catch(() => {})
       const swarm = makeSwarm ? makeSwarm(args) : new (require('hyperswarm'))({ ...args, relayThrough: relay.swarmRelayThrough })
+      // The swarm's own dials go through the direct-first wrapper too, so any
+      // failed direct dial to a member switches it to the relay (relay.js).
+      // The server the swarm already made is untouched: only outbound dials
+      // pick a relay.
+      swarm.dht = dhtOf(swarm.dht)
       // Sign this device out after another linked device removed it
       // (proposals/2026-12-03-remove-linked-device.md).
       async function signOutSelf () {
