@@ -11,10 +11,17 @@
 // Two ways out:
 //   - the members' Hyperswarm takes `swarmRelayThrough`, a function it asks
 //     on every dial: null (direct) until a holepunch to that peer failed;
-//   - seeder dials (blind-peering backups, seeding.js requests) use
-//     dht.connect outside Hyperswarm, where a relay key means "relay from the
-//     first attempt" (hyperdht/lib/connect.js). `relayingDht` wraps the DHT so
-//     those are direct first too, per seeder.
+//   - `relayingDht` wraps the DHT, so dht.connect is direct first per remote
+//     key and relays after a failed direct dial. Seeder dials (blind-peering
+//     backups, seeding.js requests) use dht.connect outside Hyperswarm, where a
+//     relay key means "relay from the first attempt" (hyperdht/lib/connect.js).
+//     The swarm's own dials go through the same wrapper (engine.js createSwarm),
+//     because Hyperswarm only switches a peer to the relay after the codes in
+//     HYPERSWARM_PUNCH_FAILED. hyperdht ends a direct dial in many other ways
+//     (HOLEPUNCH_PROBE_TIMEOUT, REMOTE_NOT_HOLEPUNCHING, a dht-rpc REQUEST_TIMEOUT
+//     in the middle of a probe, a handshake that never finishes), and after those
+//     Hyperswarm kept dialling direct forever. Two phones on mobile data then
+//     never synced. Same fix as PearList's (#216 and #272).
 
 const z32 = require('z32')
 const b4a = require('b4a')
@@ -26,9 +33,19 @@ const RELAY_PUBLIC_KEY = RELAY_PUBLIC_KEY_Z ? z32.decode(RELAY_PUBLIC_KEY_Z) : n
 // localDb key holding the switch (Settings, "Connect anywhere"). This device only.
 const PREF_KEY = 'relay'
 
-// The errors after which a direct connection will not work: Hyperswarm's own
-// list (hyperswarm/index.js shouldForceRelaying).
-const PUNCH_FAILED = new Set(['HOLEPUNCH_ABORTED', 'HOLEPUNCH_DOUBLE_RANDOMIZED_NATS', 'REMOTE_NOT_HOLEPUNCHABLE'])
+// Hyperswarm's own list of errors after which it relays (hyperswarm 4.17
+// index.js shouldForceRelaying; older versions lack CANNOT_HOLEPUNCH). Kept
+// for reference: relayingDht relays after more.
+const HYPERSWARM_PUNCH_FAILED = new Set(['HOLEPUNCH_ABORTED', 'HOLEPUNCH_DOUBLE_RANDOMIZED_NATS', 'CANNOT_HOLEPUNCH', 'REMOTE_NOT_HOLEPUNCHABLE'])
+
+// Any direct dial that errors before it opens switches that peer to the relay,
+// except these: the other side was never reached, or nothing about the path is
+// wrong, so a relay cannot help.
+const NOT_A_PATH_FAILURE = new Set([
+  'PEER_NOT_FOUND', 'PEER_CONNECTION_FAILED', 'SUSPENDED', 'NODE_DESTROYED',
+  'DUPLICATE_CONNECTION', 'SERVER_INCOMPATIBLE', 'SERVER_ERROR',
+  'KEYPAIR_ALREADY_USED', 'ALREADY_LISTENING'
+])
 
 // The rule: the relay key, or null for a direct attempt. Off or not
 // configured gates first, so a device switched off never relays.
@@ -70,21 +87,38 @@ function createRelay ({ relayKey = RELAY_PUBLIC_KEY } = {}) {
     return relayThroughFor({ force, randomized: !!(swarm && swarm.dht && swarm.dht.randomized), useRelay: prefs.useRelay, relayKey })
   }
 
-  // The DHT, with connect() direct first per remote key: after a holepunch
-  // failure to a key, later connects to it go through the relay.
+  // The DHT, with connect() direct first per remote key: after a direct dial
+  // to a key fails before it opens, later connects to it go through the relay.
+  // `stats.relayed` counts every dial that asked the relay, whether this
+  // wrapper or Hyperswarm chose it: hyperdht's own relaying counters only climb
+  // on the side that accepted. `lastDirectFailure` is the newest failed direct
+  // dial, { code, at }, so Settings can say what happened.
   function relayingDht (dht) {
     const failed = new Set()
-    const stats = { direct: 0, relayed: 0, punchFailures: 0 }
+    const stats = { direct: 0, relayed: 0, punchFailures: 0, lastDirectFailure: null }
+    // A failed dial is a fact about the network it happened on. After a
+    // network change (mobile data to wifi, say) go direct first again.
+    if (typeof dht.on === 'function') dht.on('network-change', () => failed.clear())
     function connect (remotePublicKey, opts = {}) {
       const key = b4a.toString(remotePublicKey, 'hex')
       const relayThrough = prefs.hydrated
         ? relayThroughFor({ force: failed.has(key), randomized: !!dht.randomized, useRelay: prefs.useRelay, relayKey })
         : null
-      if (relayThrough) stats.relayed++
+      const viaRelay = !!(relayThrough || opts.relayThrough)
+      if (viaRelay) stats.relayed++
       else stats.direct++
       const socket = dht.connect(remotePublicKey, relayThrough ? { ...opts, relayThrough } : opts)
+      let opened = false
+      socket.on('open', () => { opened = true })
       socket.on('error', (err) => {
-        if (err && PUNCH_FAILED.has(err.code)) { failed.add(key); stats.punchFailures++ }
+        // A connection that opened and later dropped found its path. Only a
+        // direct dial that never opened says anything about the route.
+        if (opened || viaRelay) return
+        const code = (err && err.code) || 'UNKNOWN'
+        if (NOT_A_PATH_FAILURE.has(code)) return
+        failed.add(key)
+        stats.punchFailures++
+        stats.lastDirectFailure = { code, at: Date.now() }
       })
       return socket
     }
@@ -110,4 +144,4 @@ function createRelay ({ relayKey = RELAY_PUBLIC_KEY } = {}) {
   }
 }
 
-module.exports = { createRelay, relayThroughFor, RELAY_PUBLIC_KEY, RELAY_PUBLIC_KEY_Z, PREF_KEY, PUNCH_FAILED }
+module.exports = { createRelay, relayThroughFor, RELAY_PUBLIC_KEY, RELAY_PUBLIC_KEY_Z, PREF_KEY, HYPERSWARM_PUNCH_FAILED, NOT_A_PATH_FAILURE }
