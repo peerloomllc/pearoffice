@@ -169,7 +169,7 @@ function createSheets ({ emit, getBase, getLocalDb = () => null, getStore = () =
   function catchUp (sheetId, base) {
     const e = open.get(sheetId)
     if (!e) return Promise.resolve()
-    e.catching = (e.catching || Promise.resolve()).then(async () => {
+    e.catching = (e.catching || Promise.resolve()).catch(() => {}).then(async () => {
       const view = base.view
       const version = view.version
       const fork = view.core.fork
