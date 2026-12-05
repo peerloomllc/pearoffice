@@ -19,7 +19,7 @@ export function Person ({ sheetId, members, identity, from, size = 26 }) {
 export const nameOf = (members, identity, from) => {
   if (from) return from + ', from the file'
   const m = members.find((x) => x.identity === identity)
-  return m ? m.name : imported(identity) ? imported(identity) + ' (imported)' : 'Someone who left'
+  return m ? (m.name || (m.isMe ? 'You' : 'Unnamed')) : imported(identity) ? imported(identity) + ' (imported)' : 'Someone who left'
 }
 
 // Ctrl+Enter (or Cmd+Enter) sends; Enter alone starts a new line.

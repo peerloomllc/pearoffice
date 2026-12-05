@@ -1,7 +1,8 @@
 // Smoke test part "doc-history": version history in a document
 // (proposals/2026-10-26-version-history.md). Type, pause, type again; the
 // panel lists two versions, the newest marks what it added, the older one
-// shows the text as it was; Copy; Restore brings the older one back. Then a
+// shows the text as it was; Copy; Restore brings the older one back, with a
+// comment made after it still on its words. Then a
 // sheet (an old version as a grid, changed cells marked, Restore) and a deck
 // (a new slide marked, Restore).
 // A version ends after 1.5 s here (window.__historyPauseMs), not 5 minutes.
@@ -27,6 +28,19 @@ module.exports = async function docHistory (t) {
   await type('Second line')
   await waitFor('typed again', "document.querySelector('.doc-body').textContent === 'First lineSecond line'")
   await sleep(800) // the editor sends its edits a moment later
+  // A comment on "First", made after the version Restore brings back: its
+  // highlight stays after the restore.
+  const ED = "document.querySelector('.doc-body').editor"
+  const commented = `(() => { const out = []; ${ED}.state.doc.descendants((n) => { if (n.isText && n.marks.some((m) => m.type.name === 'comment')) out.push(n.text) }); return out.join('|') })()`
+  await js(`${ED}.chain().focus().setTextSelection({ from: 1, to: 6 }).run()`)
+  await waitFor('comment button on', "!document.querySelector('.doc-tools .comment-button').disabled")
+  await js("document.querySelector('.doc-tools .comment-button').click()")
+  await waitFor('draft box', "document.activeElement === document.querySelector('.doc-comments .draft textarea')")
+  await type('Too short?')
+  await waitFor('comment button', "[...document.querySelectorAll('.doc-comments button.primary')].some((b) => b.textContent === 'Comment' && !b.disabled)")
+  await js("[...document.querySelectorAll('.doc-comments button.primary')].find((b) => b.textContent === 'Comment').click()")
+  await waitFor('commented', `${commented} === 'First'`)
+  await sleep(800)
 
   const open = async () => {
     await js("document.querySelector('.more-button').click()")
@@ -56,6 +70,7 @@ module.exports = async function docHistory (t) {
   await waitFor('asks first', "!!document.querySelector('.history-restore-yes')")
   await js("document.querySelector('.history-restore-yes').click()")
   await waitFor('restored', "!document.querySelector('.history') && document.querySelector('.doc-body').textContent === 'First line' && !!document.querySelector('.doc .toast')")
+  await waitFor('comment kept its text', `${commented} === 'First' && (document.querySelector('.doc-body .doc-comment') || {}).textContent === 'First'`)
   // The restore is an edit like any other: kept after the history reopens.
   await sleep(800)
   await open()

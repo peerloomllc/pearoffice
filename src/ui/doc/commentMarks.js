@@ -221,3 +221,68 @@ export function unmarkThread (editor, thread) {
   for (const r of ranges) tr.removeMark(r.from, r.to, type.create({ thread }))
   editor.view.dispatch(tr.setMeta('addToHistory', false))
 }
+
+// The document's text with the position of each character, blocks joined
+// by '\n' (no position) and inline nodes that are not text as '￼'.
+function textWithPositions (doc) {
+  let text = ''
+  const at = []
+  let started = false
+  doc.descendants((node, pos) => {
+    if (node.isTextblock) {
+      if (started) { text += '\n'; at.push(-1) }
+      started = true
+      return true
+    }
+    if (node.isText) {
+      for (let i = 0; i < node.text.length; i++) at.push(pos + i)
+      text += node.text
+      return false
+    }
+    if (node.isInline) { text += '￼'; at.push(pos); return false }
+    return true
+  })
+  return { text, at }
+}
+
+// Restoring an old version (History.jsx) puts back that version's text,
+// which has no marks for threads made after it. For each thread marked in
+// `before` and in `known` but not in `after`, find each of its ranges' text
+// in `after` (the match nearest where it was) and give the ranges to mark
+// again: [{ from, to, thread }]. Text the old version does not have stays
+// unmarked, and its thread shows as deleted text.
+export function lostThreadRanges (before, after, known) {
+  const had = threadRanges(before)
+  const has = threadRanges(after)
+  const { text, at } = textWithPositions(after)
+  const out = []
+  for (const [thread, list] of had) {
+    if (has.has(thread) || (known && !known.has(thread))) continue
+    for (const r of list) {
+      const want = before.textBetween(r.from, r.to, '\n', '￼')
+      if (!want.trim()) continue
+      let best = -1
+      for (let i = text.indexOf(want); i >= 0; i = text.indexOf(want, i + 1)) {
+        if (best < 0 || Math.abs(at[i] - r.from) < Math.abs(at[best] - r.from)) best = i
+      }
+      if (best < 0) continue
+      const end = best + want.length - 1
+      out.push({ from: at[best], to: at[end] + 1, thread })
+    }
+  }
+  return out
+}
+
+// After a restore, mark the threads' text again (lostThreadRanges), outside
+// undo like markThread.
+export function keepThreadsAfter (editor, before) {
+  const type = editor.schema.marks.comment
+  if (!type) return 0
+  const { all } = commentKey.getState(editor.state) || EMPTY
+  const ranges = lostThreadRanges(before, editor.state.doc, all.size ? all : null)
+  if (!ranges.length) return 0
+  const tr = editor.state.tr
+  for (const r of ranges) tr.addMark(r.from, r.to, type.create({ thread: r.thread }))
+  editor.view.dispatch(tr.setMeta('addToHistory', false))
+  return ranges.length
+}

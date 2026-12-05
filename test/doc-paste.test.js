@@ -250,3 +250,18 @@ test('a paste with nothing left out says so', async () => {
   const { dropped } = await paste('<p>Just <b>text</b></p>')
   assert.equal(dropped, false)
 })
+
+test('page breaks from Word, LibreOffice and Google Docs come in as page breaks', async () => {
+  // Word: the break in its own paragraph, and in the middle of one.
+  const word = await paste("<p class=MsoNormal>One</p><p class=MsoNormal><span style='font-size:12.0pt'><br clear=all style='mso-special-character:line-break;page-break-before:always'></span></p><p class=MsoNormal>Two <b>bold<br clear=all style='page-break-before:always'>still bold</b> three</p>")
+  assert.equal(outline(word.json), 'p=One\npageBreak=\np=Two bold\npageBreak=\np=still bold three')
+  // Word's "Page break before" and LibreOffice's page-break-after on a paragraph.
+  const para = await paste("<p>A</p><p style='page-break-before:always'>B</p><p style='break-after: page'>C</p><p>D</p>")
+  assert.equal(outline(para.json), 'p=A\npageBreak=\np=B\np=C\npageBreak=\np=D')
+  // Google Docs' hidden rule.
+  const google = await paste('<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr"><span>X</span></p><hr style="page-break-before:always;display:none;"><p dir="ltr"><span>Y</span></p></b>')
+  assert.equal(outline(google.json), 'p=X\npageBreak=\np=Y')
+  // Inside a list or a table it stays a line break.
+  const list = await paste("<ul><li>a<br style='page-break-before:always'>b</li></ul>")
+  assert.equal(outline(list.json).includes('pageBreak'), false)
+})

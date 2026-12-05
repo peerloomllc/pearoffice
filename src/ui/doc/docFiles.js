@@ -232,6 +232,7 @@ function foreign (body) {
   const google = [...body.querySelectorAll('b[id^="docs-internal-guid"]')]
   for (const b of google) unwrap(b)
   if (google.length) googleDocs(body)
+  pageBreaks(body)
   wordLists(body)
   // A list straight inside a list (Google Docs, some web pages) belongs to the
   // item before it.
@@ -263,6 +264,49 @@ function foreign (body) {
   }
   if (libre) libreOffice(body)
   return dropped
+}
+
+// Page breaks in other programs' HTML, at the top level only (a page break
+// cannot go in a list, table or quote): Word's <br style="page-break-before:
+// always"> (the block split there), a block that starts or ends a page
+// (Word's "Page break before", LibreOffice) and Google Docs' hidden <hr>.
+const PAGE_BEFORE = /(^|;)\s*(page-break-before\s*:\s*always|break-before\s*:\s*page)/i
+const PAGE_AFTER = /(^|;)\s*(page-break-after\s*:\s*always|break-after\s*:\s*page)/i
+const NESTED = 'li, td, th, blockquote, pre'
+function pageBreaks (body) {
+  const doc = body.ownerDocument
+  const mark = () => { const d = doc.createElement('div'); d.setAttribute('data-page-break', ''); return d }
+  const top = (el) => { while (el.parentElement && el.parentElement !== body) el = el.parentElement; return el.parentElement === body ? el : null }
+  const empty = (el) => !el.textContent.replace(/[\s\u00a0]+/g, '') && !el.querySelector('img')
+  for (const br of [...body.querySelectorAll('br[style]')]) {
+    if (!PAGE_BEFORE.test(br.getAttribute('style')) || br.closest(NESTED)) continue
+    const block = br.parentElement === body ? br : top(br)
+    if (!block) continue
+    if (block === br) { br.replaceWith(mark()); continue }
+    // Split the block at the break: what follows it goes into a copy after.
+    let node = br
+    let tail = null
+    while (node !== block) {
+      const parent = node.parentElement
+      const copy = parent.cloneNode(false)
+      if (tail) copy.appendChild(tail)
+      while (node.nextSibling) copy.appendChild(node.nextSibling)
+      tail = copy
+      node = parent
+    }
+    br.remove()
+    const at = mark()
+    block.after(at)
+    if (!empty(tail)) at.after(tail)
+    if (empty(block)) block.remove()
+  }
+  for (const el of [...body.children]) {
+    const style = el.getAttribute('style') || ''
+    if (el.tagName === 'HR' && PAGE_BEFORE.test(style)) { el.replaceWith(mark()); continue }
+    if (el.hasAttribute('data-page-break') || !/^(P|H[1-6]|DIV|TABLE|UL|OL|BLOCKQUOTE)$/.test(el.tagName)) continue
+    if (PAGE_BEFORE.test(style) && el.previousElementSibling && !el.previousElementSibling.hasAttribute('data-page-break')) el.before(mark())
+    if (PAGE_AFTER.test(style) && el.nextElementSibling) el.after(mark())
+  }
 }
 
 // LibreOffice writes Title and Subtitle as centred paragraphs in their
