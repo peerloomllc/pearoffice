@@ -48,6 +48,10 @@ function createDeleting ({ engine, sheets, getSeeding, getPictures = () => null,
     // others' it fetched.
     const pictures = getPictures()
     if (pictures) { try { keys.push(...(await pictures.forget(sheetId))) } catch {} }
+    // Marked first: the keyring and own-devices open any file this device
+    // has no record of, and between destroyGroup and the deletes below it
+    // would have none, so a removed file could come straight back.
+    await engine.localDb.put('removed:' + sheetId, { reason, at: now() })
     sheets.forget(sheetId)
     await engine.destroyGroup(sheetId)
     let freed = 0

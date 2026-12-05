@@ -273,10 +273,15 @@ export function App () {
   const openFileRef = useRef(openFile)
   openFileRef.current = openFile
 
+  // Replies can come back out of order, and a file can be removed while one
+  // is on its way: only the newest list asked for after the last removal is
+  // shown, so a removed file does not come back.
+  const listSeq = useRef(0)
   const refresh = useCallback(async () => {
+    const seq = ++listSeq.current
     try {
       const list = await call('sheet:list')
-      setSheets(list)
+      if (seq === listSeq.current) setSheets(list)
       call('app:me').then((me) => setNudge(!!me.phraseNudge)).catch(() => {})
       return list
     } catch (err) {
@@ -289,6 +294,7 @@ export function App () {
   // A sheet that left this device: drop it from the list and, if it was on
   // screen, go back to the file list.
   const forget = useCallback((sheetId) => {
+    listSeq.current++
     setSheets((list) => (list ? list.filter((x) => x.sheetId !== sheetId) : list))
     if (DESKTOP) closeTab(sheetId)
     else setCurrent((c) => (c === sheetId ? null : c))
