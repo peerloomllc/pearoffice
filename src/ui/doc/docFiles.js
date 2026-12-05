@@ -24,7 +24,7 @@ import { okLink } from '../../shared/links.js'
 import { CHIP_COLORS } from '../../sheet/validation.js'
 import { call } from '../bridge.js'
 import { fileName, saveFile, isMobile } from '../save.js'
-import { preparePicture, wordPicture, toB64, fromB64 } from './pictures.js'
+import { preparePicture, wordPicture, toB64, fromB64, pdfPictures } from './pictures.js'
 import { toOdt, odtToHtml } from './odt.js'
 import * as fflate from 'fflate'
 
@@ -1248,8 +1248,9 @@ export async function picturesOf (json, fetchPicture) {
 }
 
 // Save the document as 'docx', 'odt', 'md', 'txt', 'pdf' or 'print' (print
-// on desktop only, as for sheets).
-export async function exportDocument (ydoc, title, format, sheetId) {
+// on desktop only, as for sheets). A PDF's pictures follow `pdfLevel`
+// ('small', 'standard' or 'high', pictures.js PDF_LEVELS); printing uses 'high'.
+export async function exportDocument (ydoc, title, format, sheetId, pdfLevel = 'standard') {
   const json = docToJson(ydoc)
   const name = fileName(title || 'Untitled document')
   if (format === 'txt') return saveFile(name + '.txt', 'text/plain', toText(json))
@@ -1261,5 +1262,6 @@ export async function exportDocument (ydoc, title, format, sheetId) {
   }
   if (format === 'odt') return saveFile(name + '.odt', 'application/vnd.oasis.opendocument.text', toOdt(json, title, pictures))
   if (format === 'md') return saveFile(name + '.md', 'text/markdown', toMarkdown(json, pictures))
+  await pdfPictures(pictures, format === 'print' ? 'high' : pdfLevel)
   return call(format === 'print' ? 'app:print' : 'app:savePdf', { html: toHtml(json, title, pictures), name: name + '.pdf' })
 }

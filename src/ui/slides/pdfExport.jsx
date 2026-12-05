@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { call } from '../bridge.js'
 import { fileName, saveFile, isMobile } from '../save.js'
-import { fromB64, wordPicture } from '../doc/pictures.js'
+import { fromB64, wordPicture, pdfPictures } from '../doc/pictures.js'
 import { FONT_CSS } from '../fonts.js'
 import slidesModel from '../../slides/slidesModel.js'
 import { boxesOf } from './deck.js'
@@ -126,8 +126,8 @@ export async function deckHtml (ydoc, title, pictures) {
 }
 
 // Save the deck as 'pptx', 'pdf' or 'print' (print on desktop only, as for
-// documents).
-export async function exportDeck (ydoc, title, format, sheetId) {
+// documents). A PDF's pictures follow `pdfLevel`, as for documents.
+export async function exportDeck (ydoc, title, format, sheetId, pdfLevel = 'standard') {
   const name = fileName(title || 'Untitled slides')
   if (format === 'print' && isMobile()) throw new Error('Printing is not available on phones.')
   const pictures = await fetchPictures(ydoc, sheetId)
@@ -137,5 +137,6 @@ export async function exportDeck (ydoc, title, format, sheetId) {
     return saveFile(name + '.pptx', PPTX, await deckToPptx(ydoc, { title, pictures }))
   }
   if (format === 'odp') return saveFile(name + '.odp', ODP, deckToOdp(ydoc, { title, pictures }))
+  await pdfPictures(pictures, format === 'print' ? 'high' : pdfLevel)
   return call(format === 'print' ? 'app:print' : 'app:savePdf', { html: await deckHtml(ydoc, title, pictures), name: name + '.pdf', pageSize: pageSize(ydoc) })
 }

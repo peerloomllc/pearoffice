@@ -490,7 +490,7 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
           onError={onError}
           onGone={onGone}
           menuItems={() => {
-            const save = (format) => exportDeck(ydoc, title, format, sheetId).catch((err) => onError(err.message))
+            const save = (format, level) => exportDeck(ydoc, title, format, sheetId, level).catch((err) => onError(err.message))
             return [
               { label: 'Version history', className: 'version-history', onSelect: () => setHistory(true) },
               '-',
@@ -500,7 +500,14 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
                 items: [
                   { label: 'PowerPoint (.pptx)', onSelect: () => save('pptx') },
                   { label: 'OpenDocument (.odp)', onSelect: () => save('odp') },
-                  { label: 'PDF', onSelect: () => save('pdf') }
+                  {
+                    label: 'PDF',
+                    items: [
+                      { label: 'Smaller file (for email)', onSelect: () => save('pdf', 'small') },
+                      { label: 'Standard', onSelect: () => save('pdf', 'standard') },
+                      { label: 'High quality (for printing)', onSelect: () => save('pdf', 'high') }
+                    ]
+                  }
                 ]
               },
               !touch && { label: 'Print...', onSelect: () => save('print') }

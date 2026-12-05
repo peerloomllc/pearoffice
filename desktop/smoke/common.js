@@ -80,7 +80,8 @@ function helpers ({ win, dataDir, result, log }) {
   }
 
   // Picks an item of the ⋯ menu, opening the submenu it is in (Save as ▸,
-  // Data ▸, File ▸; src/ui/Menu.jsx) when it is not in the menu itself.
+  // Data ▸, File ▸, and one level further: Save as ▸ PDF ▸; src/ui/Menu.jsx)
+  // when it is not in the menu itself.
   const more = async (label) => {
     await js("document.querySelector('.toolbar .more-button').click()")
     await waitFor('more menu', "!!document.querySelector('.more-menu')")
@@ -90,6 +91,12 @@ function helpers ({ win, dataDir, result, log }) {
       if (await js(has)) break
       await js("[...document.querySelectorAll('.more-menu:not(.submenu) li.has-sub')].find((l) => l.textContent === " + JSON.stringify(sub) + ').click()')
       await sleep(50)
+      const inner = await js("[...document.querySelectorAll('.more-menu.submenu li.has-sub')].map((l) => l.textContent)")
+      for (const s2 of inner) {
+        if (await js(has)) break
+        await js("[...document.querySelectorAll('.more-menu.submenu li.has-sub')].find((l) => l.textContent === " + JSON.stringify(s2) + ').click()')
+        await sleep(50)
+      }
     }
     await waitFor('more menu: ' + label, has)
     await js("[...document.querySelectorAll('.more-menu li')].find((l) => l.textContent === " + JSON.stringify(label) + ').click()')
