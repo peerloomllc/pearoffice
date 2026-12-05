@@ -67,6 +67,17 @@ function createSheetEngine (opts = {}) {
   }
   const emit = (event, data) => engine && engine.emit(event, data)
 
+  // Set once close starts. Timers the engine sets for itself go through
+  // `later`, so close stops them and none runs against closed stores.
+  let stopped = false
+  const timers = new Set()
+  function later (fn, ms, { unref = false } = {}) {
+    if (stopped) return
+    const t = setTimeout(() => { timers.delete(t); if (!stopped) fn() }, ms)
+    timers.add(t)
+    if (unref && t.unref) t.unref()
+  }
+
   const sheets = createSheets({
     emit,
     getBase: (sheetId) => engine && engine.bases.get(sheetId),
@@ -201,10 +212,10 @@ function createSheetEngine (opts = {}) {
     pendingShown.add(key)
     let i = 0
     const attempt = () => handler().then((seen) => {
-      if (!seen && ++i < waits.length) setTimeout(attempt, waits[i])
+      if (!seen && ++i < waits.length) later(attempt, waits[i])
       else pendingShown.delete(key)
     }, (e) => { pendingShown.delete(key); log(key + ' failed: ' + e.message) })
-    setTimeout(attempt, waits[0])
+    later(attempt, waits[0])
   }
 
   engine = createGroupEngine({
@@ -215,16 +226,16 @@ function createSheetEngine (opts = {}) {
         emit('sheet:members', { sheetId })
         // Again once this apply batch is in the view, so a reader sees it
         // (a rename showing on a person chip, for one).
-        setTimeout(() => emit('sheet:members', { sheetId }), 200)
-        if (presence) setTimeout(() => presence.recheck(sheetId).catch(() => {}), 200)
+        later(() => emit('sheet:members', { sheetId }), 200)
+        if (presence) later(() => presence.recheck(sheetId).catch(() => {}), 200)
         // The view shows the change only once this apply batch is done.
-        if ((type === 'seeder' || type === 'seederOff') && seeding) setTimeout(() => seeding.sweep().catch(() => {}), 200)
+        if ((type === 'seeder' || type === 'seederOff') && seeding) later(() => seeding.sweep().catch(() => {}), 200)
         if (type === 'move' && moves) untilShown('move:' + sheetId, () => moves.onMoved(sheetId))
         if (type === 'delete' && deleting) untilShown('delete:' + sheetId, () => deleting.onDeleted(sheetId))
         // Bring this person's name and picture in step with the sheet.
-        if (profiles) setTimeout(() => profiles.reconcile(sheetId).catch(() => {}), 200)
-        if (devices) setTimeout(() => devices.reconcile(sheetId).catch(() => {}), 200)
-        if (type === 'deviceName') setTimeout(() => emit('devices:changed', {}), 300)
+        if (profiles) later(() => profiles.reconcile(sheetId).catch(() => {}), 200)
+        if (devices) later(() => devices.reconcile(sheetId).catch(() => {}), 200)
+        if (type === 'deviceName') later(() => emit('devices:changed', {}), 300)
       },
       log
     }),
@@ -288,25 +299,25 @@ function createSheetEngine (opts = {}) {
 
       profiles = createProfiles({ engine, getJoin: () => join, emit, log })
       devices = createDevices({ engine, getJoin: () => join, getPresence: () => presence, getOwnDevices: () => ownDevices, getKeyring: () => keyring, onSelfRemoved: signOutSelf, emit, log, platform })
-      setTimeout(() => devices.pruneRemoved().catch(() => {}), 0)
+      later(() => devices.pruneRemoved().catch(() => {}), 0)
       join = createJoinService({ engine, emit, onProfile: (sheetId, op) => (op && op.type === 'deviceName' ? devices.take(sheetId, op) : profiles.take(sheetId, op)), kindOf: async (sheetId) => model.kind((await sheets.load(sheetId)).guarded.doc), onAdded: (sheetId) => { if (ownDevices) ownDevices.notify(sheetId); if (keyring) keyring.poke() }, log })
       presence = createPresence({ engine, emit, onSeen: (identity, device) => devices.seen(identity, device), log })
       rediscover = createRediscover({ engine, log })
       // Let core attach replication first, then add our channels.
       swarm.on('connection', (conn) => { Promise.resolve().then(() => { join.onConnection(conn); presence.onConnection(conn); if (ownDevices) ownDevices.onConnection(conn); if (linking) linking.listen(conn) }) })
-      setTimeout(() => join.resume().catch((e) => log('resume joins failed: ' + e.message)), 0)
+      later(() => join.resume().catch((e) => log('resume joins failed: ' + e.message)), 0)
       pictures = createPictures({ engine, sheets, getSeeding: () => seeding, log })
       seeding = createSeeding({ engine, dhtOf, getPictures: () => pictures, log })
-      setTimeout(() => seeding.start(), 0)
+      later(() => seeding.start(), 0)
       folders = createFolders({ engine, emit, getOwnDevices: () => ownDevices, getKeyring: () => keyring, log })
-      setTimeout(() => folders.prune().catch(() => {}), 0)
+      later(() => folders.prune().catch(() => {}), 0)
       // While this device shares a file's tags, a change to them updates the
       // file (file:shareTags).
       const onFileTags = (sheetId) => {
         engine.localDb.get('shareTags:' + sheetId).then((r) => (r && r.value ? methods['file:shareTags']({ sheetId, on: true }, engine) : null)).catch((e) => log('shared tags not updated: ' + e.message))
       }
       tags = createTags({ engine, emit, getOwnDevices: () => ownDevices, getKeyring: () => keyring, onFileTags })
-      setTimeout(() => tags.prune().catch(() => {}), 0)
+      later(() => tags.prune().catch(() => {}), 0)
       // A file that moves to fresh keys stays in its folder and keeps its tags.
       const movesEmit = (event, data) => {
         if (event === 'sheet:moved' && data && data.to) {
@@ -349,7 +360,7 @@ function createSheetEngine (opts = {}) {
         emit,
         log
       })
-      setTimeout(() => ownDevices.start(), 0)
+      later(() => ownDevices.start(), 0)
       // The keyring on your seeders (proposals/2026-10-07-phrase-recovers-files.md).
       keyring = createKeyringSync({
         engine,
@@ -363,7 +374,7 @@ function createSheetEngine (opts = {}) {
         ...(opts.keyringGapMs ? { gapMs: opts.keyringGapMs, checkMs: opts.keyringGapMs, settleMs: Math.min(3000, opts.keyringGapMs) } : {}),
         ...(opts.keyringNow ? { now: opts.keyringNow } : {}) // tests: a frozen clock
       })
-      setTimeout(() => keyring.start(), 5000).unref?.()
+      later(() => keyring.start(), 5000, { unref: true })
       // After a restore from the phrase: bring the files back.
       restoring = createRestoring({
         engine,
@@ -376,27 +387,50 @@ function createSheetEngine (opts = {}) {
         log,
         ...(opts.restoreLookMs ? { lookMs: opts.restoreLookMs, settleMs: Math.min(5000, opts.restoreLookMs) } : {})
       })
-      setTimeout(() => restoring.start().catch(() => {}), 1000)
+      later(() => restoring.start().catch(() => {}), 1000)
       // Core has no hook for "init finished", so catch up a little after
       // start, and once more later: open sheets that came with a device link,
       // follow sheets that moved, ask to be admitted where needed.
       for (const ms of [2000, 10000]) {
-        const t = setTimeout(async () => {
+        later(async () => {
           try { await linking.resume() } catch (e) { log('link resume failed: ' + e.message) }
           try { await moves.resume() } catch {}
           try { await deleting.resume() } catch {}
           try { await profiles.reconcileAll() } catch {}
           try { await devices.reconcileAll() } catch {}
           try { await pictures.resume() } catch {}
-        }, ms)
-        if (t.unref) t.unref()
+        }, ms, { unref: true })
       }
       return swarm
     },
     ...rest
   })
+  // Files still opening. Core's close closes only the bases that finished
+  // opening; one still opening when the store closes fails inside Autobase
+  // with an uncaught error that can stop the worklet. Close waits for them
+  // and refuses new ones.
+  const opening = new Set()
+  const tracked = (fn) => async (...args) => {
+    if (stopped) throw new Error('PearOffice is closing')
+    const p = fn(...args)
+    opening.add(p)
+    try { return await p } finally { opening.delete(p) }
+  }
+  engine.joinGroup = tracked(engine.joinGroup)
+  engine.createGroup = tracked(engine.createGroup)
+
   const coreClose = engine.close
   engine.close = async () => {
+    stopped = true
+    for (const t of timers) clearTimeout(t)
+    timers.clear()
+    if (opening.size) {
+      // A file waiting on data from a peer can take a while: not forever.
+      let timer = null
+      const gaveUp = new Promise((resolve) => { timer = setTimeout(resolve, 15000) })
+      await Promise.race([Promise.allSettled([...opening]), gaveUp])
+      clearTimeout(timer)
+    }
     try { await sheets.flushSnapshots() } catch {}
     if (join) join.close()
     if (seeding) { try { await seeding.close() } catch {} }

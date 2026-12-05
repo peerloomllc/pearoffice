@@ -161,7 +161,7 @@ function createDeleting ({ engine, sheets, getSeeding, getPictures = () => null,
         else if (moved && moved.to && now() - moved.at >= MOVE_CLEANUP_MS) await removeLocal(sheetId, { reason: 'moved' })
       } catch (e) { log('delete resume failed for ' + sheetId.slice(0, 8) + ': ' + e.message) }
     }
-    if (!tidyTimer) {
+    if (!tidyTimer && !closed) {
       tidyTimer = setInterval(() => {
         for (const sheetId of [...engine.bases.keys()]) checkTidied(sheetId).catch((e) => log('tidy check failed: ' + e.message))
       }, COMPACT_CHECK_MS)
@@ -169,8 +169,9 @@ function createDeleting ({ engine, sheets, getSeeding, getPictures = () => null,
     }
   }
   let tidyTimer = null
+  let closed = false
 
-  function close () { if (tidyTimer) clearInterval(tidyTimer); tidyTimer = null }
+  function close () { closed = true; if (tidyTimer) clearInterval(tidyTimer); tidyTimer = null }
 
   return { removeLocal, deleteForEveryone, onDeleted, afterMove, checkTidied, resume, close }
 }

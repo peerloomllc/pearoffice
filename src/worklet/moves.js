@@ -34,6 +34,7 @@ const DEVICE_RESEND_MS = 3000
 
 function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPictures = () => null, emit, log = () => {} }) {
   const following = new Map() // newSheetId -> { timer, device }
+  let closed = false
 
   async function viewGet (sheetId, key) {
     const base = engine.bases.get(sheetId)
@@ -228,7 +229,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
   // channel until a writer has appended `admit` for it. Then, if it came
   // from a move (`fromId`), carry what only this device's old copy holds.
   function followDevice (sheetId, fromId = null) {
-    if (following.has(sheetId)) return
+    if (closed || following.has(sheetId)) return
     const base = engine.bases.get(sheetId)
     if (!base) return
     const proof = m.deviceProof({ sheetId, identity: engine.identity, writerKey: hex(base.local.key) })
@@ -320,6 +321,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
   }
 
   function close () {
+    closed = true
     for (const f of following.values()) clearInterval(f.timer)
   }
 
