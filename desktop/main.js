@@ -378,23 +378,25 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
   if (method === 'app:getClipboard') return { text: String((await clipboard.readText()) || '') }
   if (method === 'app:clipboardPicture') return clipboardPicture()
   // A tab as PDF or on paper: the UI sends a printable page. A4 unless it
-  // sends pageSize ({ width, height } in inches, no margins: a deck's slides).
+  // sends paper: 'letter' (a document's page size) or pageSize ({ width,
+  // height } in inches, no margins: a deck's slides).
   if (method === 'app:savePdf' || method === 'app:print') {
     const page = new BrowserWindow({ show: false, webPreferences: { javascript: false } })
     const ps = args && args.pageSize
     const size = ps && [ps.width, ps.height].every((n) => Number.isFinite(n) && n >= 1 && n <= 100) ? { width: ps.width, height: ps.height } : null
+    const paper = args && args.paper === 'letter' ? 'Letter' : 'A4'
     try {
       await page.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String((args && args.html) || '')))
       if (method === 'app:print') {
         // The smoke test cannot answer a print dialog: it keeps the page.
         if (SMOKE) { fs.writeFileSync(path.join(dataDir, 'printed.html'), String(args.html)); return { ok: true } }
-        const opts = size ? { pageSize: { width: Math.round(size.width * 25400), height: Math.round(size.height * 25400) }, margins: { marginType: 'none' } } : {}
+        const opts = size ? { pageSize: { width: Math.round(size.width * 25400), height: Math.round(size.height * 25400) }, margins: { marginType: 'none' } } : { pageSize: paper }
         await new Promise((resolve) => page.webContents.print({ printBackground: true, ...opts }, () => resolve()))
         return { ok: true }
       }
       const pdf = await page.webContents.printToPDF(size
         ? { printBackground: true, pageSize: size, margins: { top: 0, bottom: 0, left: 0, right: 0 } }
-        : { printBackground: true, pageSize: 'A4' })
+        : { printBackground: true, pageSize: paper })
       const name = String((args && args.name) || 'PearOffice.pdf').replace(/[\\/:*?"<>|]/g, ' ')
       // The smoke test saves without asking.
       const file = SMOKE

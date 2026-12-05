@@ -9,6 +9,7 @@
 import * as fflate from 'fflate'
 import { okLink } from '../../shared/links.js'
 import { flattenChips } from './extensions.js'
+import { PAGE_SIZES, MARGIN_MM } from './pageLayout.js'
 import { normalize, cropEdges, groupBoxes, fitInside } from './pictureGroup.js'
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -16,7 +17,7 @@ const FONT = 'Arial'
 const MONO = 'Courier New'
 const SERIF = 'Times New Roman'
 const BOX_FONT = 'Segoe UI Symbol'
-const PAGE_CM = 17 // A4 inside 2cm margins
+const PAGE_CM = 17 // A4 inside 2cm margins (a read file's pictures are sized against it)
 const PX_CM = 2.54 / 96
 const cm = (n) => (Math.round(n * 1000) / 1000) + 'cm'
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/svg+xml': 'svg' }
@@ -73,7 +74,7 @@ function textXml (t) {
   return out
 }
 
-function createWriter (pictures) {
+function createWriter (pictures, pageCm = PAGE_CM) {
   const auto = new Map() // key -> [name, xml]
   const files = {}
   let pictureNo = 0
@@ -102,9 +103,10 @@ function createWriter (pictures) {
     return out
   }
 
-  function paraStyle (n, parent, ctx) {
+  function paraStyle (n, parent, ctx, pageBreak = false) {
     const a = n.attrs || {}
     const p = []
+    if (pageBreak) p.push('fo:break-before="page"')
     const align = { left: 'start', center: 'center', right: 'end', justify: 'justify' }[a.textAlign]
     if (align) p.push('fo:text-align="' + align + '"')
     if (a.lineHeight) p.push('fo:line-height="' + Math.round(Number(a.lineHeight) * 100) + '%"')
@@ -121,7 +123,7 @@ function createWriter (pictures) {
     if (!p || !EXT[p.mime] || !a.w || !a.h) return ''
     const name = 'Pictures/' + (++pictureNo) + '.' + EXT[p.mime]
     files[name] = { bytes: p.bytes, mime: p.mime }
-    const w = a.width ? PAGE_CM * a.width / 100 : Math.min(a.w * PX_CM, PAGE_CM)
+    const w = a.width ? pageCm * a.width / 100 : Math.min(a.w * PX_CM, pageCm)
     const h = w * a.h / a.w
     const align = { left: 'start', right: 'end' }[a.align] || 'center'
     const ps = style('P', 'paragraph', '<style:paragraph-properties fo:text-align="' + align + '"/>', 'Standard')
@@ -138,14 +140,24 @@ function createWriter (pictures) {
 
   function blocks (nodes, ctx = {}) {
     let out = ''
-    for (const n of nodes || []) {
+    let brk = false // a page break before the next paragraph or heading
+    for (const [i, n] of (nodes || []).entries()) {
       const a = n.attrs || {}
+      if (n.type === 'pageBreak') {
+        // On the next paragraph or heading, else an empty paragraph of its own.
+        const next = nodes[i + 1]
+        if (next && (next.type === 'paragraph' || next.type === 'heading')) brk = true
+        else out += '<text:p text:style-name="' + paraStyle({}, 'Standard', {}, true) + '"/>'
+        continue
+      }
       if (n.type === 'paragraph') {
         const parent = a.blockStyle === 'title' ? 'Title' : a.blockStyle === 'subtitle' ? 'Subtitle' : ctx.quote ? 'Quotations' : 'Standard'
-        out += '<text:p text:style-name="' + paraStyle(n, parent, ctx) + '">' + inline(n.content) + '</text:p>'
+        out += '<text:p text:style-name="' + paraStyle(n, parent, ctx, brk) + '">' + inline(n.content) + '</text:p>'
+        brk = false
       } else if (n.type === 'heading') {
         const level = Math.max(1, Math.min(6, a.level || 1))
-        out += '<text:h text:style-name="' + paraStyle(n, 'Heading_20_' + level, ctx) + '" text:outline-level="' + level + '">' + inline(n.content) + '</text:h>'
+        out += '<text:h text:style-name="' + paraStyle(n, 'Heading_20_' + level, ctx, brk) + '" text:outline-level="' + level + '">' + inline(n.content) + '</text:h>'
+        brk = false
       } else if (n.type === 'image') out += picture(n)
       else if (n.type === 'pictureGroup') out += pictureTable(n)
       else if (n.type === 'blockquote') out += blocks(n.content, { ...ctx, quote: true })
@@ -193,7 +205,7 @@ function createWriter (pictures) {
       })
     })
     if (!width) return ''
-    const ts = style('Table', 'table', '<style:table-properties style:width="' + cm(PAGE_CM) + '" table:align="margins"/>')
+    const ts = style('Table', 'table', '<style:table-properties style:width="' + cm(pageCm) + '" table:align="margins"/>')
     const cellStyle = (head) => style('Cell', 'table-cell', '<style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #c9cfc9"' + (head ? ' fo:background-color="#f1f3f1"' : '') + '/>')
     let xml = '<table:table table:name="Table' + (++tableNo) + '" table:style-name="' + ts + '"><table:table-column table:number-columns-repeated="' + width + '"/>'
     placed.forEach((cells, r) => {
@@ -221,7 +233,7 @@ function createWriter (pictures) {
   // to its crop (fo:clip, in the picture's own size at 96 dpi).
   function pictureTable (n) {
     const l = normalize({ cols: n.attrs && n.attrs.cols, rows: n.attrs && n.attrs.rows, items: (n.content || []).map((c, key) => ({ key, ...(c.attrs || {}) })) })
-    const g = groupBoxes(n.attrs || {}, l, PAGE_CM)
+    const g = groupBoxes(n.attrs || {}, l, pageCm)
     const ts = style('Table', 'table', '<style:table-properties style:width="' + cm(g.width) + '" table:align="center"/>')
     const colS = style('Col', 'table-column', '<style:table-column-properties style:column-width="' + cm(g.colW) + '"/>')
     const rowS = style('Row', 'table-row', '<style:table-row-properties style:row-height="' + cm(g.rowH) + '" fo:keep-together="always"/>')
@@ -279,7 +291,7 @@ const levels = (kind) => Array.from({ length: 10 }, (_, i) => {
     : '<text:list-level-style-number text:level="' + l + '" style:num-suffix="." style:num-format="' + ['1', 'a', 'i'][i % 3] + '">' + props + '</text:list-level-style-number>'
 }).join('')
 
-const STYLES = '<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles ' + NS + ' office:version="1.3">' +
+const stylesXml = ([w, h]) => '<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles ' + NS + ' office:version="1.3">' +
   '<office:font-face-decls><style:font-face style:name="' + FONT + '" svg:font-family="' + FONT + '" style:font-family-generic="swiss"/>' +
   '<style:font-face style:name="' + SERIF + '" svg:font-family="&apos;' + SERIF + '&apos;" style:font-family-generic="roman"/>' +
   '<style:font-face style:name="' + MONO + '" svg:font-family="&apos;' + MONO + '&apos;" style:font-family-generic="modern" style:font-pitch="fixed"/>' +
@@ -298,13 +310,15 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles 
   '<text:list-style style:name="PearOfficeBullets">' + levels('bullet') + '</text:list-style>' +
   '<text:list-style style:name="PearOfficeNumbers">' + levels('number') + '</text:list-style>' +
   '</office:styles>' +
-  '<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout></office:automatic-styles>' +
+  '<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="' + cm(w / 10) + '" fo:page-height="' + cm(h / 10) + '" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout></office:automatic-styles>' +
   '<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>'
 
-// The document as .odt bytes. pictures: ref -> { bytes, mime }.
-export function toOdt (json, title = '', pictures = new Map()) {
+// The document as .odt bytes on an A4 or Letter page (pageLayout.js).
+// pictures: ref -> { bytes, mime }.
+export function toOdt (json, title = '', pictures = new Map(), { pageSize = 'a4' } = {}) {
   json = flattenChips(json) // @ chips go out as text (extensions.js)
-  const w = createWriter(pictures)
+  const mm = (PAGE_SIZES[pageSize] || PAGE_SIZES.a4).mm
+  const w = createWriter(pictures, (mm[0] - 2 * MARGIN_MM) / 10)
   const body = w.blocks(json.content) || '<text:p text:style-name="Standard"/>'
   const content = '<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content ' + NS + ' office:version="1.3">' +
     '<office:automatic-styles>' + w.automaticStyles() + '</office:automatic-styles>' +
@@ -318,13 +332,14 @@ export function toOdt (json, title = '', pictures = new Map()) {
     '<manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>' +
     pics.map(([name, p]) => '<manifest:file-entry manifest:full-path="' + name + '" manifest:media-type="' + p.mime + '"/>').join('') + '</manifest:manifest>'
   const u8 = fflate.strToU8
-  const zip = { mimetype: [u8('application/vnd.oasis.opendocument.text'), { level: 0 }], 'META-INF/manifest.xml': u8(manifest), 'content.xml': u8(content), 'styles.xml': u8(STYLES), 'meta.xml': u8(meta) }
+  const zip = { mimetype: [u8('application/vnd.oasis.opendocument.text'), { level: 0 }], 'META-INF/manifest.xml': u8(manifest), 'content.xml': u8(content), 'styles.xml': u8(stylesXml(mm)), 'meta.xml': u8(meta) }
   for (const [name, p] of pics) zip[name] = [p.bytes, { level: 0 }]
   return fflate.zipSync(zip)
 }
 
 // --- opening ------------------------------------------------------------------
 
+const PAGE_BREAK = '<div data-page-break></div>'
 const XML_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' }
 const toB64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s) }
 const len = (v) => { const m = /^(-?[\d.]+)(cm|mm|in|pt|pc|px)?$/.exec(String(v || '').trim()); return m ? Number(m[1]) * { cm: 1, mm: 0.1, in: 2.54, pt: 2.54 / 72, pc: 2.54 / 6, px: PX_CM }[m[2] || 'cm'] : 0 }
@@ -497,8 +512,18 @@ export function odtToHtml (files) {
     return out
   }
 
+  // A page break before or after a paragraph (its style or one it is
+  // based on), at the top level only.
+  const breakOf = (name, side) => chain('paragraph', name).some((s) => s.para['fo:break-' + side] === 'page')
   function paragraph (el, ctx) {
     const name = el.getAttribute('text:style-name')
+    if (!ctx.inList && !ctx.inCell && !ctx.breakDone) {
+      const before = breakOf(name, 'before') ? PAGE_BREAK : ''
+      const after = breakOf(name, 'after') ? PAGE_BREAK : ''
+      // An empty paragraph that only carries the break (as we write one).
+      if ((before || after) && !el.textContent.trim() && !el.getElementsByTagName('draw:frame').length) return before + after
+      if (before || after) return before + paragraph(el, { ...ctx, breakDone: true }) + after
+    }
     const kind = kindOf(name)
     const { block, text } = paraCss(name)
     const pics = []
@@ -543,7 +568,7 @@ export function odtToHtml (files) {
             const rs = Number(cell.getAttribute('table:number-rows-spanned')) || 1
             const tag = head ? 'th' : 'td'
             const n = Math.min(Number(cell.getAttribute('table:number-columns-repeated')) || 1, 100)
-            for (let i = 0; i < n; i++) row += '<' + tag + (cs > 1 ? ' colspan="' + cs + '"' : '') + (rs > 1 ? ' rowspan="' + rs + '"' : '') + '>' + (blocks(cell, { inList: false }) || '<p></p>') + '</' + tag + '>'
+            for (let i = 0; i < n; i++) row += '<' + tag + (cs > 1 ? ' colspan="' + cs + '"' : '') + (rs > 1 ? ' rowspan="' + rs + '"' : '') + '>' + (blocks(cell, { inList: false, inCell: true }) || '<p></p>') + '</' + tag + '>'
           }
           for (let i = 0; i < repeat; i++) out += '<tr>' + row + '</tr>'
         }

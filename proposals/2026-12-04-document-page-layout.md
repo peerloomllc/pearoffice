@@ -33,9 +33,9 @@ device's own setting and change nothing in the file.
   toolbar on desktop and phones, and "Page break" in the @ menu.
 - In the editor it is a thin line across the page labelled "Page break".
   Backspace or Delete next to it removes it, like any other block.
-- Documents go to schema version 7 with the first page break (comments,
-  if approved first, take 6). An older build opens a version 7 document
-  read-only with "made with a newer version of PearOffice".
+- Documents go to schema version 6 with the first page break (they
+  shipped before comments, which take 7). An older build opens a
+  version 6 document read-only with "made with a newer version of PearOffice".
 
 ## Show page breaks (a toggle)
 
@@ -63,8 +63,10 @@ device's own setting and change nothing in the file.
 
 ## Page size
 
-PDF export is A4 only today; the page break view uses whatever export
-uses. Question 1 asks whether to add Letter.
+Each document is A4 or Letter (More > Page size), stored in the document
+(`meta.pageSize`) and used by PDF, printing, .docx, .odt and the page
+break view. A document that has none uses the device's default: Letter
+where the device is set to the US, A4 elsewhere (question 1).
 
 ## Files
 
@@ -82,7 +84,7 @@ uses. Question 1 asks whether to add Letter.
 
 ## Verify
 
-- Unit: version 7 on the first page break, .docx and .odt import and
+- Unit: version 6 on the first page break, .docx and .odt import and
   export of page breaks (Word and LibreOffice fixtures, and read back by
   LibreOffice in `scripts/check-doc-export.js`), the page break positions
   for a fixture document against the page count `pdfinfo` reports for its
@@ -96,7 +98,7 @@ uses. Question 1 asks whether to add Letter.
 
 ## Rollback
 
-Revert the PR. Version 7 documents then open read-only on that build;
+Revert the PR. Version 6 documents then open read-only on that build;
 the toggles disappear.
 
 ## Questions

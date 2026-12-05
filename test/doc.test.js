@@ -203,6 +203,28 @@ test('documents', async (t) => {
     assert.deepEqual(await call(editor, 'doc:useDropdowns', { sheetId }), { version: 5 })
   })
 
+  // Page breaks (proposals/2026-12-04-document-page-layout.md).
+  await t.test('the first page break moves the document to version 6, and a viewer cannot', async () => {
+    await assert.rejects(call(viewer, 'doc:usePageBreaks', { sheetId }), /view this file but not edit/)
+    assert.deepEqual(await call(editor, 'doc:usePageBreaks', { sheetId }), { version: 6 })
+    await waitFor('owner sees version 6', async () => (await call(owner, 'doc:state', { sheetId, withState: false })).version === 6)
+    assert.equal((await call(owner, 'doc:state', { sheetId, withState: false })).newer, false)
+    assert.deepEqual(await call(editor, 'doc:usePictureGroups', { sheetId }), { version: 6 })
+  })
+
+  await t.test('an imported file with a page break is version 6, one without stays at 1', async () => {
+    const make = (withBreak) => {
+      const doc = new Y.Doc()
+      const body = doc.getXmlFragment('body')
+      body.insert(0, withBreak ? [paragraph('One'), new Y.XmlElement('pageBreak'), paragraph('Two')] : [paragraph('One')])
+      return b4a.toString(Y.encodeStateAsUpdate(doc), 'base64')
+    }
+    const a = await call(owner, 'doc:import', { title: 'With a break', update: make(true) })
+    const b = await call(owner, 'doc:import', { title: 'Without', update: make(false) })
+    assert.equal((await call(owner, 'doc:state', { sheetId: a.sheetId, withState: false })).version, 6)
+    assert.equal((await call(owner, 'doc:state', { sheetId: b.sheetId, withState: false })).version, 1)
+  })
+
   await t.test('renaming a document', async () => {
     await call(editor, 'file:setTitle', { sheetId, title: 'Meeting notes' })
     await waitFor('owner sees the title', async () => (await call(owner, 'doc:state', { sheetId })).title === 'Meeting notes')

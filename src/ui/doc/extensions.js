@@ -6,7 +6,7 @@ import { Extension, Node, mergeAttributes } from '@tiptap/core'
 import { okLink } from '../../shared/links.js'
 import { isPearcalLink } from '../../shared/pearcal.js'
 import { CHIP_COLORS, CHIP_NAMES } from '../../sheet/validation.js'
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { TextStyle, Color, FontSize, FontFamily } from '@tiptap/extension-text-style'
@@ -238,6 +238,115 @@ export const PictureGroup = Node.create({
   }
 })
 
+// --- page breaks ---------------------------------------------------------------
+
+// A manual page break (proposals/2026-12-04-document-page-layout.md): a
+// block with nothing in it, drawn as a line labelled "Page break". PDF,
+// printing and HTML start a new page there. Alt+Enter and Ctrl+Enter put one
+// in at the cursor, at the top level only (not in a list, table or quote).
+// Needs document schema version 6.
+export const PAGE_BREAKS_VERSION = 6 // docModel.PAGE_BREAKS_VERSION
+export const PageBreak = Node.create({
+  name: 'pageBreak',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: false,
+  priority: 200, // its keys ahead of the hard break's Ctrl+Enter
+
+  parseHTML () {
+    return [
+      { tag: 'div[data-page-break]' },
+      // Another program's empty block that starts a page.
+      { tag: 'div', getAttrs: (el) => (/page|always/.test((el.style && (el.style.breakBefore || el.style.pageBreakBefore)) || '') && !el.textContent.trim() && !el.children.length ? null : false) }
+    ]
+  },
+
+  renderHTML () {
+    return ['div', { 'data-page-break': '', class: 'doc-page-break', style: 'break-before:page;page-break-before:always' }]
+  },
+
+  renderText () {
+    return '\n'
+  },
+
+  addCommands () {
+    return {
+      setPageBreak: () => ({ state, tr, dispatch }) => {
+        const sel = state.selection
+        const whole = sel instanceof NodeSelection
+        // Inside a list, table or quote: not here.
+        if (!whole && (sel.$from.depth !== 1 || sel.$to.depth !== 1)) return false
+        if (!dispatch) return true
+        const type = state.schema.nodes.pageBreak
+        const para = state.schema.nodes.paragraph
+        // After this block: a break, then a paragraph to type in unless one
+        // follows already.
+        const after = (end) => {
+          tr.insert(end, type.create())
+          const next = tr.doc.nodeAt(end + 1)
+          if (!next || !next.isTextblock) tr.insert(end + 1, para.create())
+          tr.setSelection(TextSelection.create(tr.doc, end + 2))
+        }
+        if (whole) after(sel.$to.depth === 0 ? sel.to : sel.$to.after(1))
+        else {
+          tr.deleteSelection()
+          const $at = tr.selection.$from
+          if ($at.parentOffset === 0) {
+            const start = $at.before(1)
+            tr.insert(start, type.create())
+            tr.setSelection(TextSelection.create(tr.doc, start + 2))
+          } else if ($at.parentOffset === $at.parent.content.size) after($at.after(1))
+          else {
+            // Split the block at the cursor; the break goes between the halves.
+            tr.split($at.pos)
+            const mid = $at.pos + 1
+            tr.insert(mid, type.create())
+            tr.setSelection(TextSelection.create(tr.doc, mid + 2))
+          }
+        }
+        dispatch(tr.scrollIntoView())
+        return true
+      }
+    }
+  },
+
+  addKeyboardShortcuts () {
+    const remove = (dir) => () => {
+      const { state, view } = this.editor
+      const { selection } = state
+      if (!selection.empty) return false
+      const $c = selection.$from
+      if ($c.depth !== 1) return false
+      const back = dir < 0
+      if (back ? $c.parentOffset !== 0 : $c.parentOffset !== $c.parent.content.size) return false
+      const at = back ? $c.before(1) : $c.after(1)
+      const $at = state.doc.resolve(at)
+      const node = back ? $at.nodeBefore : $at.nodeAfter
+      if (!node || node.type.name !== 'pageBreak') return false
+      view.dispatch(state.tr.delete(back ? at - 1 : at, back ? at : at + 1))
+      return true
+    }
+    return {
+      'Alt-Enter': () => this.editor.commands.setPageBreak(),
+      'Mod-Enter': () => this.editor.commands.setPageBreak(),
+      'Ctrl-Enter': () => this.editor.commands.setPageBreak(), // Word's key on a Mac too
+      Backspace: remove(-1),
+      Delete: remove(1)
+    }
+  }
+})
+
+// Whether a transaction put a page break in (typed, pasted or restored).
+export function addsPageBreak (tr) {
+  let found = false
+  for (const step of tr.steps) {
+    if (found || !step.slice) continue
+    step.slice.content.descendants((n) => { if (n.type.name === 'pageBreak') found = true; return !found })
+  }
+  return found
+}
+
 // --- @ chips -----------------------------------------------------------------
 
 // An @ chip (proposals/2026-10-26-document-chips.md): a person (identity
@@ -361,7 +470,7 @@ function chipAsText (c) {
 // (Collaboration, cursors, find, placeholder) on top; import and export use
 // these alone, so both read and write the same nodes and marks.
 export function documentExtensions () {
-  return textExtensions({ tables: true, pictures: true, chips: true, dropdowns: true })
+  return textExtensions({ tables: true, pictures: true, chips: true, dropdowns: true, pageBreaks: true })
 }
 
 // A slide's text box (proposals/2026-10-06-slides.md, Text boxes): the
@@ -393,7 +502,7 @@ export function notesExtensions () {
 export const linkAllowed = (url, ctx) => (/^\s*pearcal:/i.test(url || '') ? isPearcalLink(url) : ctx.defaultValidate(url))
 
 // Documents and slides share these, in this order.
-function textExtensions ({ starter = {}, tables = false, pictures = false, chips = false, dropdowns = false }) {
+function textExtensions ({ starter = {}, tables = false, pictures = false, chips = false, dropdowns = false, pageBreaks = false }) {
   return [
     StarterKit.configure({
       undoRedo: false, // Collaboration's undo only undoes this person's edits
@@ -419,7 +528,8 @@ function textExtensions ({ starter = {}, tables = false, pictures = false, chips
     pictures && Picture,
     pictures && PictureGroup,
     chips && Chip,
-    dropdowns && Dropdown
+    dropdowns && Dropdown,
+    pageBreaks && PageBreak
   ].filter(Boolean)
 }
 

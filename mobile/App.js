@@ -59,13 +59,13 @@ async function shellMethod (method, args) {
     return { ok: true }
   }
   if (method === 'app:savePdf') {
-    // The UI sends a printable page, as on desktop. A4 (or pageSize, in
-    // inches, with no margins: a deck's slides), then the share sheet.
+    // The UI sends a printable page, as on desktop. A4 or Letter (paper), or
+    // pageSize, in inches, with no margins (a deck's slides), then the share sheet.
     const safe = String(args.name || 'PearOffice.pdf').replace(/[\\/:*?"<>|]/g, ' ')
     const ps = args.pageSize
     const size = ps && [ps.width, ps.height].every((n) => Number.isFinite(n) && n >= 1 && n <= 100)
       ? { width: Math.round(ps.width * 72), height: Math.round(ps.height * 72), margins: { left: 0, top: 0, right: 0, bottom: 0 } }
-      : { width: 595, height: 842 }
+      : args.paper === 'letter' ? { width: 612, height: 792 } : { width: 595, height: 842 }
     const { uri: tmp } = await Print.printToFileAsync({ html: String(args.html || ''), ...size })
     const uri = FileSystem.cacheDirectory + safe
     await FileSystem.deleteAsync(uri, { idempotent: true })
