@@ -43,6 +43,7 @@
       "paths.js",
       "login.js",
       "appimage.js",
+      "open-types.js",
       "updates.js",
       "vendor/**",
       "smoke-run.js",
@@ -81,7 +82,48 @@
       "notarize": true,
       "extendInfo": {
         "NSLocalNetworkUsageDescription": "PearOffice connects directly to the people you share files with, and to your own devices, on your network."
-      }
+      },
+      "fileAssociations": [
+        {
+          "ext": [
+            "xlsx",
+            "xls",
+            "ods",
+            "csv",
+            "tsv"
+          ],
+          "name": "Spreadsheet",
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "docx",
+            "odt",
+            "md"
+          ],
+          "name": "Document",
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "pptx",
+            "odp"
+          ],
+          "name": "Presentation",
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "pdf"
+          ],
+          "name": "PDF",
+          "role": "Viewer",
+          "rank": "Alternate"
+        }
+      ]
     },
     "linux": {
       "target": [
@@ -97,7 +139,20 @@
       "icon": "build/icon.png",
       "artifactName": "pearoffice-${version}-linux-${arch}.${ext}",
       "synopsis": "Peer-to-peer spreadsheets, documents and slides",
-      "description": "Spreadsheets, documents and slides you share and edit together, synced device to device. No accounts, no servers."
+      "description": "Spreadsheets, documents and slides you share and edit together, synced device to device. No accounts, no servers.",
+      "mimeTypes": [
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "text/csv",
+        "text/tab-separated-values",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.oasis.opendocument.text",
+        "text/markdown",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.oasis.opendocument.presentation",
+        "application/pdf"
+      ]
     },
     "deb": {
       "packageName": "pearoffice",
@@ -115,6 +170,19 @@
         "libasound2",
         "libgbm1",
         "libatomic1"
+      ],
+      "mimeTypes": [
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "text/csv",
+        "text/tab-separated-values",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.oasis.opendocument.text",
+        "text/markdown",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.oasis.opendocument.presentation",
+        "application/pdf"
       ]
     },
     "win": {

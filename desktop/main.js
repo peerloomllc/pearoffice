@@ -14,6 +14,7 @@ const { installMenuEntry } = require('./appimage')
 const { createFileWindows } = require('./file-windows')
 const { urlKind, openUrl } = require('./open-url')
 const { portableRoot, usePortableRoot } = require('./portable')
+const { fileIn } = require('./open-types')
 const dataFolder = require('./data-folder')
 
 const SMOKE = !!process.env.PEAROFFICE_SMOKE
@@ -58,8 +59,9 @@ if (app.isPackaged && !PORTABLE) app.setAsDefaultProtocolClient('pearoffice')
 
 let pendingLink = linkIn(process.argv)
 
-// A file PearOffice was asked to open: Windows "Open with" or a default app
-// (build/installer.nsh), a file dropped on the exe, macOS open-file. The page
+// A file PearOffice was asked to open: "Open with" or a default app
+// (build/installer.nsh on Windows, package.json on macOS and Linux,
+// open-types.js), a file dropped on the exe, macOS open-file. The page
 // takes it with app:takeFile and imports it, as Android's Open with does.
 // The first plain argument that is a file; flags, links and the app folder
 // (a dev run) are skipped.
@@ -67,14 +69,6 @@ let pendingLink = linkIn(process.argv)
 const ARGS_FROM = app.isPackaged ? 1 : 2
 let pendingFile = SMOKE ? null : fileIn(process.argv.slice(ARGS_FROM))
 const MAX_OPEN_BYTES = 100 * 1024 * 1024
-
-function fileIn (argv) {
-  for (const a of argv || []) {
-    if (typeof a !== 'string' || !a || a.startsWith('-') || a.startsWith('pearoffice://')) continue
-    try { if (fs.statSync(a).isFile()) return path.resolve(a) } catch {}
-  }
-  return null
-}
 
 function sendFile (file) {
   if (!file) return

@@ -8,6 +8,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { execFile } = require('node:child_process')
+const { OPEN_TYPES } = require('./open-types')
 
 const NAME = 'pearoffice-desktop'
 
@@ -25,7 +26,8 @@ function menuEntry (appImage) {
     'Type=Application',
     'Icon=' + NAME,
     'StartupWMClass=' + NAME,
-    'MimeType=x-scheme-handler/pearoffice;',
+    // pearoffice:// links, and the office files PearOffice offers to open.
+    'MimeType=' + ['x-scheme-handler/pearoffice', ...OPEN_TYPES.map((t) => t.mime)].join(';') + ';',
     'Categories=Office;',
     ''
   ].join('\n')

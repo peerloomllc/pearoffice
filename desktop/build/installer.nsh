@@ -1,5 +1,5 @@
 ; Windows "Open with" and Settings > Default apps (PearOffice TODO, 2026-12-04).
-; PearOffice is offered for the office types the phones take (app.json), and
+; PearOffice is offered for the types in desktop/open-types.js, and
 ; never made the default: no ".ext" default value is written, so whatever
 ; opens these files today keeps opening them until the person picks
 ; PearOffice. The file arrives as the first argument (desktop/main.js fileIn).
