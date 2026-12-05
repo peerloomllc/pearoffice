@@ -84,7 +84,7 @@ export function TabBar ({ tabs, current, files, onPick, onClose, onMenu, onMove,
             }}
           >
             <KindIcon kind={f ? f.kind : 'sheet'} size={16} />
-            <span className='file-tab-title'>{title}</span>
+            <span className='file-tab-title' title={title}>{title}</span>
             <button className='file-tab-close icon-button' aria-label={'Close ' + title} title='Close (Ctrl+W)' onClick={(e) => { e.stopPropagation(); onClose(id) }}><X size={14} /></button>
           </div>
         )
