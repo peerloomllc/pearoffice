@@ -303,11 +303,11 @@ export function App () {
     else if (r && r.dropped) setNotice('Some parts of this file, such as pictures, were left out.')
   }, [refresh, fileHere])
 
-  // Phones: a file another app opened PearOffice with (Android's Open with).
-  // The shell holds it until this page asks, so one that started the app
-  // is not lost.
+  // A file another app opened PearOffice with: Android's Open with, or on
+  // desktop Windows "Open with", a default app or macOS open-file
+  // (desktop/main.js takeFile). The shell holds it until this page asks, so
+  // one that started the app is not lost.
   useEffect(() => {
-    if (DESKTOP) return
     const take = async () => {
       try {
         const r = await call('app:takeFile')
