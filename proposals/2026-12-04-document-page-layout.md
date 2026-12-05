@@ -1,6 +1,9 @@
 # Page breaks and formatting marks in documents
 
-**Status:** proposed 2026-12-04, waiting for Tim's approval.
+**Status:** approved by Tim 2026-12-04 (PR #323) with the recommended
+answers: A4 or Letter per document (Letter by default on US devices), the
+flowing page kept with page break lines drawn on it, and formatting marks
+for paragraphs, line breaks, tabs and page breaks but not spaces.
 
 A Windows user: "be more layout friendly. have a toggleable view that
 shows where page breaks are going to be once exported, and let alt+enter
