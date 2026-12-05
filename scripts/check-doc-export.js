@@ -4,7 +4,10 @@
 // need `pdftotext`), then imports LibreOffice's own .docx of it and checks the
 // formatting came back and that the picture in it is there. A page break
 // before the last paragraph and the Letter page size must reach LibreOffice's
-// PDF (two pages, read with `pdfinfo`) and come back on import. Needs `soffice`.
+// PDF (two pages, read with `pdfinfo`) and come back on import. A comment
+// with a reply on the title must come back from LibreOffice's .docx, and
+// from its .docx of our .odt (proposals/2026-12-04-document-comments.md).
+// Needs `soffice`.
 // Usage: node scripts/check-doc-export.js [out-dir]
 // With an out-dir it also keeps the .docx and a PDF of it for a look.
 
@@ -76,19 +79,36 @@ let a = 1
   const pictures = new Map()
   const fill = (n) => { for (const c of n.content || []) { if (c.type === 'image') { c.attrs = { ...c.attrs, mime: 'image/png', w: 60, h: 30, width: 40 }; pictures.set(c.attrs.ref, { bytes: new Uint8Array(PIC), mime: 'image/png' }) } fill(c) } }
   fill(json)
-  json.content.unshift({ type: 'paragraph', attrs: { blockStyle: 'title' }, content: [{ type: 'text', text: 'Plan title' }] })
+  json.content.unshift({ type: 'paragraph', attrs: { blockStyle: 'title' }, content: [{ type: 'text', text: 'Plan ' }, { type: 'text', text: 'title', marks: [{ type: 'comment', attrs: { thread: 'T1' } }] }] })
+  const comments = [{ id: 'T1', author: 'k', text: 'A better title?', at: Date.parse('2026-12-01T09:30:00Z'), resolved: false, replies: [{ id: 'R1', author: null, from: 'Sam', text: 'Keep it.', at: Date.parse('2026-12-01T10:00:00Z') }] }]
+  const nameOf = (k) => (k === 'k' ? 'Alex' : '')
   json.content.push({ type: 'pageBreak' })
   json.content.push({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'Big blue', marks: [{ type: 'textStyle', attrs: { fontSize: '18pt', color: '#1d4ed8', fontFamily: 'serif' } }, { type: 'highlight', attrs: { color: '#fef08a' } }] }] })
   const file = path.join(out, 'Plan.docx')
-  fs.writeFileSync(file, await f.toDocx(json, 'Plan', pictures, { pageSize: 'letter' }))
+  fs.writeFileSync(file, await f.toDocx(json, 'Plan', pictures, { pageSize: 'letter', comments, nameOf }))
+  const odtFile = path.join(out, 'odt', 'Plan.odt')
+  fs.mkdirSync(path.dirname(odtFile), { recursive: true })
+  const { toOdt } = await import(path.join(__dirname, '..', 'src', 'ui', 'doc', 'odt.js'))
+  fs.writeFileSync(odtFile, toOdt(json, 'Plan', pictures, { pageSize: 'letter', comments, nameOf }))
 
-  const soffice = (fmt, dir = out) => execFileSync('soffice', ['--headless', '-env:UserInstallation=file://' + path.join(out, 'lo-profile'), '--convert-to', fmt, '--outdir', dir, file], { stdio: 'pipe', timeout: 120000 })
+  const soffice = (fmt, dir = out, from = file) => execFileSync('soffice', ['--headless', '-env:UserInstallation=file://' + path.join(out, 'lo-profile'), '--convert-to', fmt, '--outdir', dir, from], { stdio: 'pipe', timeout: 120000 })
   soffice('txt:Text (encoded):UTF8')
   soffice('html')
   soffice('pdf')
   // LibreOffice saves it as its own .docx; importing that keeps the formatting.
   soffice('docx:MS Word 2007 XML', path.join(out, 'lo'))
   const loFile = await f.fileToJson('Plan.docx', fs.readFileSync(path.join(out, 'lo', 'Plan.docx')))
+  soffice('docx:MS Word 2007 XML', path.join(out, 'odt', 'lo'), odtFile)
+  const loOdt = await f.fileToJson('Plan.docx', fs.readFileSync(path.join(out, 'odt', 'lo', 'Plan.docx')))
+  // The comment and its reply, with their authors, on the word "title".
+  const commentBack = (r) => {
+    const root = r.comments.find((c) => !c.parent)
+    const reply = root && r.comments.find((c) => c.parent === root.id)
+    const on = []
+    const walk = (n) => { if (n.type === 'text' && (n.marks || []).some((m) => m.type === 'comment' && root && m.attrs.thread === root.id)) on.push(n.text); (n.content || []).forEach(walk) }
+    walk(r.json)
+    return !!root && root.text === 'A better title?' && root.from === 'Alex' && !!reply && reply.text === 'Keep it.' && reply.from === 'Sam' && on.join('').trim() === 'title'
+  }
   const lo = loFile.json
   const big = []
   const walk = (n) => { if (n.type === 'text' && n.text.includes('Big blue')) big.push(n); (n.content || []).forEach(walk) }
@@ -114,6 +134,8 @@ let a = 1
     picture: /<img/i.test(html),
     'picture back from LibreOffice': loFile.pictures.length === 1,
     'page break back from LibreOffice': lo.content.some((b, i) => b.type === 'pageBreak' && JSON.stringify(lo.content[i + 1] || {}).includes('Big blue')),
+    'comment and reply back from LibreOffice (.docx)': commentBack(loFile),
+    'comment and reply back from LibreOffice (.odt)': commentBack(loOdt),
     'formatting back from LibreOffice': [ts.color, ts.fontSize, ts.fontFamily, hl.color, loBlock && loBlock.attrs.textAlign].join() === '#1d4ed8,18pt,serif,#fef08a,center'
   }
   // Both boxes drawn in the PDF: pdftotext finds them and no colour emoji

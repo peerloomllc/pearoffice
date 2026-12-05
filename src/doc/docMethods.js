@@ -11,6 +11,7 @@ const docModel = require('./docModel')
 const m = require('../worklet/membership')
 const { createFileHelpers } = require('../worklet/fileMethods')
 const { MIMES, TOO_BIG, MAX_BYTES } = require('../worklet/pictures')
+const { newId } = require('../shared/ids')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
@@ -24,6 +25,13 @@ function createDocMethods (sheets, { getJoin, getPictures }) {
     if (docModel.version(doc) >= v) return { version: docModel.version(doc) }
     await commit(ctx, sheetId, docModel.capture(doc, () => docModel.raiseVersion(doc, v)))
     return { version: v }
+  }
+
+  async function editableDoc (ctx, sheetId) {
+    await requireEdit(ctx, sheetId)
+    const { doc } = await docFor(sheetId)
+    if (model.kind(doc) !== 'doc') throw new Error('Not a document')
+    return doc
   }
 
   const methods = {
@@ -65,6 +73,31 @@ function createDocMethods (sheets, { getJoin, getPictures }) {
     // And for the first page break
     // (proposals/2026-12-04-document-page-layout.md).
     'doc:usePageBreaks': ({ sheetId } = {}, ctx) => useVersion(ctx, sheetId, docModel.PAGE_BREAKS_VERSION),
+
+    // Comments (proposals/2026-12-04-document-comments.md): by editors and
+    // the owner, the author this device's member identity, as in sheets. A
+    // new thread returns its id; the editor then marks the text with it.
+    'doc:addComment': async ({ sheetId, parent = null, text } = {}, ctx) => {
+      const doc = await editableDoc(ctx, sheetId)
+      const id = newId()
+      await commit(ctx, sheetId, docModel.addComment(doc, { id, parent: parent ? String(parent) : null, author: hex(ctx.identity.publicKey), text, at: Date.now() }))
+      return { commentId: id }
+    },
+    'doc:editComment': async ({ sheetId, id, text } = {}, ctx) => {
+      const doc = await editableDoc(ctx, sheetId)
+      return commit(ctx, sheetId, docModel.editComment(doc, String(id), hex(ctx.identity.publicKey), text, Date.now()))
+    },
+    // { gone } when the whole thread went, so the editor takes its mark off.
+    'doc:deleteComment': async ({ sheetId, id } = {}, ctx) => {
+      const doc = await editableDoc(ctx, sheetId)
+      const { update, gone } = docModel.deleteComment(doc, String(id), hex(ctx.identity.publicKey))
+      await commit(ctx, sheetId, update)
+      return { gone }
+    },
+    'doc:resolveComment': async ({ sheetId, id, resolved } = {}, ctx) => {
+      const doc = await editableDoc(ctx, sheetId)
+      return commit(ctx, sheetId, docModel.resolveComment(doc, String(id), !!resolved))
+    },
 
     // A picture for the document (proposals/2026-10-06-document-images.md):
     // stored in this device's picture core for the file, and the document
@@ -121,6 +154,8 @@ function createDocMethods (sheets, { getJoin, getPictures }) {
       await commit(ctx, sheetId, bytes)
       // A file with page breaks (a .docx or .odt) needs version 6.
       if (docModel.hasNode(e.guarded.doc, docModel.PAGE_BREAK)) await commit(ctx, sheetId, docModel.capture(e.guarded.doc, () => docModel.raiseVersion(e.guarded.doc, docModel.PAGE_BREAKS_VERSION)))
+      // One with comments, version 7.
+      if (docModel.hasComments(e.guarded.doc)) await commit(ctx, sheetId, docModel.capture(e.guarded.doc, () => docModel.raiseVersion(e.guarded.doc, docModel.COMMENTS_VERSION)))
       return { sheetId }
     }
   }

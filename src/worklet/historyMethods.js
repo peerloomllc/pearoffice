@@ -74,9 +74,11 @@ function createHistoryMethods (sheets) {
 
   return {
     'file:versions': async ({ sheetId, pauseMs } = {}, ctx) => {
-      await docFor(sheetId)
+      const { doc } = await docFor(sheetId)
       const opts = Number.isFinite(pauseMs) && pauseMs >= 100 ? { pauseMs } : {}
-      return { versions: history.versions(await editsOf(ctx, sheetId), opts) }
+      const edits = await editsOf(ctx, sheetId)
+      // A document's comments are not versions of its text.
+      return { versions: history.versions(model.kind(doc) === 'doc' ? history.textEdits(edits) : edits, opts) }
     },
 
     'file:version': async ({ sheetId, end } = {}, ctx) => {

@@ -8,19 +8,22 @@ import { MemberAvatar, Avatar } from '../Avatar.jsx'
 
 const when = (at) => (at ? new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
 
-// Comments from an imported file carry the name written in it ("xlsx:Name").
+// Comments from an imported sheet carry the name written in it
+// ("xlsx:Name"); a document's have author null and `from`, the name
+// (proposals/2026-12-04-document-comments.md).
 const imported = (identity) => (String(identity).startsWith('xlsx:') ? String(identity).slice(5) : null)
-function Person ({ sheetId, members, identity, size = 26 }) {
-  const m = members.find((x) => x.identity === identity)
-  return m ? <MemberAvatar sheetId={sheetId} member={m} size={size} /> : <Avatar name={imported(identity) || '?'} seed={identity} size={size} />
+export function Person ({ sheetId, members, identity, from, size = 26 }) {
+  const m = identity ? members.find((x) => x.identity === identity) : null
+  return m ? <MemberAvatar sheetId={sheetId} member={m} size={size} /> : <Avatar name={from || imported(identity) || '?'} seed={identity || from || '?'} size={size} />
 }
-const nameOf = (members, identity) => {
+export const nameOf = (members, identity, from) => {
+  if (from) return from + ', from the file'
   const m = members.find((x) => x.identity === identity)
   return m ? m.name : imported(identity) ? imported(identity) + ' (imported)' : 'Someone who left'
 }
 
 // Ctrl+Enter (or Cmd+Enter) sends; Enter alone starts a new line.
-function Box ({ label, value, onChange, onSend, autoFocus }) {
+export function Box ({ label, value, onChange, onSend, autoFocus }) {
   const ref = useRef(null)
   useEffect(() => { if (autoFocus && ref.current && !('ontouchstart' in window)) ref.current.focus() }, [autoFocus])
   return (
@@ -37,15 +40,15 @@ function Box ({ label, value, onChange, onSend, autoFocus }) {
   )
 }
 
-function Comment ({ sheetId, members, me, c, canEdit, act }) {
+export function Comment ({ sheetId, members, me, c, canEdit, act }) {
   const [editing, setEditing] = useState(null)
   const mine = canEdit && c.author === me && !c.deleted
   return (
     <li className='comment'>
-      <Person sheetId={sheetId} members={members} identity={c.author} />
+      <Person sheetId={sheetId} members={members} identity={c.author} from={c.from} />
       <div className='comment-body'>
         <div className='comment-head'>
-          <b>{nameOf(members, c.author)}</b>
+          <b>{nameOf(members, c.author, c.from)}</b>
           <span className='muted'>{when(c.at)}{c.edited ? ' (edited)' : ''}</span>
           {mine && editing === null && (
             <span className='comment-tools'>

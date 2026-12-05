@@ -16,6 +16,7 @@ import { TableKit } from '@tiptap/extension-table'
 import TextAlign from '@tiptap/extension-text-align'
 import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
+import { CommentMark } from './commentMarks.js'
 
 export const MAX_INDENT = 8
 export const LINE_HEIGHTS = ['1', '1.15', '1.5', '2']
@@ -470,7 +471,7 @@ function chipAsText (c) {
 // (Collaboration, cursors, find, placeholder) on top; import and export use
 // these alone, so both read and write the same nodes and marks.
 export function documentExtensions () {
-  return textExtensions({ tables: true, pictures: true, chips: true, dropdowns: true, pageBreaks: true })
+  return textExtensions({ tables: true, pictures: true, chips: true, dropdowns: true, pageBreaks: true, comments: true })
 }
 
 // A slide's text box (proposals/2026-10-06-slides.md, Text boxes): the
@@ -502,7 +503,7 @@ export function notesExtensions () {
 export const linkAllowed = (url, ctx) => (/^\s*pearcal:/i.test(url || '') ? isPearcalLink(url) : ctx.defaultValidate(url))
 
 // Documents and slides share these, in this order.
-function textExtensions ({ starter = {}, tables = false, pictures = false, chips = false, dropdowns = false, pageBreaks = false }) {
+function textExtensions ({ starter = {}, tables = false, pictures = false, chips = false, dropdowns = false, pageBreaks = false, comments = false }) {
   return [
     StarterKit.configure({
       undoRedo: false, // Collaboration's undo only undoes this person's edits
@@ -529,7 +530,8 @@ function textExtensions ({ starter = {}, tables = false, pictures = false, chips
     pictures && PictureGroup,
     chips && Chip,
     dropdowns && Dropdown,
-    pageBreaks && PageBreak
+    pageBreaks && PageBreak,
+    comments && CommentMark
   ].filter(Boolean)
 }
 

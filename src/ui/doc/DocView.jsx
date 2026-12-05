@@ -32,13 +32,17 @@ import { Outline } from './Outline.jsx'
 import { documentExtensions, FindReplace, findKey, changeCaseCommand, LINE_HEIGHTS, SIZES, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, addsPageBreak } from './extensions.js'
 import { PictureGroupView, addsPictureGroup, deletePicture, fileDragOver, fileDragEnd, fileDropTarget, dropNewPicture } from './pictureDrag.js'
 import { cropStyle } from './pictureGroup.js'
+import { CommentMark, commentKey, threadRanges, inTextOrder, threadsAt, markThread, unmarkThread } from './commentMarks.js'
+import { CommentsPanel, CommentsSheet } from './DocComments.jsx'
+import { threadsIn } from '../../shared/comments.js'
+import { Menu } from '../Menu.jsx'
 import { PictureView, pictureCache, preparePicture, isPicture, toB64, fromB64, noteCopied, pictureClipboard, foreignPictures, adoptPictures } from './pictures.js'
 import {
   ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextUnderline, TextStrikethrough, TextAUnderline, Highlighter,
   TextSuperscript, TextSubscript, TextAlignLeft, TextAlignCenter, TextAlignRight, TextAlignJustify, ArrowsDownUp,
   ListBullets, ListNumbers, ListChecks, TextOutdent, TextIndent, LinkSimple, Quotes, CodeBlock, Minus, Table,
   TextAa, Eraser, MagnifyingGlass, CaretUp, CaretDown, X, Check, TreeView, Image as ImageIcon, Images, FileImage, Trash,
-  ArrowSquareOut, Copy, PencilSimple, CaretCircleDown, Plus, FileDashed
+  ArrowSquareOut, Copy, PencilSimple, CaretCircleDown, Plus, FileDashed, ChatCircleText
 } from '@phosphor-icons/react'
 
 // The document editor (proposals/2026-10-06-documents.md). It keeps its own
@@ -62,6 +66,20 @@ const OUTLINE_PREF = 'pearoffice:docOutline'
 const PAGES_PREF = 'pearoffice:docPageBreaks'
 const MARKS_PREF = 'pearoffice:docMarks'
 const LAYOUT_MS = 500 // page breaks are worked out again this long after edits stop
+
+// The document's comment threads (proposals/2026-12-04-document-comments.md),
+// read from the editor's copy, unsorted.
+function useThreads (ydoc) {
+  const [threads, setThreads] = useState([])
+  useEffect(() => {
+    const map = ydoc.getMap('comments')
+    const read = () => setThreads(threadsIn(map))
+    read()
+    map.observe(read)
+    return () => map.unobserve(read)
+  }, [ydoc])
+  return threads
+}
 
 // An on or off preference kept on this device, the same in every open view.
 function useFlag (key) {
@@ -91,6 +109,13 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
   const [showMarks, setShowMarks] = useFlag(MARKS_PREF)
   const members = useMembers(sheetId)
   const phone = isMobile()
+  const threads = useThreads(ydoc)
+  // The comments panel on desktop: 'auto' shows it while there are open
+  // threads, true keeps it, false (closed) hides it. On phones the list of
+  // threads is a sheet opened from the More menu.
+  const [commentsPanel, setCommentsPanel] = useState('auto')
+  const [commentsList, setCommentsList] = useState(false)
+  const openThreads = threads.filter((t) => !t.resolved).length
   usePrintKey(() => exportDocument(ydoc, title, 'print', sheetId).catch((err) => onError(err.message)))
   // The outline is remembered on desktop; on a phone it is a sheet opened
   // when wanted.
@@ -269,11 +294,13 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
         onError={onError}
         onGone={onGone}
         menuItems={() => {
-          const save = (format, level) => exportDocument(ydoc, title, format, sheetId, level).catch((err) => onError(err.message))
+          const memberName = (identity) => (members.find((x) => x.identity === identity) || {}).name || ''
+          const save = (format, level) => exportDocument(ydoc, title, format, sheetId, level, { nameOf: memberName }).catch((err) => onError(err.message))
           const size = pageSize || defaultPageSize()
           return [
             { label: 'Find and replace', onSelect: () => setFinding(true) },
             { label: 'Version history', className: 'version-history', onSelect: () => setHistory(true) },
+            threads.length > 0 && { label: 'Comments' + (openThreads ? ' (' + openThreads + ' open)' : ''), className: 'comments-item', onSelect: () => (phone ? setCommentsList(true) : setCommentsPanel(true)) },
             {
               label: 'View',
               className: 'view-sub',
@@ -320,13 +347,13 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
       {history && <History sheetId={sheetId} members={members} canEdit={canEdit} editor={editorRef.current} phone={phone} onError={onError} onClose={(msg) => { setHistory(false); if (msg) { setRestored(msg); setTimeout(() => setRestored(null), 4000) } }} />}
       {/* The editor stays while version history is open, hidden. */}
       <div className={'doc-live' + (history ? ' hidden' : '')}>
-      <DocEditor files={files} folders={folders} members={members} onOpenFile={onOpenFile} onOpenFolder={onOpenFolder} sheetId={sheetId} pictures={pictures} ydoc={ydoc} canEdit={canEdit} phone={phone} finding={finding} setFinding={setFinding} outline={outline} toggleOutline={toggleOutline} editorRef={editorRef} onBlur={() => flushRef.current()} cursors={cursors} onCursor={onCursor} showPages={showPages} showMarks={showMarks} toggleMarks={() => setShowMarks(!showMarks)} pageSize={pageSize || defaultPageSize()} />
+      <DocEditor files={files} folders={folders} members={members} onOpenFile={onOpenFile} onOpenFolder={onOpenFolder} sheetId={sheetId} pictures={pictures} ydoc={ydoc} canEdit={canEdit} phone={phone} finding={finding} setFinding={setFinding} outline={outline} toggleOutline={toggleOutline} editorRef={editorRef} onBlur={() => flushRef.current()} cursors={cursors} onCursor={onCursor} showPages={showPages} showMarks={showMarks} toggleMarks={() => setShowMarks(!showMarks)} pageSize={pageSize || defaultPageSize()} threads={threads} commentsPanel={commentsPanel} setCommentsPanel={setCommentsPanel} commentsList={commentsList} setCommentsList={setCommentsList} />
       </div>
     </div>
   )
 }
 
-function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder, pictures, ydoc, canEdit, phone, finding, setFinding, outline, toggleOutline, editorRef, onBlur, cursors, onCursor, showPages, showMarks, toggleMarks, pageSize }) {
+function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder, pictures, ydoc, canEdit, phone, finding, setFinding, outline, toggleOutline, editorRef, onBlur, cursors, onCursor, showPages, showMarks, toggleMarks, pageSize, threads, commentsPanel, setCommentsPanel, commentsList, setCommentsList }) {
   const toolRow = useToolOverflow(!phone)
   const canEditRef = useRef(canEdit)
   canEditRef.current = canEdit
@@ -342,6 +369,9 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
   }
   const others = useMemo(() => remoteCursors(), [ydoc])
   const atKeyRef = useRef(null)
+  // Comments: Ctrl+Alt+M and a click on highlighted text, set below.
+  const commentKeyRef = useRef(() => false)
+  const openThreadRef = useRef(() => {})
   // Pictures from a file, the clipboard or a drop: shrunk, stored, then put
   // in at `at` (or the cursor).
   const addRef = useRef(null)
@@ -390,7 +420,8 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
   const editor = useEditor({
     editable: canEdit,
     extensions: [
-      ...documentExtensions().filter((x) => x.name !== 'image' && x.name !== 'pictureGroup' && x.name !== 'chip' && x.name !== 'dropdown'),
+      ...documentExtensions().filter((x) => x.name !== 'image' && x.name !== 'pictureGroup' && x.name !== 'chip' && x.name !== 'dropdown' && x.name !== 'comment'),
+      CommentMark.configure({ onComment: () => commentKeyRef.current(), onOpen: (id) => openThreadRef.current(id) }),
       PictureView.configure({ cache: pictures }),
       PictureGroupView,
       ChipView,
@@ -678,6 +709,89 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
   // The selected picture's bubble follows it when the page scrolls.
   const [, rescrolled] = useState(0)
 
+  // Comments (proposals/2026-12-04-document-comments.md). The selected
+  // thread is highlighted more strongly; `draft` while a new comment is
+  // written (its text's range is kept in the comment plugin, commentMarks.js).
+  const [selThread, setSelThread] = useState(null)
+  const [draft, setDraft] = useState(false)
+  const [showResolved, setShowResolved] = useState(false)
+  const [phoneThread, setPhoneThread] = useState(null) // the thread in the phone's sheet
+  const [ctxMenu, setCtxMenu] = useState(null) // the right-click menu { x, y, items }
+  const [, setTick] = useState(0) // the threads' order and quotes follow the text
+  useEffect(() => {
+    if (!editor) return
+    const f = () => setTick((n) => n + 1)
+    editor.on('update', f)
+    return () => editor.off('update', f)
+  }, [editor])
+  const doc = editor ? editor.state.doc : null
+  const ordered = useMemo(() => {
+    if (!doc || !threads.length) return []
+    const ranges = threadRanges(doc)
+    return inTextOrder(threads, doc).map((t) => ({ ...t, quote: (ranges.get(t.id) || []).map((r) => doc.textBetween(r.from, r.to, ' ', ' ')).join(' ') }))
+  }, [threads, doc])
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    const open = new Set(threads.filter((t) => showResolved || !t.resolved).map((t) => t.id))
+    editor.view.dispatch(editor.state.tr.setMeta(commentKey, { open, all: new Set(threads.map((t) => t.id)), selected: selThread }).setMeta('addToHistory', false))
+  }, [editor, threads, selThread, showResolved])
+  const setDraftRange = (range) => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(commentKey, { draft: range }).setMeta('addToHistory', false))
+    setDraft(!!range)
+  }
+  function startComment () {
+    if (!canEditRef.current || !editor) return false
+    const { from, to, empty } = editor.state.selection
+    if (empty || !editor.state.doc.textBetween(from, to, ' ', ' ').trim()) { showToast.current('Select the text to comment on first.'); return true }
+    setDraftRange({ from, to })
+    setPhoneThread(null)
+    if (!phone) setCommentsPanel(true)
+    return true
+  }
+  async function sendDraft (text) {
+    const range = commentKey.getState(editor.state).draft
+    setDraftRange(null)
+    try {
+      const { commentId } = await call('doc:addComment', { sheetId, text })
+      const now = commentKey.getState(editor.state)
+      if (range) markThread(editor, range.from, range.to, commentId)
+      else if (now && now.draft) markThread(editor, now.draft.from, now.draft.to, commentId)
+      setSelThread(commentId)
+      if (phone) setPhoneThread(commentId)
+    } catch (err) { showToast.current(err.message) }
+  }
+  const actComment = (what, args) => call('doc:' + what, { sheetId, ...args })
+    .then((r) => { if (what === 'deleteComment' && r && r.gone && canEditRef.current) unmarkThread(editor, args.id) })
+    .catch((err) => showToast.current(err.message))
+  // A thread picked in the panel or the list: its text selected.
+  function selectThread (t) {
+    setSelThread(t.id)
+    const r = (threadRanges(editor.state.doc).get(t.id) || [])[0]
+    if (r) editor.chain().setTextSelection({ from: r.from, to: r.to }).scrollIntoView().run()
+    if (phone) { setCommentsList(false); setPhoneThread(t.id) }
+  }
+  // Highlighted text clicked or tapped.
+  function openThread (id) {
+    setSelThread(id)
+    if (phone) { setCommentsList(false); setPhoneThread(id) } else setCommentsPanel(true)
+  }
+  commentKeyRef.current = startComment
+  openThreadRef.current = openThread
+  const contextMenu = (e) => {
+    if (phone || !editor) return
+    const at = editor.view.posAtCoords({ left: e.clientX, top: e.clientY })
+    const ids = at ? threadsAt(editor.state, at.pos) : []
+    const items = [
+      canEdit && !editor.state.selection.empty && { label: 'Comment', className: 'ctx-comment', onSelect: startComment },
+      ids.length > 0 && { label: 'Open comment', className: 'ctx-open-comment', onSelect: () => openThread(ids[0]) }
+    ].filter(Boolean)
+    if (!items.length) return
+    e.preventDefault()
+    setCtxMenu({ x: e.clientX, y: e.clientY, items })
+  }
+  const openCount = threads.filter((t) => !t.resolved).length
+  const panelShown = !phone && (commentsPanel === true || (commentsPanel === 'auto' && (draft || openCount > 0)))
+
   // Ctrl+F (Cmd+F) opens find, as in the sheet.
   const onKeyDown = (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setFinding(true) }
@@ -734,6 +848,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         {btn('Increase indent (Tab)', TextIndent, undefined, () => indent(editor))}
         <span className='sep' />
         {btn('Link (Ctrl+K)', LinkSimple, s.link, () => setLinking(linking === null ? s.href : null))}
+        {btn('Comment (Ctrl+Alt+M)', ChatCircleText, undefined, startComment, { className: 'comment-button', disabled: s.empty })}
         {btn('Quote', Quotes, s.quote, () => editor.chain().focus().toggleBlockquote().run())}
         {btn('Code block', CodeBlock, s.code, () => editor.chain().focus().toggleCodeBlock().run())}
         {btn('Horizontal line', Minus, undefined, () => editor.chain().focus().setHorizontalRule().run())}
@@ -817,7 +932,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       <div className='doc-row'>
         {outline && <Outline editor={editor} phone={phone} onClose={toggleOutline} />}
         <div className='doc-scroll' onScroll={() => { if (s.picture) rescrolled((n) => n + 1) }} onMouseDown={(e) => { if (e.target === e.currentTarget) editor.commands.focus('end') }}>
-          <div className='doc-page' onClick={(e) => linkClick(e, canEdit, openHref)}>
+          <div className='doc-page' onClick={(e) => linkClick(e, canEdit, openHref)} onContextMenu={contextMenu}>
             <ChipContext.Provider value={chipCtx}>
               <DropdownContext.Provider value={dropCtx}>
                 <EditorContent editor={editor} />
@@ -825,7 +940,23 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
             </ChipContext.Provider>
           </div>
         </div>
+        {panelShown && (
+          <CommentsPanel
+            sheetId={sheetId} members={members} threads={ordered} selected={selThread} draft={draft} canEdit={canEdit} act={actComment}
+            showResolved={showResolved} setShowResolved={setShowResolved} onSelect={selectThread}
+            onDraftSend={sendDraft} onDraftCancel={() => setDraftRange(null)} onClose={() => { setDraftRange(null); setCommentsPanel(false) }}
+          />
+        )}
       </div>
+      {phone && (draft || phoneThread || commentsList) && (
+        <CommentsSheet
+          sheetId={sheetId} members={members} threads={ordered} thread={phoneThread ? ordered.find((t) => t.id === phoneThread) : null} draft={draft} canEdit={canEdit} act={actComment}
+          showResolved={showResolved} setShowResolved={setShowResolved} onSelect={selectThread}
+          onDraftSend={sendDraft} onDraftCancel={() => setDraftRange(null)} onClose={() => { setPhoneThread(null); setCommentsList(false) }}
+        />
+      )}
+      {ctxMenu && <div className='doc-scrim' onMouseDown={() => setCtxMenu(null)} />}
+      {ctxMenu && <Menu label='Text' where={{ x: ctxMenu.x, y: ctxMenu.y }} items={ctxMenu.items} onClose={() => setCtxMenu(null)} />}
       {toast && <div className='doc-toast' role='status'>{toast}</div>}
       <footer className='doc-footer' aria-live='polite'>
         <span className='word-count'>{s.words === 1 ? '1 word' : s.words + ' words'}</span>
