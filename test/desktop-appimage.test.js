@@ -16,7 +16,7 @@ test('an AppImage adds a menu entry named for its window, with an icon', () => {
   assert.match(entry, /^Exec="\/apps\/Pear Office\.AppImage" %U$/m)
   assert.match(entry, /^Icon=pearoffice-desktop$/m)
   assert.match(entry, /^StartupWMClass=pearoffice-desktop$/m)
-  assert.match(entry, /^MimeType=x-scheme-handler\/pearoffice;$/m)
+  assert.match(entry, /^MimeType=x-scheme-handler\/pearoffice;.*text\/csv;.*application\/pdf;$/m)
   assert.equal(fs.readFileSync(path.join(home, 'icons', 'hicolor', '512x512', 'apps', 'pearoffice-desktop.png'), 'utf8'), 'png512')
   assert.equal(installMenuEntry({ appImage: '/apps/Pear Office.AppImage', image, dataHome: home, refresh: false }), false, 'nothing to change the second time')
   assert.equal(installMenuEntry({ appImage: '/elsewhere/PearOffice.AppImage', image, dataHome: home, refresh: false }), true, 'moved: rewritten')
