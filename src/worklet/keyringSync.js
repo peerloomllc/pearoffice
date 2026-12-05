@@ -190,8 +190,23 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     return { written: true, seq, held }
   }
 
-  function run (opts) {
-    if (running) return running
+  // A run asked for during another one gets a run of its own after it: the
+  // one under way may have read the file list before the change.
+  let queued = null
+  let queuedForce = false
+  function run (opts = {}) {
+    if (running) {
+      queuedForce = queuedForce || opts.force === true
+      if (!queued) {
+        queued = running.then(() => {
+          const force = queuedForce
+          queued = null
+          queuedForce = false
+          return run({ force })
+        })
+      }
+      return queued
+    }
     lastRun = now()
     running = write(opts).catch((e) => { log('keyring: ' + e.message); return { written: false, error: e.message } }).finally(() => { running = null })
     return running
@@ -208,6 +223,7 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
   }
 
   function start () {
+    if (closed) return
     poke({ soon: true })
     checker = setInterval(() => poke({ soon: false }), checkMs)
     if (checker.unref) checker.unref()

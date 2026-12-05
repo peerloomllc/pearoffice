@@ -103,4 +103,32 @@ test('devices keep their keyring on their seeders', async (t) => {
     await call(B, 'file:setTitle', { sheetId: id, title: 'Alpha' })
     await waitFor('Alpha written', async () => { await B.keyring.run(); return (await name(id)) === 'Alpha' })
   })
+
+  // A write asked for while one is under way used to get that one back,
+  // which had read the file list before the change: the change waited for
+  // the minute check and was lost if the app closed first.
+  await t.test('a write asked for during another one runs after it', async () => {
+    const seeding = A.seeding
+    const get = seeding.keyringGet
+    let slow = true
+    seeding.keyringGet = async (...args) => {
+      if (slow) await new Promise((resolve) => setTimeout(resolve, 1000))
+      return get(...args)
+    }
+    try {
+      const first = A.keyring.run({ force: true })
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      const late = (await call(A, 'sheet:create', { title: 'Late' })).sheetId
+      const second = A.keyring.run({ force: true })
+      const r1 = await first
+      slow = false
+      const r2 = await second
+      assert.equal(r1.written, true)
+      assert.equal(r2.written, true)
+      assert.ok(r2.seq > r1.seq, 'a write of its own, after the first')
+      assert.equal((await held(A))[late], 'Late')
+    } finally {
+      seeding.keyringGet = get
+    }
+  })
 })

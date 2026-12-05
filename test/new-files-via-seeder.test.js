@@ -49,6 +49,21 @@ test('a file made while your other device is off reaches it through the seeder',
     const k = rec && open(rec, keys)
     return !!(k && k.files[id] && !k.files[id].removed)
   }
+  // Every writer and view core of a file, in full on the seeder.
+  const seederHasAll = async (base) => {
+    await base.update()
+    const cores = [...base.activeWriters].map((w) => w.core)
+    for (const v of base.views()) cores.push(v)
+    for (const c of cores) {
+      if (!c.length) continue
+      const held = seeder.peer.store.get({ key: c.key })
+      await held.ready()
+      const ok = held.contiguousLength >= c.length
+      await held.close()
+      if (!ok) return false
+    }
+    return cores.length > 0
+  }
   await waitFor('the phone\'s file list is on the seeder', () => onSeeder(first), { timeout: 20000 })
   const { phrase } = await call(A, 'link:phrase')
   let B = await mk(dirB)
@@ -72,8 +87,9 @@ test('a file made while your other device is off reaches it through the seeder',
     // The phone writes its keyring within the settle time and its seeding
     // backs the file up; then it closes before the laptop starts.
     await waitFor('the seeder\'s file list has it', () => onSeeder(made), { timeout: 20000 })
-    // Time for the seeder to take the file's own blocks.
-    await new Promise((resolve) => setTimeout(resolve, 3000))
+    // The seeder takes the file's own blocks. A fixed 3 s was too short
+    // under a full test run: the seeder sometimes had none of them yet.
+    await waitFor('the seeder has the file\'s blocks', () => seederHasAll(A.bases.get(made)), { timeout: 30000 })
     await A.close()
   })
 
