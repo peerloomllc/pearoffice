@@ -126,7 +126,7 @@ async function run (t) {
   // PDF: saved without a dialog in the data folder.
   const pdfBefore = fs.readdirSync(dataDir)
   const t0 = Date.now()
-  await more('PDF')
+  await more('Standard')
   const pdf = await newFile(dataDir, '.pdf', pdfBefore, sleep)
   if (!pdf) throw new Error('no PDF saved')
   const pdfMs = Date.now() - t0

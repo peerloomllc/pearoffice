@@ -176,8 +176,14 @@ module.exports = async function docs (t) {
     : docxOut.length > 1000 && docxOut.slice(0, 2).toString() === 'PK'
   await more('Markdown (.md)')
   const mdOut = (await waitFile(path.join(downloads, 'Smoke import.md'))).toString('utf8')
-  await more('PDF')
+  // Save as > PDF > Standard, then Smaller file (pictures.js PDF_LEVELS).
+  await more('Standard')
   const docPdf = await waitFile(path.join(dataDir, 'Smoke import.pdf'))
+  require('node:fs').rmSync(path.join(dataDir, 'Smoke import.pdf'))
+  await more('Smaller file (for email)')
+  const smallPdf = await waitFile(path.join(dataDir, 'Smoke import.pdf'))
+  result.docPdfSizes = smallPdf.slice(0, 4).toString() === '%PDF' && smallPdf.length <= docPdf.length
+  if (!result.docPdfSizes) throw new Error('PDF sizes: standard ' + docPdf.length + ', smaller ' + smallPdf.length)
   result.docExport = docxOk &&
     mdOut.startsWith('# Imported heading\n') && mdOut.includes('- [x] Packed') && mdOut.includes('| Tent | 80 |') && /!\[\]\(data:image\/(webp|jpeg|png);base64,/.test(mdOut) &&
     docPdf.length > 1000 && docPdf.slice(0, 4).toString() === '%PDF'

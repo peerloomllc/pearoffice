@@ -248,7 +248,7 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
         onError={onError}
         onGone={onGone}
         menuItems={() => {
-          const save = (format) => exportDocument(ydoc, title, format, sheetId).catch((err) => onError(err.message))
+          const save = (format, level) => exportDocument(ydoc, title, format, sheetId, level).catch((err) => onError(err.message))
           return [
             { label: 'Find and replace', onSelect: () => setFinding(true) },
             { label: 'Version history', className: 'version-history', onSelect: () => setHistory(true) },
@@ -262,7 +262,14 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
                 { label: 'OpenDocument (.odt)', onSelect: () => save('odt') },
                 { label: 'Markdown (.md)', onSelect: () => save('md') },
                 { label: 'Plain text (.txt)', onSelect: () => save('txt') },
-                { label: 'PDF', onSelect: () => save('pdf') }
+                {
+                  label: 'PDF',
+                  items: [
+                    { label: 'Smaller file (for email)', onSelect: () => save('pdf', 'small') },
+                    { label: 'Standard', onSelect: () => save('pdf', 'standard') },
+                    { label: 'High quality (for printing)', onSelect: () => save('pdf', 'high') }
+                  ]
+                }
               ]
             },
             !phone && { label: 'Print...', onSelect: () => save('print') },

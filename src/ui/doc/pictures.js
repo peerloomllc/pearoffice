@@ -110,6 +110,42 @@ export async function wordPicture (bytes, mime) {
   return { bytes: new Uint8Array(await jpeg.arrayBuffer()), mime: 'image/jpeg' }
 }
 
+// PDF size (Save as > PDF): Chromium's PDF writer stores a JPEG as it is
+// but redraws WebP, PNG and GIF as raw pixels, so a 21 KB WebP photo came
+// out at about 320 KB (measured 2026-12-04). Every picture goes in as JPEG,
+// on white, at the size and quality of the chosen level.
+export const PDF_LEVELS = {
+  small: { side: 1000, quality: 0.7 },
+  standard: { side: 1600, quality: 0.85 },
+  high: { side: Infinity, quality: 0.92 }
+}
+
+export async function pdfPicture (bytes, mime, level = 'standard') {
+  const { side, quality } = PDF_LEVELS[level] || PDF_LEVELS.standard
+  const img = await decode(new Blob([bytes], { type: mime }))
+  const iw = img.naturalWidth || img.width
+  const ih = img.naturalHeight || img.height
+  const scale = Math.min(1, side / Math.max(iw, ih))
+  // A stored JPEG that already fits goes as it is, except for the smallest file.
+  if (mime === 'image/jpeg' && scale === 1 && level !== 'small') return { bytes, mime }
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(iw * scale))
+  canvas.height = Math.max(1, Math.round(ih * scale))
+  const g = canvas.getContext('2d')
+  g.fillStyle = '#ffffff'
+  g.fillRect(0, 0, canvas.width, canvas.height)
+  g.drawImage(img, 0, 0, canvas.width, canvas.height)
+  const jpeg = await encode(canvas, 'image/jpeg', quality)
+  return { bytes: new Uint8Array(await jpeg.arrayBuffer()), mime: 'image/jpeg' }
+}
+
+// Every picture of an export map (ref -> { bytes, mime }) ready for a PDF.
+// One that cannot be redrawn goes as it was.
+export async function pdfPictures (pictures, level) {
+  for (const [ref, p] of pictures) pictures.set(ref, await pdfPicture(p.bytes, p.mime, level).catch(() => p))
+  return pictures
+}
+
 // Fetched pictures for one open document, as object URLs: ref -> Promise<url>,
 // with the bytes kept as a Blob for copying. A failed fetch is forgotten, so
 // it can be tried again.
