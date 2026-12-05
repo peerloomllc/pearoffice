@@ -15,7 +15,9 @@ import { FileBar, useMembers } from '../FileBar.jsx'
 import { colourFor } from '../Avatar.jsx'
 import { readPref, writePref } from '../prefs.js'
 import { isMobile } from '../sheet/xlsx.js'
-import { exportDocument, tidyPaste } from './docFiles.js'
+import { exportDocument, tidyPaste, docToJson, toHtml } from './docFiles.js'
+import { LayoutMarks, layoutKey, blockPositions } from './layoutMarks.js'
+import { PAGE_SIZES, okPageSize, defaultPageSize, measurePages } from './pageLayout.js'
 import { usePrintKey } from '../printKey.js'
 import { usePearLinks, pearLink, fileLink, folderLink, pearcalLabel } from '../pearLinks.js'
 import { AtMenu, atItems } from '../sheet/chips.jsx'
@@ -27,7 +29,7 @@ import { okLink } from '../../shared/links.js'
 import { untitled } from '../Files.jsx'
 import { useToolOverflow } from '../toolOverflow.jsx'
 import { Outline } from './Outline.jsx'
-import { documentExtensions, FindReplace, findKey, changeCaseCommand, LINE_HEIGHTS, SIZES, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION } from './extensions.js'
+import { documentExtensions, FindReplace, findKey, changeCaseCommand, LINE_HEIGHTS, SIZES, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, addsPageBreak } from './extensions.js'
 import { PictureGroupView, addsPictureGroup, deletePicture, fileDragOver, fileDragEnd, fileDropTarget, dropNewPicture } from './pictureDrag.js'
 import { cropStyle } from './pictureGroup.js'
 import { PictureView, pictureCache, preparePicture, isPicture, toB64, fromB64, noteCopied, pictureClipboard, foreignPictures, adoptPictures } from './pictures.js'
@@ -36,7 +38,7 @@ import {
   TextSuperscript, TextSubscript, TextAlignLeft, TextAlignCenter, TextAlignRight, TextAlignJustify, ArrowsDownUp,
   ListBullets, ListNumbers, ListChecks, TextOutdent, TextIndent, LinkSimple, Quotes, CodeBlock, Minus, Table,
   TextAa, Eraser, MagnifyingGlass, CaretUp, CaretDown, X, Check, TreeView, Image as ImageIcon, Images, FileImage, Trash,
-  ArrowSquareOut, Copy, PencilSimple, CaretCircleDown, Plus
+  ArrowSquareOut, Copy, PencilSimple, CaretCircleDown, Plus, FileDashed
 } from '@phosphor-icons/react'
 
 // The document editor (proposals/2026-10-06-documents.md). It keeps its own
@@ -55,6 +57,22 @@ const SEND_MS = 300
 const CURSOR_MS = 150
 const TOAST_MS = 5000
 const OUTLINE_PREF = 'pearoffice:docOutline'
+// Show page breaks and Show formatting marks, this device's own
+// (proposals/2026-12-04-document-page-layout.md).
+const PAGES_PREF = 'pearoffice:docPageBreaks'
+const MARKS_PREF = 'pearoffice:docMarks'
+const LAYOUT_MS = 500 // page breaks are worked out again this long after edits stop
+
+// An on or off preference kept on this device, the same in every open view.
+function useFlag (key) {
+  const [on, setOn] = useState(() => readPref(key) === '1')
+  useEffect(() => {
+    const changed = (e) => { if (e.detail && e.detail.key === key) setOn(e.detail.value === '1') }
+    window.addEventListener('pearoffice:pref', changed)
+    return () => window.removeEventListener('pearoffice:pref', changed)
+  }, [key])
+  return [on, (v) => writePref(key, v ? '1' : '0')]
+}
 
 export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpenFolder, onTitleChange, onError, onGone }) {
   const ydoc = useMemo(() => new Y.Doc(), [sheetId])
@@ -68,6 +86,9 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
   const [finding, setFinding] = useState(false)
   const [history, setHistory] = useState(false) // version history open (History.jsx)
   const [restored, setRestored] = useState(null)
+  const [pageSize, setPageSize] = useState(null) // the document's own, or null for this device's default
+  const [showPages, setShowPages] = useFlag(PAGES_PREF)
+  const [showMarks, setShowMarks] = useFlag(MARKS_PREF)
   const members = useMembers(sheetId)
   const phone = isMobile()
   usePrintKey(() => exportDocument(ydoc, title, 'print', sheetId).catch((err) => onError(err.message)))
@@ -87,7 +108,7 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
   // Title and "has it arrived" come from the copy itself.
   useEffect(() => {
     const meta = ydoc.getMap('meta')
-    const read = () => { setTitle(meta.get('title') || ''); setArrived(meta.has('kind')) }
+    const read = () => { setTitle(meta.get('title') || ''); setArrived(meta.has('kind')); setPageSize(okPageSize(meta.get('pageSize'))) }
     read()
     meta.observe(read)
     return () => meta.unobserve(read)
@@ -249,10 +270,25 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
         onGone={onGone}
         menuItems={() => {
           const save = (format, level) => exportDocument(ydoc, title, format, sheetId, level).catch((err) => onError(err.message))
+          const size = pageSize || defaultPageSize()
           return [
             { label: 'Find and replace', onSelect: () => setFinding(true) },
             { label: 'Version history', className: 'version-history', onSelect: () => setHistory(true) },
-            { label: outline ? 'Hide the outline' : 'Show the outline', onSelect: toggleOutline },
+            {
+              label: 'View',
+              className: 'view-sub',
+              items: [
+                { label: outline ? 'Hide the outline' : 'Show the outline', onSelect: toggleOutline },
+                { label: showPages ? 'Hide page breaks' : 'Show page breaks', className: 'view-pages', onSelect: () => setShowPages(!showPages) },
+                { label: showMarks ? 'Hide formatting marks' : 'Show formatting marks', className: 'view-marks', onSelect: () => setShowMarks(!showMarks) }
+              ]
+            },
+            // The page PDF, printing, .docx and .odt use, kept in the document.
+            canEdit && {
+              label: 'Page size',
+              className: 'page-size-sub',
+              items: Object.entries(PAGE_SIZES).map(([k, v]) => ({ label: v.label, className: 'page-size-' + k + (size === k ? ' on' : ''), onSelect: () => ydoc.getMap('meta').set('pageSize', k) }))
+            },
             '-',
             {
               label: 'Save as',
@@ -284,13 +320,13 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
       {history && <History sheetId={sheetId} members={members} canEdit={canEdit} editor={editorRef.current} phone={phone} onError={onError} onClose={(msg) => { setHistory(false); if (msg) { setRestored(msg); setTimeout(() => setRestored(null), 4000) } }} />}
       {/* The editor stays while version history is open, hidden. */}
       <div className={'doc-live' + (history ? ' hidden' : '')}>
-      <DocEditor files={files} folders={folders} members={members} onOpenFile={onOpenFile} onOpenFolder={onOpenFolder} sheetId={sheetId} pictures={pictures} ydoc={ydoc} canEdit={canEdit} phone={phone} finding={finding} setFinding={setFinding} outline={outline} toggleOutline={toggleOutline} editorRef={editorRef} onBlur={() => flushRef.current()} cursors={cursors} onCursor={onCursor} />
+      <DocEditor files={files} folders={folders} members={members} onOpenFile={onOpenFile} onOpenFolder={onOpenFolder} sheetId={sheetId} pictures={pictures} ydoc={ydoc} canEdit={canEdit} phone={phone} finding={finding} setFinding={setFinding} outline={outline} toggleOutline={toggleOutline} editorRef={editorRef} onBlur={() => flushRef.current()} cursors={cursors} onCursor={onCursor} showPages={showPages} showMarks={showMarks} toggleMarks={() => setShowMarks(!showMarks)} pageSize={pageSize || defaultPageSize()} />
       </div>
     </div>
   )
 }
 
-function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder, pictures, ydoc, canEdit, phone, finding, setFinding, outline, toggleOutline, editorRef, onBlur, cursors, onCursor }) {
+function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder, pictures, ydoc, canEdit, phone, finding, setFinding, outline, toggleOutline, editorRef, onBlur, cursors, onCursor, showPages, showMarks, toggleMarks, pageSize }) {
   const toolRow = useToolOverflow(!phone)
   const canEditRef = useRef(canEdit)
   canEditRef.current = canEdit
@@ -364,6 +400,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       Placeholder.configure({ placeholder: () => (canEditRef.current ? 'Type here to start your document.' : 'This document is empty.') }),
       CharacterCount,
       FindReplace,
+      LayoutMarks,
       RemoteCursors.configure({ others })
     ],
     editorProps: {
@@ -478,11 +515,44 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       if (transaction && canEditRef.current && addsDropdown(transaction) && (ydoc.getMap('meta').get('version') || 1) < DROPDOWNS_VERSION) call('doc:useDropdowns', { sheetId }).catch(() => {})
       // Picture groups (proposals/2026-12-01-picture-snapping.md) need version 5.
       if (transaction && canEditRef.current && addsPictureGroup(transaction) && (ydoc.getMap('meta').get('version') || 1) < PICTURE_GROUPS_VERSION) call('doc:usePictureGroups', { sheetId }).catch(() => {})
+      // Page breaks (proposals/2026-12-04-document-page-layout.md) need version 6.
+      if (transaction && canEditRef.current && addsPageBreak(transaction) && (ydoc.getMap('meta').get('version') || 1) < PAGE_BREAKS_VERSION) call('doc:usePageBreaks', { sheetId }).catch(() => {})
     }
     editor.on('transaction', look)
     return () => editor.off('transaction', look)
   }, [editor, ydoc, sheetId])
   useEffect(() => setAtSel(0), [at && at.query])
+
+  // Formatting marks on or off.
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(layoutKey, { marks: showMarks }).setMeta('addToHistory', false))
+  }, [editor, showMarks])
+  // Show page breaks: the document laid out as its PDF would be, again
+  // half a second after edits stop, and a line before each page's first
+  // block. Pictures keep their shape without being fetched.
+  useEffect(() => {
+    if (!editor) return
+    const set = (pages) => { if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(layoutKey, { pages }).setMeta('addToHistory', false)) }
+    if (!showPages) { set([]); return }
+    let timer = null
+    let run = 0
+    let alive = true
+    const measure = async () => {
+      const id = ++run
+      try {
+        const r = await measurePages(toHtml(docToJson(ydoc), '', new Map(), { pageSize, layout: true }), pageSize)
+        if (!alive || id !== run || editor.isDestroyed) return
+        const at = blockPositions(editor.state.doc)
+        // Changed meanwhile: the next run puts them right.
+        if (r.count !== at.length) return
+        set(r.starts.map((x) => ({ pos: at[x.index], page: x.page })))
+      } catch {}
+    }
+    const later = () => { clearTimeout(timer); timer = setTimeout(measure, LAYOUT_MS) }
+    measure()
+    editor.on('update', later)
+    return () => { alive = false; clearTimeout(timer); editor.off('update', later); set([]) }
+  }, [editor, showPages, pageSize, ydoc])
 
   const s = useEditorState({
     editor,
@@ -533,10 +603,15 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
   const [picLinking, setPicLinking] = useState(null) // the picture whose link is being typed, or null
   // Links to web pages, files and folders (pearLinks.js).
   const links = usePearLinks({ files, folders, onOpenFile, onOpenFolder })
-  const atList = useMemo(() => (at ? atItems(at.query, { members, files: links.usable.filter((f) => f.sheetId !== sheetId), folders, dropdown: true }) : []), [at, members, files, folders]) // eslint-disable-line react-hooks/exhaustive-deps
+  const atList = useMemo(() => (at ? atItems(at.query, { members, files: links.usable.filter((f) => f.sheetId !== sheetId), folders, dropdown: true, pageBreak: true }) : []), [at, members, files, folders]) // eslint-disable-line react-hooks/exhaustive-deps
   function pickAt (it) {
     if (!at || !it) return
     // Dropdown: the @ goes and the dropdown menu opens at the caret.
+    if (it.kind === 'pageBreak') {
+      editor.chain().focus().deleteRange({ from: at.from, to: at.to }).run()
+      insertPageBreak(editor, showToast.current)
+      return
+    }
     if (it.kind === 'dropdown') {
       editor.chain().focus().deleteRange({ from: at.from, to: at.to }).run()
       const c = editor.view.coordsAtPos(at.from)
@@ -609,6 +684,8 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && canEdit) { e.preventDefault(); setLinking(s ? s.href : '') }
     // Ctrl+Shift+V (Cmd+Shift+V): paste as plain text.
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v' && canEdit) { e.preventDefault(); pastePlain(editor).catch(() => {}) }
+    // Ctrl+Shift+8 (Word's key): formatting marks on or off.
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.code === 'Digit8' || e.key === '8' || e.key === '*')) { e.preventDefault(); toggleMarks() }
   }
 
   if (!editor || !s) return <div className='loading'>Opening document...</div>
@@ -660,6 +737,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         {btn('Quote', Quotes, s.quote, () => editor.chain().focus().toggleBlockquote().run())}
         {btn('Code block', CodeBlock, s.code, () => editor.chain().focus().toggleCodeBlock().run())}
         {btn('Horizontal line', Minus, undefined, () => editor.chain().focus().setHorizontalRule().run())}
+        {btn('Page break (Ctrl+Enter)', FileDashed, undefined, () => insertPageBreak(editor, showToast.current), { className: 'page-break-button' })}
         {btn('Insert a picture', ImageIcon, undefined, pickPicture, { className: 'picture-button', 'aria-haspopup': phone ? 'menu' : undefined })}
         <input ref={fileRef} type='file' accept='image/*' multiple hidden className='picture-input' onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addRef.current(files) }} />
         {btn('Table', Table, s.table, (e) => (s.table ? openMenu('table', e.currentTarget) : editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()), { 'aria-haspopup': s.table ? 'menu' : undefined, className: 'table-button' + (s.table ? ' on' : '') })}
@@ -882,6 +960,12 @@ function CropControls ({ editor, picture, set, keep }) {
       <button className='picture-crop-reset' title='Reset the crop and zoom' onMouseDown={keep} onClick={() => set({ zoom: null, focusX: null, focusY: null, fit: null })}>Reset</button>
     </>
   )
+}
+
+// A page break at the cursor, from the toolbar or the @ menu (the keys run
+// the command themselves). Not inside a list, table or quote.
+function insertPageBreak (editor, toast) {
+  if (!editor.chain().focus().setPageBreak().run()) toast('A page break cannot go inside a list, table or quote.')
 }
 
 // The clipboard's text, pasted without its formatting. Read through the app

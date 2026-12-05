@@ -26,6 +26,7 @@ import { call } from '../bridge.js'
 import { fileName, saveFile, isMobile } from '../save.js'
 import { preparePicture, wordPicture, toB64, fromB64, pdfPictures } from './pictures.js'
 import { toOdt, odtToHtml } from './odt.js'
+import { PAGE_SIZES, MARGIN_MM, pageSizeOf } from './pageLayout.js'
 import * as fflate from 'fflate'
 
 const FIELD = 'body' // src/doc/docModel.js
@@ -525,7 +526,7 @@ async function runColours (buf) {
   return out
 }
 
-const runText = (run) => run.children.filter((c) => c.type === 'text').map((c) => c.value).join('')
+const runText = (run) => run.children.filter((c) => c.type === 'text').map((c) => c.value).join('').replace(/\uE010/g, '')
 
 // mammoth's transformDocument: put the markers in. Colours are matched to a
 // paragraph's runs by their text; a paragraph whose runs do not line up keeps
@@ -632,6 +633,74 @@ function stripPrefix (el, n) {
   }
 }
 
+// Word page breaks (proposals/2026-12-04-document-page-layout.md), which
+// mammoth drops: each <w:br w:type="page"/> and each paragraph with
+// <w:pageBreakBefore/> gets a marker character in document.xml before
+// mammoth runs, and splitBreaks turns the markers into page breaks after.
+const BREAK = '\uE010'
+export async function markPageBreaks (buf) {
+  const zip = await JSZip.loadAsync(buf)
+  const file = zip.file('word/document.xml')
+  if (!file) return buf
+  let xml = await file.async('string')
+  if (!/w:type="page"|<w:pageBreakBefore/.test(xml)) return buf
+  xml = xml.replace(/<w:br\b(?=[^>]*\bw:type="page")[^>]*\/>/g, '<w:t>' + BREAK + '</w:t>')
+  // Each paragraph's own pageBreakBefore (not one inside a tracked change's
+  // old properties), from the end so earlier offsets hold.
+  const found = [...xml.matchAll(/<w:pageBreakBefore\b([^>]*)\/>/g)].filter((m) => !/w:val="(0|false|off)"/.test(m[1])).reverse()
+  for (const m of found) {
+    const before = xml.slice(0, m.index)
+    if (before.lastIndexOf('<w:pPrChange') > before.lastIndexOf('</w:pPrChange>')) continue
+    let end = xml.indexOf('</w:pPr>', m.index)
+    const change = xml.indexOf('<w:pPrChange', m.index)
+    if (change >= 0 && change < end) end = xml.indexOf('</w:pPr>', xml.indexOf('</w:pPrChange>', change))
+    if (end < 0) continue
+    end += '</w:pPr>'.length
+    xml = xml.slice(0, end) + '<w:r><w:t>' + BREAK + '</w:t></w:r>' + xml.slice(end)
+  }
+  zip.file('word/document.xml', xml)
+  return zip.generateAsync({ type: 'arraybuffer' })
+}
+
+// The page break markers in tidied HTML made page breaks: a paragraph or
+// heading at the top level is split there, with the break between the two
+// halves (an empty half is left out). A marker anywhere else is dropped.
+export function splitBreaks (html) {
+  if (!html.includes(BREAK)) return html
+  const doc = new window.DOMParser().parseFromString('<body>' + html + '</body>', 'text/html')
+  const body = doc.body
+  const empty = (el) => !el.textContent.replace(/\s/g, '') && !el.querySelector('img')
+  for (let guard = 0; guard < 10000; guard++) {
+    const walker = doc.createTreeWalker(body, 4)
+    let t = walker.nextNode()
+    while (t && !t.nodeValue.includes(BREAK)) t = walker.nextNode()
+    if (!t) break
+    const block = t.parentElement && t.parentElement.closest('p, h1, h2, h3')
+    const at = t.nodeValue.indexOf(BREAK)
+    if (!block || block.parentElement !== body) { t.nodeValue = t.nodeValue.slice(0, at) + t.nodeValue.slice(at + 1); continue }
+    // Everything before the marker goes into a copy of the block, keeping
+    // the elements it sits in.
+    const rest = t.splitText(at)
+    rest.nodeValue = rest.nodeValue.slice(1)
+    const head = block.cloneNode(false)
+    let carry = null
+    for (let cur = rest; cur !== block;) {
+      const parent = cur.parentNode
+      const piece = parent === block ? head : parent.cloneNode(false)
+      while (parent.firstChild !== cur) piece.appendChild(parent.firstChild)
+      if (carry) piece.appendChild(carry)
+      carry = piece
+      cur = parent
+    }
+    const brk = doc.createElement('div')
+    brk.setAttribute('data-page-break', '')
+    if (!empty(head)) block.before(head)
+    block.before(brk)
+    if (empty(block) && !block.textContent.includes(BREAK)) block.remove()
+  }
+  return body.innerHTML
+}
+
 export function htmlToJson (html) {
   return generateJSON(html, documentExtensions())
 }
@@ -660,7 +729,8 @@ export async function fileToJson (name, bytes) {
     // Colours are a nicety: a file whose XML we cannot read still imports.
     const colours = await runColours(buf).catch(() => [])
     styles = []
-    const out = await mammoth.convertToHtml({ arrayBuffer: buf, buffer: buf }, {
+    const withBreaks = await markPageBreaks(buf).catch(() => buf)
+    const out = await mammoth.convertToHtml({ arrayBuffer: withBreaks, buffer: withBreaks }, {
       styleMap: STYLE_MAP,
       transformDocument: markFormatting(colours, styles),
       // Pictures as data: URLs, kept by tidy.
@@ -682,7 +752,7 @@ export async function fileToJson (name, bytes) {
     html = new TextDecoder().decode(bytes)
   }
   const t = tidy(html, styles)
-  return { json: htmlToJson(t.html), dropped: t.dropped, pictures: t.pictures }
+  return { json: htmlToJson(ext === 'docx' ? splitBreaks(t.html) : t.html), dropped: t.dropped, pictures: t.pictures }
 }
 
 // Every node in the JSON, depth first.
@@ -769,6 +839,7 @@ function blocksText (nodes, pad) {
     if (n.type === 'paragraph' || n.type === 'heading') out.push(pad + inlineText(n.content).replace(/\n/g, '\n' + pad))
     else if (n.type === 'codeBlock') out.push(inlineText(n.content).split('\n').map((l) => pad + l).join('\n'))
     else if (n.type === 'horizontalRule') out.push(pad + '---')
+    else if (n.type === 'pageBreak') out.push('')
     else if (n.type === 'image') out.push(pad + '[Picture' + (n.attrs && n.attrs.alt ? ': ' + n.attrs.alt : '') + ']')
     else if (n.type === 'pictureGroup') out.push(...blocksText(n.content, pad))
     else if (n.type === 'blockquote') out.push(...blocksText(n.content, pad))
@@ -851,6 +922,7 @@ function mdBlocks (nodes, pics = new Map()) {
       const fence = '`'.repeat(Math.max(3, ...[...code.matchAll(/`+/g)].map((x) => x[0].length + 1)))
       out.push(fence + (a.language || '') + '\n' + code + '\n' + fence)
     } else if (n.type === 'horizontalRule') out.push('---')
+    else if (n.type === 'pageBreak') continue // a blank line, as between any blocks
     else if (n.type === 'image') {
       const p = pics.get(a.ref)
       if (p) {
@@ -983,9 +1055,9 @@ function runs (nodes, base = {}) {
   return out.map((x) => (x.href ? new D.ExternalHyperlink({ link: x.href, children: x.children }) : x))
 }
 
-function paragraph (n, ctx, extra = {}) {
+function paragraph (n, ctx, extra = {}, lead = []) {
   const a = n.attrs || {}
-  const opts = { children: runs(n.content, ctx.run), ...extra }
+  const opts = { children: [...lead, ...runs(n.content, ctx.run)], ...extra }
   if (n.type === 'heading') opts.heading = HEADINGS[Math.max(1, Math.min(6, a.level || 1))]
   else if (a.blockStyle === 'title') opts.heading = D.HeadingLevel.TITLE
   else if (a.blockStyle === 'subtitle') opts.style = 'Subtitle'
@@ -1082,7 +1154,20 @@ function pictureTable (n, ctx) {
 }
 
 function docxBlocks (nodes, ctx, out = []) {
-  for (const n of nodes || []) {
+  for (const [i, n] of (nodes || []).entries()) {
+    // A page break: a Word page break at the start of the next paragraph,
+    // else in a paragraph of its own.
+    if (n.type === 'pageBreak') {
+      const next = nodes[i + 1]
+      if (next && (next.type === 'paragraph' || next.type === 'heading')) ctx = { ...ctx, pageBreak: true }
+      else out.push(new D.Paragraph({ children: [new D.PageBreak()] }))
+      continue
+    }
+    if (ctx.pageBreak && (n.type === 'paragraph' || n.type === 'heading')) {
+      ctx = { ...ctx, pageBreak: false }
+      out.push(paragraph(n, ctx, {}, [new D.PageBreak()]))
+      continue
+    }
     if (n.type === 'paragraph' || n.type === 'heading') out.push(paragraph(n, ctx))
     else if (n.type === 'image') out.push(...[picture(n, ctx)].filter(Boolean))
     else if (n.type === 'pictureGroup') out.push(...pictureTable(n, ctx))
@@ -1157,7 +1242,7 @@ function levels (kind) {
 
 // The document as .docx bytes. `pictures`: ref -> { bytes, mime }, in a type
 // Word reads (wordPicture).
-export async function toDocx (json, title = '', pictures = new Map()) {
+export async function toDocx (json, title = '', pictures = new Map(), { pageSize = 'a4' } = {}) {
   json = flattenChips(json) // @ chips go out as text (extensions.js)
   const counter = { n: 0 }
   const children = docxBlocks(json.content, { counter, run: {}, pictures })
@@ -1182,7 +1267,7 @@ export async function toDocx (json, title = '', pictures = new Map()) {
     },
     numbering: { config: [{ reference: 'bullets', levels: levels('bullets') }, { reference: 'numbers', levels: levels('numbers') }] },
     sections: [{
-      properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
+      properties: { page: { size: { width: (PAGE_SIZES[pageSize] || PAGE_SIZES.a4).twips[0], height: (PAGE_SIZES[pageSize] || PAGE_SIZES.a4).twips[1] }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
       children: children.length ? children : [new D.Paragraph({ children: [] })]
     }]
   })
@@ -1192,7 +1277,6 @@ export async function toDocx (json, title = '', pictures = new Map()) {
 // --- printable page (PDF) -----------------------------------------------------
 
 const PRINT_CSS = [
-  '@page{size:A4;margin:20mm}',
   'body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:11pt;line-height:1.15;color:#1f2420;overflow-wrap:break-word}',
   'p{margin:0 0 8pt}[data-space-after=none]{margin-bottom:0}',
   'h1{font-size:20pt;font-weight:600;margin:20pt 0 6pt}h2{font-size:16pt;font-weight:600;margin:18pt 0 6pt}h3{font-size:14pt;font-weight:600;margin:16pt 0 4pt;color:#5f6b62}',
@@ -1207,29 +1291,38 @@ const PRINT_CSS = [
   'hr{border:0;border-top:1px solid #c9cfc9;margin:14pt 0}a{color:#3b6e22}mark{border-radius:2px;padding:0 1px;color:inherit}',
   'table{border-collapse:collapse;width:100%;margin:0 0 8pt;table-layout:fixed}td,th{border:1px solid #c9cfc9;padding:4px 8px;vertical-align:top}',
   'th{background:#f1f3f1;font-weight:600;text-align:left}td>p,th>p{margin:0}tr{break-inside:avoid;page-break-inside:avoid}',
-  'img.doc-picture{display:block;max-width:100%;height:auto;margin:0 auto 8pt;break-inside:avoid}img.doc-picture[data-align=left]{margin-left:0}img.doc-picture[data-align=right]{margin-right:0}'
+  'img.doc-picture{display:block;max-width:100%;height:auto;margin:0 auto 8pt;break-inside:avoid}img.doc-picture[data-align=left]{margin-left:0}img.doc-picture[data-align=right]{margin-right:0}',
+  // A page break: no height, and its own box so margins do not collapse
+  // through it (pageLayout.js measures from its top).
+  'div[data-page-break]{height:0;overflow:hidden}'
 ].join('')
+// A blank picture standing in for one not fetched, when only the layout is wanted.
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
-// The printable page, each picture in it as a data: URL.
-export function toHtml (json, title = '', pictures = new Map()) {
+// The printable page, each picture in it as a data: URL, on an A4 or Letter
+// page (pageLayout.js). With `layout`, pictures not in `pictures` keep their
+// place as blank ones of the same shape (Show page breaks).
+export function toHtml (json, title = '', pictures = new Map(), { pageSize = 'a4', layout = false } = {}) {
   json = flattenChips(json) // @ chips go out as text (extensions.js)
   let body = generateHTML(json, documentExtensions())
   if (/<img/.test(body)) {
     const doc = new window.DOMParser().parseFromString('<body>' + body + '</body>', 'text/html')
     for (const img of [...doc.body.querySelectorAll('img.doc-picture')]) {
       const p = pictures.get(img.getAttribute('data-ref'))
-      if (!p) { img.remove(); continue }
-      img.setAttribute('src', dataUrl(p))
+      if (!p && !layout) { img.remove(); continue }
+      img.setAttribute('src', p ? dataUrl(p) : BLANK)
       const pct = Number(img.getAttribute('data-width'))
       const w = Number(img.getAttribute('data-w'))
-      img.setAttribute('style', pct ? 'width:' + pct + '%' : w ? 'width:' + w + 'px' : '')
+      const h = Number(img.getAttribute('data-h'))
+      img.setAttribute('style', (pct ? 'width:' + pct + '%' : w ? 'width:' + w + 'px' : '') + (w && h ? ';aspect-ratio:' + w + '/' + h : ''))
       // A linked picture stays a link in the PDF.
       const href = okLink(img.getAttribute('data-href'))
       if (href) { const a = doc.createElement('a'); a.setAttribute('href', href); img.replaceWith(a); a.appendChild(img) }
     }
     body = doc.body.innerHTML
   }
-  return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + PRINT_CSS + '</style></head><body>' + body + '</body></html>'
+  const page = '@page{size:' + (PAGE_SIZES[pageSize] || PAGE_SIZES.a4).css + ';margin:' + MARGIN_MM + 'mm}'
+  return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + page + PRINT_CSS + '</style></head><body>' + body + '</body></html>'
 }
 
 // --- saving -------------------------------------------------------------------
@@ -1252,16 +1345,17 @@ export async function picturesOf (json, fetchPicture) {
 // ('small', 'standard' or 'high', pictures.js PDF_LEVELS); printing uses 'high'.
 export async function exportDocument (ydoc, title, format, sheetId, pdfLevel = 'standard') {
   const json = docToJson(ydoc)
+  const pageSize = pageSizeOf(ydoc)
   const name = fileName(title || 'Untitled document')
   if (format === 'txt') return saveFile(name + '.txt', 'text/plain', toText(json))
   if (format === 'print' && isMobile()) throw new Error('Printing is not available on phones.')
   const pictures = await picturesOf(json, async (a) => fromB64((await call('doc:picture', { sheetId, ref: a.ref, hash: a.hash })).data))
   if (format === 'docx') {
     for (const [ref, p] of pictures) pictures.set(ref, await wordPicture(p.bytes, p.mime).catch(() => p))
-    return saveFile(name + '.docx', DOCX, await toDocx(json, title, pictures))
+    return saveFile(name + '.docx', DOCX, await toDocx(json, title, pictures, { pageSize }))
   }
-  if (format === 'odt') return saveFile(name + '.odt', 'application/vnd.oasis.opendocument.text', toOdt(json, title, pictures))
+  if (format === 'odt') return saveFile(name + '.odt', 'application/vnd.oasis.opendocument.text', toOdt(json, title, pictures, { pageSize }))
   if (format === 'md') return saveFile(name + '.md', 'text/markdown', toMarkdown(json, pictures))
   await pdfPictures(pictures, format === 'print' ? 'high' : pdfLevel)
-  return call(format === 'print' ? 'app:print' : 'app:savePdf', { html: toHtml(json, title, pictures), name: name + '.pdf' })
+  return call(format === 'print' ? 'app:print' : 'app:savePdf', { html: toHtml(json, title, pictures, { pageSize }), name: name + '.pdf', paper: pageSize })
 }

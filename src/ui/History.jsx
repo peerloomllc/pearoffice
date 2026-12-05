@@ -198,7 +198,7 @@ export function History ({ kind = 'doc', sheetId, members, canEdit, editor, phon
   )
 }
 
-const TAGS = { p: 'p', li: 'li', h1: 'h1', h2: 'h2', h3: 'h3', code: 'pre', pic: 'p', row: 'p', hr: 'hr' }
+const TAGS = { p: 'p', li: 'li', h1: 'h1', h2: 'h2', h3: 'h3', code: 'pre', pic: 'p', row: 'p', hr: 'hr', pb: 'p' }
 
 // A version as text, with what it added and removed marked.
 function VersionText ({ rows }) {
@@ -206,7 +206,7 @@ function VersionText ({ rows }) {
     const Tag = TAGS[r.kind] || 'p'
     if (Tag === 'hr') return <hr key={i} />
     return (
-      <Tag key={i} className={'v-' + r.op + (r.kind === 'li' ? ' v-li' : '')}>
+      <Tag key={i} className={'v-' + r.op + (r.kind === 'li' ? ' v-li' : '') + (r.kind === 'pb' ? ' v-pb' : '')}>
         {r.parts.map((p, k) => (p.op === 'add' ? <ins key={k}>{p.text}</ins> : p.op === 'del' ? <del key={k}>{p.text}</del> : <span key={k}>{p.text}</span>))}
       </Tag>
     )

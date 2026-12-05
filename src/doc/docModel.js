@@ -9,17 +9,23 @@
 // builds that know only 1. 3 adds @ chips (chip nodes,
 // proposals/2026-10-26-document-chips.md), the same way, and 4 dropdowns
 // (dropdown nodes and the `lists` map, proposals/2026-10-29-document-dropdowns.md),
-// 5 picture groups (pictureGroup nodes, proposals/2026-12-01-picture-snapping.md).
+// 5 picture groups (pictureGroup nodes, proposals/2026-12-01-picture-snapping.md),
+// 6 page breaks (pageBreak nodes, proposals/2026-12-04-document-page-layout.md).
 // VERSION is the newest this build knows.
+//
+// `meta.pageSize` is 'a4' or 'letter', the page PDF, printing and .docx and
+// .odt exports use; unset means the device's default (Letter in the US).
 
 const Y = require('yjs')
 
-const VERSION = 5
+const VERSION = 6
 const FIRST_VERSION = 1
 const PICTURES_VERSION = 2
 const CHIPS_VERSION = 3
 const DROPDOWNS_VERSION = 4
 const PICTURE_GROUPS_VERSION = 5
+const PAGE_BREAKS_VERSION = 6
+const PAGE_BREAK = 'pageBreak'
 const FIELD = 'body'
 const IMAGE = 'image'
 
@@ -72,6 +78,12 @@ function images (doc) {
   return out
 }
 
+// Whether the body holds a node named `name` anywhere.
+function hasNode (doc, name) {
+  const walk = (node) => node.toArray().some((c) => c instanceof Y.XmlElement && (c.nodeName === name || walk(c)))
+  return walk(body(doc))
+}
+
 // The body as plain text, one line per block (paragraph, heading, list item,
 // table cell), for tests and the file list.
 function plainText (doc) {
@@ -93,4 +105,4 @@ function plainText (doc) {
   return lines.join('\n')
 }
 
-module.exports = { VERSION, FIRST_VERSION, PICTURES_VERSION, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, FIELD, IMAGE, capture, initDoc, body, version, raiseVersion, images, plainText }
+module.exports = { VERSION, FIRST_VERSION, PICTURES_VERSION, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, PAGE_BREAK, FIELD, IMAGE, capture, initDoc, body, version, raiseVersion, images, hasNode, plainText }

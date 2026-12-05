@@ -1,6 +1,7 @@
 // What changed between two versions of a document, for version history
 // (proposals/2026-10-26-version-history.md): the newer version as blocks
-// (a paragraph, a heading, a list item, a table row, a picture), each with
+// (a paragraph, a heading, a list item, a table row, a picture, a page
+// break), each with
 // its words marked as kept, added or removed.
 
 import { chipText } from './extensions.js'
@@ -18,6 +19,7 @@ export function blocksOf (json) {
       else if (n.type === 'codeBlock') out.push({ kind: 'code', text: inline(n.content) })
       else if (n.type === 'image') out.push({ kind: 'pic', text: '[Picture' + (n.attrs && n.attrs.alt ? ': ' + n.attrs.alt : '') + ']' })
       else if (n.type === 'horizontalRule') out.push({ kind: 'hr', text: '' })
+      else if (n.type === 'pageBreak') out.push({ kind: 'pb', text: 'Page break' })
       else if (n.type === 'tableRow') out.push({ kind: 'row', text: (n.content || []).map((c) => (c.content || []).map((p) => inline(p.content)).join(' ')).join(' | ') })
       else if (n.type === 'bulletList' || n.type === 'orderedList' || n.type === 'taskList') walk(n.content, true)
       else walk(n.content, list)

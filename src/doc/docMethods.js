@@ -62,6 +62,10 @@ function createDocMethods (sheets, { getJoin, getPictures }) {
     // (proposals/2026-12-01-picture-snapping.md).
     'doc:usePictureGroups': ({ sheetId } = {}, ctx) => useVersion(ctx, sheetId, docModel.PICTURE_GROUPS_VERSION),
 
+    // And for the first page break
+    // (proposals/2026-12-04-document-page-layout.md).
+    'doc:usePageBreaks': ({ sheetId } = {}, ctx) => useVersion(ctx, sheetId, docModel.PAGE_BREAKS_VERSION),
+
     // A picture for the document (proposals/2026-10-06-document-images.md):
     // stored in this device's picture core for the file, and the document
     // moves to the schema version with pictures. Returns the image node's
@@ -115,6 +119,8 @@ function createDocMethods (sheets, { getJoin, getPictures }) {
       const { e } = await docFor(sheetId)
       if (!e.guarded.apply(bytes, 'ui')) throw new Error('This file could not be read')
       await commit(ctx, sheetId, bytes)
+      // A file with page breaks (a .docx or .odt) needs version 6.
+      if (docModel.hasNode(e.guarded.doc, docModel.PAGE_BREAK)) await commit(ctx, sheetId, docModel.capture(e.guarded.doc, () => docModel.raiseVersion(e.guarded.doc, docModel.PAGE_BREAKS_VERSION)))
       return { sheetId }
     }
   }

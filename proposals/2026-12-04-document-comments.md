@@ -53,9 +53,9 @@ this was about was deleted", so its replies are not lost.
 
 ## Version
 
-Documents go to schema version 6 when the first comment goes in, as
-picture groups moved them to 5. An older build opens a version 6
-document read-only with "made with a newer version of PearOffice".
+Documents go to schema version 7 when the first comment goes in, as
+page breaks moved them to 6 (they shipped first). An older build opens
+a version 7 document read-only with "made with a newer version of PearOffice".
 Documents without comments stay at their version.
 
 ## Files
@@ -85,7 +85,7 @@ Documents without comments stay at their version.
 
 - Unit: the comments map (limits, own-only edits and deletes, resolve
   beside an edit made at the same time, a deleted thread with replies),
-  version 6 on the first comment, overlapping threads, .docx import of
+  version 7 on the first comment, overlapping threads, .docx import of
   a Word file with a reply and a resolved thread (made by Word, kept as a
   fixture), .odt import from LibreOffice, and export read back by
   LibreOffice (`scripts/check-doc-export.js`).
@@ -97,7 +97,7 @@ Documents without comments stay at their version.
 
 ## Rollback
 
-Revert the PR. Version 6 documents then open read-only on that build, as
+Revert the PR. Version 7 documents then open read-only on that build, as
 on an older one; nothing else changes.
 
 ## Questions

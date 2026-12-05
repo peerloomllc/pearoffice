@@ -2,7 +2,9 @@
 // (src/ui/doc/docFiles.js), then has LibreOffice open it and checks the text,
 // headings, lists, table and checkboxes it finds (the checkboxes in its PDF
 // need `pdftotext`), then imports LibreOffice's own .docx of it and checks the
-// formatting came back and that the picture in it is there. Needs `soffice`.
+// formatting came back and that the picture in it is there. A page break
+// before the last paragraph and the Letter page size must reach LibreOffice's
+// PDF (two pages, read with `pdfinfo`) and come back on import. Needs `soffice`.
 // Usage: node scripts/check-doc-export.js [out-dir]
 // With an out-dir it also keeps the .docx and a PDF of it for a look.
 
@@ -75,9 +77,10 @@ let a = 1
   const fill = (n) => { for (const c of n.content || []) { if (c.type === 'image') { c.attrs = { ...c.attrs, mime: 'image/png', w: 60, h: 30, width: 40 }; pictures.set(c.attrs.ref, { bytes: new Uint8Array(PIC), mime: 'image/png' }) } fill(c) } }
   fill(json)
   json.content.unshift({ type: 'paragraph', attrs: { blockStyle: 'title' }, content: [{ type: 'text', text: 'Plan title' }] })
+  json.content.push({ type: 'pageBreak' })
   json.content.push({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'Big blue', marks: [{ type: 'textStyle', attrs: { fontSize: '18pt', color: '#1d4ed8', fontFamily: 'serif' } }, { type: 'highlight', attrs: { color: '#fef08a' } }] }] })
   const file = path.join(out, 'Plan.docx')
-  fs.writeFileSync(file, await f.toDocx(json, 'Plan', pictures))
+  fs.writeFileSync(file, await f.toDocx(json, 'Plan', pictures, { pageSize: 'letter' }))
 
   const soffice = (fmt, dir = out) => execFileSync('soffice', ['--headless', '-env:UserInstallation=file://' + path.join(out, 'lo-profile'), '--convert-to', fmt, '--outdir', dir, file], { stdio: 'pipe', timeout: 120000 })
   soffice('txt:Text (encoded):UTF8')
@@ -110,6 +113,7 @@ let a = 1
     link: html.includes('https://example.com'),
     picture: /<img/i.test(html),
     'picture back from LibreOffice': loFile.pictures.length === 1,
+    'page break back from LibreOffice': lo.content.some((b, i) => b.type === 'pageBreak' && JSON.stringify(lo.content[i + 1] || {}).includes('Big blue')),
     'formatting back from LibreOffice': [ts.color, ts.fontSize, ts.fontFamily, hl.color, loBlock && loBlock.attrs.textAlign].join() === '#1d4ed8,18pt,serif,#fef08a,center'
   }
   // Both boxes drawn in the PDF: pdftotext finds them and no colour emoji
@@ -119,6 +123,9 @@ let a = 1
     const pdfText = execFileSync('pdftotext', [pdf, '-'], { encoding: 'utf8' })
     const fonts = execFileSync('pdffonts', [pdf], { encoding: 'utf8' })
     checks['checkboxes in the PDF'] = pdfText.includes('☐ Open task') && pdfText.includes('☒ Done task') && !/emoji/i.test(fonts)
+    const info = execFileSync('pdfinfo', [pdf], { encoding: 'utf8' })
+    const page2 = execFileSync('pdftotext', ['-f', '2', '-l', '2', pdf, '-'], { encoding: 'utf8' })
+    checks['page break and Letter in the PDF'] = /Pages:\s+2\b/.test(info) && /Page size:\s+612 x 792/.test(info) && page2.includes('Big blue') && !page2.includes('Owner')
   } catch {
     console.log('skip checkboxes in the PDF (needs pdftotext and pdffonts from poppler)')
   }
