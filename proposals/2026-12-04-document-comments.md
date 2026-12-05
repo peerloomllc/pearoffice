@@ -1,6 +1,8 @@
 # Comments in documents
 
-**Status:** proposed 2026-12-04, waiting for Tim's approval.
+**Status:** approved by Tim 2026-12-04 (PR #322) with the recommended
+answers: imported comments show the name from the file, editors and the
+owner comment while viewers read, and .docx and .odt export real comments.
 
 A Windows user: "have some way to view/add comments on a document. For
 instance, when opening a .docx, I have to use LibreOffice to see the
