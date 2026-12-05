@@ -102,3 +102,11 @@ test('a pointer saved with a byte-order mark still reads', () => {
   assert.deepEqual(df.readPointer(t.pointer), { path: 'X:\\data' })
   t.done()
 })
+
+// On Windows, Electron 44's fs.cpSync ended the app partway through the move,
+// with no error, so a moved PearOffice never opened (2026-12-04). Linux cannot
+// show the crash, so keep it out of the file.
+test('the move does not use fs.cpSync', () => {
+  const code = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'data-folder.js'), 'utf8')
+  assert.equal(/\.cpSync\(/.test(code), false)
+})

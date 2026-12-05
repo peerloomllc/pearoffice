@@ -61,6 +61,21 @@ function sizeOf (dir, skip = []) {
   return n
 }
 
+// Copy every file under from into to, leaving out `skip` (absolute paths),
+// never over an existing file. One file at a time: on Windows, Electron 44's
+// fs.cpSync ended the process outright (no exception, no error dialog) partway
+// through this copy, so a moved PearOffice never opened.
+function copyTree (from, to, skip = []) {
+  fs.mkdirSync(to, { recursive: true })
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+    const src = path.join(from, e.name)
+    if (skip.some((s) => same(s, src))) continue
+    const dest = path.join(to, e.name)
+    if (e.isDirectory()) copyTree(src, dest, skip)
+    else if (e.isFile()) fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL)
+  }
+}
+
 // Empty or missing, ignoring the pointer file (the default folder holds it).
 function usable (dir) {
   if (!fs.existsSync(dir)) return true
@@ -75,7 +90,7 @@ function moveData ({ from, to, keep = [] }) {
   const made = !fs.existsSync(to)
   try {
     fs.mkdirSync(to, { recursive: true })
-    fs.cpSync(from, to, { recursive: true, force: false, errorOnExist: true, filter: (src) => !keep.some((k) => same(k, src)) })
+    copyTree(from, to, keep)
     const want = filesIn(from, keep)
     const got = filesIn(to, keep.map((k) => path.join(to, path.relative(from, k))))
     for (const [rel, size] of want) {
