@@ -58,6 +58,43 @@ if (app.isPackaged && !PORTABLE) app.setAsDefaultProtocolClient('pearoffice')
 
 let pendingLink = linkIn(process.argv)
 
+// A file PearOffice was asked to open: Windows "Open with" or a default app
+// (build/installer.nsh), a file dropped on the exe, macOS open-file. The page
+// takes it with app:takeFile and imports it, as Android's Open with does.
+// The first plain argument that is a file; flags, links and the app folder
+// (a dev run) are skipped.
+// A dev run's second argument is the app itself.
+const ARGS_FROM = app.isPackaged ? 1 : 2
+let pendingFile = SMOKE ? null : fileIn(process.argv.slice(ARGS_FROM))
+const MAX_OPEN_BYTES = 100 * 1024 * 1024
+
+function fileIn (argv) {
+  for (const a of argv || []) {
+    if (typeof a !== 'string' || !a || a.startsWith('-') || a.startsWith('pearoffice://')) continue
+    try { if (fs.statSync(a).isFile()) return path.resolve(a) } catch {}
+  }
+  return null
+}
+
+function sendFile (file) {
+  if (!file) return
+  pendingFile = file
+  if (win && !win.isDestroyed() && !win.webContents.isLoading()) win.webContents.send('worklet:event', { name: 'app:openFile', data: {} })
+}
+
+// { name, base64 } for importPicked (src/ui/sheet/xlsx.js), or { error }.
+function takeFile () {
+  const file = pendingFile
+  pendingFile = null
+  if (!file) return null
+  try {
+    if (fs.statSync(file).size > MAX_OPEN_BYTES) return { error: 'It is larger than 100 MB.' }
+    return { name: path.basename(file), base64: fs.readFileSync(file).toString('base64') }
+  } catch (err) {
+    return { error: 'It could not be read (' + (err.code || err.message) + ').' }
+  }
+}
+
 function linkIn (argv) {
   return (argv || []).find((a) => typeof a === 'string' && a.startsWith('pearoffice://')) || null
 }
@@ -437,6 +474,7 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
     setTimeout(() => { app.relaunch(); app.quit() }, 300)
     return { ok: true }
   }
+  if (method === 'app:takeFile') return { file: takeFile() }
   if (method === 'app:settings') return { ...settings, startAtLogin: settings.startAtLogin && loginItem.isEnabled(), portable: !!PORTABLE }
   if (method === 'app:setSetting') {
     const patch = {}
@@ -668,7 +706,12 @@ app.whenReady().then(async () => {
 app.on('second-instance', (_e, argv) => {
   if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() }
   sendLink(linkIn(argv))
+  // The second copy's own arguments: its exe first, then what it was given.
+  sendFile(fileIn(argv.slice(ARGS_FROM)))
 })
+
+// macOS hands files over with an event, before or after ready.
+app.on('open-file', (e, file) => { e.preventDefault(); sendFile(file) })
 
 app.on('open-url', (e, url) => { e.preventDefault(); sendLink(url) }) // macOS
 
