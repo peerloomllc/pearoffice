@@ -110,3 +110,56 @@ test('the move does not use fs.cpSync', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'data-folder.js'), 'utf8')
   assert.equal(/\.cpSync\(/.test(code), false)
 })
+
+test('a second start during a move waits for it, then uses the new folder', (t) => {
+  const s = setup()
+  t.after(s.done)
+  const to = path.join(s.base, 'D', 'PearOffice Data')
+  df.writePointer(s.pointer, { path: to, moveFrom: s.def })
+  // Another running process holds the move lock and has copied half.
+  const other = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+  t.after(() => other.kill())
+  const lock = df.moveLockPath(s.pointer)
+  assert.equal(path.dirname(lock), s.appData, 'the lock is outside the data folders')
+  fs.writeFileSync(lock, String(other.pid))
+  fs.mkdirSync(to, { recursive: true })
+  fs.writeFileSync(path.join(to, 'Preferences'), '{"zoom":1}')
+  let waits = 0
+  const r = df.resolveDataRoot({
+    pointerFile: s.pointer,
+    defaultRoot: s.def,
+    wait: () => {
+      waits++
+      // The pointer and old folder are untouched while the other moves.
+      assert.deepEqual(df.readPointer(s.pointer), { path: to, moveFrom: s.def })
+      assert.equal(fs.existsSync(path.join(s.def, 'data', 'store', 'core')), true)
+      if (waits < 3) return
+      // The other finishes and lets go.
+      fs.rmSync(to, { recursive: true, force: true })
+      assert.equal(df.moveData({ from: s.def, to, keep: [s.pointer] }).ok, true)
+      df.writePointer(s.pointer, { path: to })
+      fs.rmSync(lock)
+    }
+  })
+  assert.equal(waits, 3)
+  assert.equal(r.root, to)
+  assert.equal(r.waited, true)
+  assert.equal(r.moved, undefined, 'it did not move again')
+  assert.equal(fs.existsSync(lock), false)
+})
+
+test('a move lock left by a crashed start is taken over, and unlock lets go', (t) => {
+  const s = setup()
+  t.after(s.done)
+  const to = path.join(s.base, 'D', 'PearOffice Data')
+  df.writePointer(s.pointer, { path: to, moveFrom: s.def })
+  const lock = df.moveLockPath(s.pointer)
+  const gone = require('child_process').spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' })
+  fs.writeFileSync(lock, gone.stdout.trim())
+  const r = df.resolveDataRoot({ pointerFile: s.pointer, defaultRoot: s.def, wait: () => { throw new Error('should not wait') } })
+  assert.equal(r.moved, true)
+  assert.equal(r.root, to)
+  assert.equal(fs.readFileSync(lock, 'utf8'), String(process.pid), 'held until the single-instance lock is taken')
+  r.unlock()
+  assert.equal(fs.existsSync(lock), false)
+})

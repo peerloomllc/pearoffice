@@ -42,7 +42,11 @@ const DATA_ROOT = DATA_FOLDER_ON ? dataFolder.resolveDataRoot({ pointerFile: POI
 if (DATA_FOLDER_ON && !DATA_ROOT.missing && !dataFolder.same(DATA_ROOT.root, DEFAULT_ROOT)) dataFolder.useDataRoot(app, DATA_ROOT.root)
 
 // One running copy per data folder: the worklet holds a lock on its store.
-if (!SMOKE && !app.requestSingleInstanceLock()) app.exit(0)
+// A start that moved the data lets go of the move lock only once it holds
+// this one, so a launch that waited for the move hands over to it.
+const SOLE = SMOKE || app.requestSingleInstanceLock()
+if (DATA_ROOT.unlock) DATA_ROOT.unlock()
+if (!SOLE) app.exit(0)
 
 // pearoffice:// invite links open the app. Registration only makes sense for an
 // installed copy; a dev checkout still handles links passed on the command line.
