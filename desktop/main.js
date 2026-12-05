@@ -16,6 +16,7 @@ const { urlKind, openUrl } = require('./open-url')
 const { portableRoot, usePortableRoot } = require('./portable')
 const { fileIn } = require('./open-types')
 const dataFolder = require('./data-folder')
+const moving = require('./moving')
 
 const SMOKE = !!process.env.PEAROFFICE_SMOKE
 
@@ -32,21 +33,24 @@ if (PORTABLE) usePortableRoot(app, PORTABLE)
 
 // An installed copy on Windows can keep its data in a folder you choose
 // (desktop/data-folder.js, proposals/2026-12-01-data-folder.md). A waiting
-// move runs here, before anything opens the old folder.
+// move runs in a start of its own (desktop/moving.js), before anything opens
+// the old folder, with Electron's files kept in a temporary folder; that
+// start then starts PearOffice again.
 // PEAROFFICE_DATA_FOLDER_ANY=1 turns it on elsewhere, for testing.
 const DATA_FOLDER_ON = !SMOKE && !process.env.PEAROFFICE_DATA && !PORTABLE &&
   ((process.platform === 'win32' && app.isPackaged) || process.env.PEAROFFICE_DATA_FOLDER_ANY === '1')
 const DEFAULT_ROOT = app.getPath('userData')
 const POINTER = DATA_FOLDER_ON ? dataFolder.pointerPath(app.getPath('appData')) : null
 const DATA_ROOT = DATA_FOLDER_ON ? dataFolder.resolveDataRoot({ pointerFile: POINTER, defaultRoot: DEFAULT_ROOT }) : { root: DEFAULT_ROOT }
-if (DATA_FOLDER_ON && !DATA_ROOT.missing && !dataFolder.same(DATA_ROOT.root, DEFAULT_ROOT)) dataFolder.useDataRoot(app, DATA_ROOT.root)
+const MOVING = DATA_ROOT.pending ? DATA_ROOT : null
+if (MOVING) dataFolder.useDataRoot(app, path.join(require('node:os').tmpdir(), 'pearoffice-moving'))
+else if (DATA_FOLDER_ON && !DATA_ROOT.missing && !dataFolder.same(DATA_ROOT.root, DEFAULT_ROOT)) dataFolder.useDataRoot(app, DATA_ROOT.root)
+// How the move the start before this one ran went (Settings shows it).
+if (DATA_FOLDER_ON && !MOVING) Object.assign(DATA_ROOT, moving.moveResult(process.argv) || {})
 
-// One running copy per data folder: the worklet holds a lock on its store.
-// A start that moved the data lets go of the move lock only once it holds
-// this one, so a launch that waited for the move hands over to it.
-const SOLE = SMOKE || app.requestSingleInstanceLock()
-if (DATA_ROOT.unlock) DATA_ROOT.unlock()
-if (!SOLE) app.exit(0)
+// One running copy per data folder: the worklet holds a lock on its store. A
+// start that moves holds the move lock instead; later launches wait for it.
+if (!SMOKE && !MOVING && !app.requestSingleInstanceLock()) app.exit(0)
 
 // pearoffice:// invite links open the app. Registration only makes sense for an
 // installed copy; a dev checkout still handles links passed on the command line.
@@ -60,6 +64,7 @@ if (!SMOKE && process.platform === 'linux' && process.env.APPIMAGE) {
   try { installMenuEntry({ appImage: process.env.APPIMAGE, image: nativeImage.createFromPath(ICON) }) } catch (err) { console.error('[pearoffice] menu entry', err.message) }
 }
 if (app.isPackaged && !PORTABLE) app.setAsDefaultProtocolClient('pearoffice')
+if (MOVING) moving.run({ app, BrowserWindow, move: MOVING.pending, unlock: MOVING.unlock, pointerFile: POINTER, defaultRoot: DEFAULT_ROOT, icon: ICON, finishMove: dataFolder.finishMove })
 
 let pendingLink = linkIn(process.argv)
 
@@ -647,6 +652,7 @@ function createWindow () {
 }
 
 app.whenReady().then(async () => {
+  if (MOVING) return // desktop/moving.js
   // The chosen data folder is not there (a drive unplugged): never start
   // fresh, which would make a new identity. Ask instead.
   if (DATA_ROOT.missing) {
@@ -715,7 +721,7 @@ app.on('open-file', (e, file) => { e.preventDefault(); sendFile(file) })
 
 app.on('open-url', (e, url) => { e.preventDefault(); sendLink(url) }) // macOS
 
-app.on('window-all-closed', () => app.quit())
+app.on('window-all-closed', () => { if (!MOVING) app.quit() })
 
 app.on('activate', showWindow) // macOS: clicking the dock icon
 
