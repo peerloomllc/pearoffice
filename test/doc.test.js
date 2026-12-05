@@ -225,6 +225,49 @@ test('documents', async (t) => {
     assert.equal((await call(owner, 'doc:state', { sheetId: b.sheetId, withState: false })).version, 1)
   })
 
+  // Comments (proposals/2026-12-04-document-comments.md).
+  await t.test('comments: an editor comments and moves the document to version 7, a viewer cannot', async () => {
+    await assert.rejects(call(viewer, 'doc:addComment', { sheetId, text: 'nope' }), /view this file but not edit/)
+    const { commentId } = await call(editor, 'doc:addComment', { sheetId, text: 'Check this' })
+    assert.equal(typeof commentId, 'string')
+    await waitFor('owner sees version 7', async () => (await call(owner, 'doc:state', { sheetId, withState: false })).version === 7)
+    const { commentId: reply } = await call(owner, 'doc:addComment', { sheetId, parent: commentId, text: 'Done' })
+    // The viewer reads them, and cannot reply, resolve, edit or delete.
+    const threadsOf = async (engine) => { const doc = await replica(engine, sheetId); const out = docModel.getComments(doc); doc.destroy(); return out }
+    await waitFor('viewer sees the thread', async () => { const t = await threadsOf(viewer); return t.length === 1 && t[0].replies.length === 1 })
+    await assert.rejects(call(viewer, 'doc:addComment', { sheetId, parent: commentId, text: 'x' }), /view this file but not edit/)
+    await assert.rejects(call(viewer, 'doc:resolveComment', { sheetId, id: commentId, resolved: true }), /view this file but not edit/)
+    await assert.rejects(call(viewer, 'doc:editComment', { sheetId, id: commentId, text: 'x' }), /view this file but not edit/)
+    await assert.rejects(call(viewer, 'doc:deleteComment', { sheetId, id: commentId }), /view this file but not edit/)
+    // A viewer's own edit of the map is refused like any other edit.
+    const doc = await replica(viewer, sheetId)
+    const before = Y.encodeStateVector(doc)
+    doc.getMap('comments').set('forged', { parent: null, author: 'x', text: 'forged', at: 1 })
+    const forged = b4a.toString(Y.encodeStateAsUpdate(doc, before), 'base64')
+    doc.destroy()
+    await assert.rejects(call(viewer, 'doc:update', { sheetId, update: forged }), /view this file but not edit/)
+    // Only the author changes their own.
+    await assert.rejects(call(owner, 'doc:editComment', { sheetId, id: commentId, text: 'mine now' }), /Only the person who wrote/)
+    await call(editor, 'doc:editComment', { sheetId, id: commentId, text: 'Check this, please' })
+    await call(owner, 'doc:resolveComment', { sheetId, id: commentId, resolved: true })
+    await waitFor('editor sees the edit and the resolve', async () => { const t = await threadsOf(editor); return t.length === 1 && t[0].text === 'Check this, please' && t[0].resolved === true })
+    // Deleting a thread with a reply keeps it as deleted; deleting the reply then removes it.
+    assert.deepEqual(await call(editor, 'doc:deleteComment', { sheetId, id: commentId }), { gone: false })
+    assert.deepEqual(await call(owner, 'doc:deleteComment', { sheetId, id: reply }), { gone: false })
+    const left = await threadsOf(owner)
+    assert.equal(left.length, 0)
+    assert.equal((await call(owner, 'doc:state', { sheetId, withState: false })).newer, false)
+  })
+
+  await t.test('an imported file with comments is version 7', async () => {
+    const doc = new Y.Doc()
+    doc.getXmlFragment('body').insert(0, [paragraph('One')])
+    doc.getMap('comments').set('abc', { parent: null, author: null, from: 'Alex', text: 'From the file', at: 0 })
+    const r = await call(owner, 'doc:import', { title: 'With a comment', update: b4a.toString(Y.encodeStateAsUpdate(doc), 'base64') })
+    doc.destroy()
+    assert.equal((await call(owner, 'doc:state', { sheetId: r.sheetId, withState: false })).version, 7)
+  })
+
   await t.test('renaming a document', async () => {
     await call(editor, 'file:setTitle', { sheetId, title: 'Meeting notes' })
     await waitFor('owner sees the title', async () => (await call(owner, 'doc:state', { sheetId })).title === 'Meeting notes')

@@ -26,6 +26,8 @@ import { call } from '../bridge.js'
 import { fileName, saveFile, isMobile } from '../save.js'
 import { preparePicture, wordPicture, toB64, fromB64, pdfPictures } from './pictures.js'
 import { toOdt, odtToHtml } from './odt.js'
+import { commentStart, commentEnd, commentAnchors, withoutComments, authorOf } from './commentMarks.js'
+import { threadsIn } from '../../shared/comments.js'
 import { PAGE_SIZES, MARGIN_MM, pageSizeOf } from './pageLayout.js'
 import * as fflate from 'fflate'
 
@@ -526,7 +528,7 @@ async function runColours (buf) {
   return out
 }
 
-const runText = (run) => run.children.filter((c) => c.type === 'text').map((c) => c.value).join('').replace(/\uE010/g, '')
+const runText = (run) => run.children.filter((c) => c.type === 'text').map((c) => c.value).join('').replace(/\uE010/g, '').replace(COMMENT_MARKERS, '')
 
 // mammoth's transformDocument: put the markers in. Colours are matched to a
 // paragraph's runs by their text; a paragraph whose runs do not line up keeps
@@ -701,6 +703,176 @@ export function splitBreaks (html) {
   return body.innerHTML
 }
 
+// --- comments (proposals/2026-12-04-document-comments.md) ---------------------
+
+// A comment's start and end in a file's text: \uE011 or \uE012, its key in
+// the file, \uE013. Put in before the file is read (a .docx's anchors before
+// mammoth, an .odt's annotations in odtToHtml) and turned into the comment
+// mark after (commentsFromMarkers).
+const COMMENT_MARKERS = /[\uE011\uE012][^\uE011\uE012\uE013]*\uE013/g
+const MAX_THREADS = 1000 // docModel.MAX_THREADS
+const COMMENT_MAX = 2000
+
+// A fresh thread or comment id (shared/ids.js makes the same shape).
+function newCommentId () {
+  const b = new Uint8Array(8)
+  globalThis.crypto.getRandomValues(b)
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+// Word's comments: word/comments.xml (author, date, text), replies and
+// resolved threads from word/commentsExtended.xml (by the paraId of each
+// comment's last paragraph). Each commentRangeStart and commentRangeEnd in
+// document.xml becomes a marker run; one outside a paragraph goes into the
+// next paragraph (a start) or the one before (an end). Returns { buf,
+// comments: [{ key, author, at, text, parentKey, done }] }.
+export async function markComments (buf) {
+  const zip = await JSZip.loadAsync(buf)
+  const file = zip.file('word/document.xml')
+  const list = zip.file('word/comments.xml')
+  if (!file || !list) return { buf, comments: [] }
+  const parse = (x) => new window.DOMParser().parseFromString(x, 'application/xml')
+  const textOf = (el) => {
+    let out = ''
+    const walk = (n) => {
+      for (const c of n.childNodes) {
+        if (c.nodeName === 'w:t') out += c.textContent
+        else if (c.nodeName === 'w:tab') out += '\t'
+        else if (c.nodeName === 'w:br') out += '\n'
+        else if (c.childNodes && c.childNodes.length) walk(c)
+      }
+    }
+    walk(el)
+    return out
+  }
+  const comments = []
+  const byPara = new Map()
+  for (const c of [...parse(await list.async('string')).getElementsByTagName('w:comment')]) {
+    const key = c.getAttribute('w:id')
+    if (key === null || !/^-?\d+$/.test(key)) continue
+    const paras = [...c.getElementsByTagName('w:p')]
+    const text = paras.map(textOf).join('\n').trim()
+    const at = Date.parse(c.getAttribute('w:date') || '')
+    const item = { key, author: (c.getAttribute('w:author') || '').trim(), at: Number.isFinite(at) ? at : 0, text, parentKey: null, done: false }
+    const last = paras[paras.length - 1]
+    const paraId = last && last.getAttribute('w14:paraId')
+    if (paraId) byPara.set(paraId.toUpperCase(), item)
+    comments.push(item)
+  }
+  const ext = zip.file('word/commentsExtended.xml')
+  if (ext) {
+    for (const e of [...parse(await ext.async('string')).getElementsByTagName('w15:commentEx')]) {
+      const item = byPara.get((e.getAttribute('w15:paraId') || '').toUpperCase())
+      if (!item) continue
+      const parent = byPara.get((e.getAttribute('w15:paraIdParent') || '').toUpperCase())
+      if (parent && parent !== item) item.parentKey = parent.key
+      if (e.getAttribute('w15:done') === '1') item.done = true
+    }
+  }
+  if (!comments.length) return { buf, comments }
+  let xml = await file.async('string')
+  const run = (text) => '<w:r><w:t xml:space="preserve">' + text + '</w:t></w:r>'
+  const edits = []
+  for (const m of xml.matchAll(/<w:commentRange(Start|End)\b[^>]*?w:id="(-?\d+)"[^>]*\/>/g)) {
+    const start = m[1] === 'Start'
+    const marker = run(start ? commentStart(m[2]) : commentEnd(m[2]))
+    const before = xml.slice(0, m.index)
+    const open = Math.max(before.lastIndexOf('<w:p>'), before.lastIndexOf('<w:p '))
+    edits.push({ from: m.index, to: m.index + m[0].length, text: '' })
+    if (open > before.lastIndexOf('</w:p>')) { edits[edits.length - 1].text = marker; continue }
+    if (start) {
+      const re = /<w:p[ >]/g
+      re.lastIndex = m.index
+      const next = re.exec(xml)
+      if (!next) continue
+      let at = xml.indexOf('>', next.index) + 1
+      if (xml.startsWith('<w:pPr', at)) at = xml.indexOf('</w:pPr>', at) + '</w:pPr>'.length
+      edits.push({ from: at, to: at, text: marker })
+    } else {
+      const at = before.lastIndexOf('</w:p>')
+      if (at >= 0) edits.push({ from: at, to: at, text: marker })
+    }
+  }
+  edits.sort((a, b) => b.from - a.from)
+  for (const e of edits) xml = xml.slice(0, e.from) + e.text + xml.slice(e.to)
+  zip.file('word/document.xml', xml)
+  return { buf: await zip.generateAsync({ type: 'arraybuffer' }), comments }
+}
+
+// The markers in the editor's JSON made comment marks, and the file's
+// comments made threads: { json, comments: [{ id, parent, from, text, at,
+// resolved }] } for jsonToUpdate. Replies take their thread's place; an
+// empty range (or one with no end) marks the word after it, and a thread
+// that marks no text goes on the document's first word.
+export function commentsFromMarkers (json, found) {
+  const byKey = new Map(found.map((c) => [String(c.key), c]))
+  const rootOf = (c) => { const seen = new Set(); while (c.parentKey !== null && byKey.has(String(c.parentKey)) && !seen.has(c)) { seen.add(c); c = byKey.get(String(c.parentKey)) } return c }
+  const roots = found.filter((c) => rootOf(c) === c && c.text).slice(0, MAX_THREADS)
+  const ids = new Map(roots.map((c) => [String(c.key), newCommentId()]))
+  // The text nodes in order (with the list each sits in), and where each
+  // marker falls among them.
+  const texts = []
+  const starts = new Map()
+  const ends = new Map()
+  const walk = (n) => {
+    if (!n.content) return n
+    const content = []
+    for (const c of n.content) {
+      if (c.type !== 'text') { content.push(walk(c)); continue }
+      for (const part of c.text.split(/([\uE011\uE012][^\uE011\uE012\uE013]*\uE013)/)) {
+        if (!part) continue
+        const key = part.slice(1, -1)
+        if (part[0] === '\uE011') { if (!starts.has(key)) starts.set(key, texts.length) } else if (part[0] === '\uE012') { if (!ends.has(key)) ends.set(key, texts.length) } else {
+          const t = { ...c, text: part }
+          content.push(t)
+          texts.push({ node: t, list: content })
+        }
+      }
+    }
+    return { ...n, content }
+  }
+  json = walk(json)
+  const add = (t, key) => { t.node.marks = [...(t.node.marks || []), { type: 'comment', attrs: { thread: ids.get(key) } }] }
+  // The first word of a text node, cut off as a node of its own.
+  const word = (t) => {
+    const w = /^\s*\S+/.exec(t.node.text)
+    if (w && w[0].length < t.node.text.length) {
+      const rest = { ...t.node, text: t.node.text.slice(w[0].length) }
+      t.list.splice(t.list.indexOf(t.node) + 1, 0, rest)
+      t.node.text = w[0]
+    }
+    return t
+  }
+  // Ranges first, then single words, which cut text nodes in two (the rest
+  // keeps the marks it had).
+  const placed = new Set()
+  const words = []
+  for (const key of ids.keys()) {
+    const from = starts.get(key)
+    if (from === undefined) continue
+    if (ends.has(key) && ends.get(key) > from) {
+      for (let i = from; i < ends.get(key); i++) add(texts[i], key)
+      placed.add(key)
+    } else if (texts[from]) words.push([key, from])
+  }
+  for (const [key, at] of words) { add(word(texts[at]), key); placed.add(key) }
+  const rest = [...ids.keys()].filter((k) => !placed.has(k))
+  const first = texts.find((t) => /\S/.test(t.node.text))
+  if (rest.length && first) {
+    const t = word(first)
+    for (const k of rest) add(t, k)
+  }
+  const comments = []
+  for (const c of found) {
+    const root = rootOf(c)
+    const thread = ids.get(String(root.key))
+    if (!thread || !c.text) continue
+    const id = root === c ? thread : newCommentId()
+    comments.push({ id, parent: root === c ? null : thread, from: c.author || 'Someone', text: c.text.slice(0, COMMENT_MAX), at: c.at || 0, resolved: root === c && !!c.done })
+  }
+  return { json, comments }
+}
+
 export function htmlToJson (html) {
   return generateJSON(html, documentExtensions())
 }
@@ -714,22 +886,26 @@ export function textToJson (text) {
   }
 }
 
-// A file's bytes to the editor's JSON. { json, dropped, pictures }: dropped
-// when some of its content had no place in a document; pictures are the ones
-// it carried, [{ ref: 'pending:<n>', mime, data (base64) }], each an image
-// node in the JSON.
+// A file's bytes to the editor's JSON. { json, dropped, pictures, comments }:
+// dropped when some of its content had no place in a document; pictures are
+// the ones it carried, [{ ref: 'pending:<n>', mime, data (base64) }], each an
+// image node in the JSON; comments those of a .docx or .odt
+// (commentsFromMarkers), whose text has the comment mark.
 export async function fileToJson (name, bytes) {
   const ext = (/\.([^.]+)$/.exec(String(name || '')) || [])[1].toLowerCase()
-  if (ext === 'txt') return { json: textToJson(new TextDecoder().decode(bytes)), dropped: false, pictures: [] }
+  if (ext === 'txt') return { json: textToJson(new TextDecoder().decode(bytes)), dropped: false, pictures: [], comments: [] }
   let html
   let styles = null
+  let found = []
   if (ext === 'docx') {
     await checkZip(bytes, 'This is not a Word file PearOffice can read.')
     const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
     // Colours are a nicety: a file whose XML we cannot read still imports.
     const colours = await runColours(buf).catch(() => [])
     styles = []
-    const withBreaks = await markPageBreaks(buf).catch(() => buf)
+    const marked = await markComments(buf).catch(() => ({ buf, comments: [] }))
+    found = marked.comments
+    const withBreaks = await markPageBreaks(marked.buf).catch(() => marked.buf)
     const out = await mammoth.convertToHtml({ arrayBuffer: withBreaks, buffer: withBreaks }, {
       styleMap: STYLE_MAP,
       transformDocument: markFormatting(colours, styles),
@@ -743,16 +919,17 @@ export async function fileToJson (name, bytes) {
     await checkZip(bytes, 'This is not an OpenDocument file PearOffice can read.')
     const odt = odtToHtml(fflate.unzipSync(bytes))
     const t = tidy(odt.html, null)
-    const json = htmlToJson(t.html)
-    eachNode(json, (n) => { if (n.type === 'text') n.text = n.text.replace(/\u00a0/g, ' ') })
-    return { json, dropped: t.dropped || odt.dropped, pictures: t.pictures }
+    const c = commentsFromMarkers(htmlToJson(t.html), odt.comments || [])
+    eachNode(c.json, (n) => { if (n.type === 'text') n.text = n.text.replace(/\u00a0/g, ' ') })
+    return { json: c.json, dropped: t.dropped || odt.dropped, pictures: t.pictures, comments: c.comments }
   } else if (ext === 'md' || ext === 'markdown') {
     html = marked.parse(new TextDecoder().decode(bytes).replace(/^\ufeff/, ''), { gfm: true, async: false })
   } else {
     html = new TextDecoder().decode(bytes)
   }
   const t = tidy(html, styles)
-  return { json: htmlToJson(ext === 'docx' ? splitBreaks(t.html) : t.html), dropped: t.dropped, pictures: t.pictures }
+  const c = commentsFromMarkers(htmlToJson(ext === 'docx' ? splitBreaks(t.html) : t.html), found)
+  return { json: c.json, dropped: t.dropped, pictures: t.pictures, comments: c.comments }
 }
 
 // Every node in the JSON, depth first.
@@ -766,11 +943,22 @@ function without (json, drop) {
   return { ...json, content: json.content.filter((n) => !drop(n)).map((n) => without(n, drop)) }
 }
 
-// The JSON as the first Yjs update of a document's body.
-export function jsonToUpdate (json) {
+// The JSON as the first Yjs update of a document's body, with its comments
+// (commentsFromMarkers) in the `comments` map: author null and `from`, the
+// name in the file (docModel.js).
+export function jsonToUpdate (json, comments = []) {
   const doc = new Y.Doc()
   try {
     prosemirrorJSONToYXmlFragment(getSchema(documentExtensions()), json, doc.getXmlFragment(FIELD))
+    if (comments.length) {
+      const map = doc.getMap('comments')
+      doc.transact(() => {
+        for (const c of comments) {
+          map.set(c.id, { parent: c.parent, author: null, from: c.from, text: c.text, at: c.at })
+          if (c.resolved) map.set(c.id + ':resolved', true)
+        }
+      })
+    }
     return Y.encodeStateAsUpdate(doc)
   } finally {
     doc.destroy()
@@ -795,7 +983,7 @@ export function docToJson (ydoc) {
 // Each picture is shrunk as an inserted one is (`prepare`), then stored once
 // the document exists; one that cannot be used is left out.
 export async function importDocument (bytes, name, { prepare = (b, mime) => preparePicture(new Blob([b], { type: mime }), mime) } = {}) {
-  const { json, dropped, pictures } = await fileToJson(name, bytes)
+  const { json, dropped, pictures, comments } = await fileToJson(name, bytes)
   const ready = new Map()
   let lost = false
   for (const p of pictures) {
@@ -808,7 +996,7 @@ export async function importDocument (bytes, name, { prepare = (b, mime) => prep
     n.attrs = { ...n.attrs, mime: p.mime, w: p.w, h: p.h }
   })
   const title = String(name || '').replace(/\.[^.]+$/, '') || 'Imported document'
-  const r = await call('doc:import', { title, update: toB64(jsonToUpdate(body)) })
+  const r = await call('doc:import', { title, update: toB64(jsonToUpdate(body, comments)) })
   for (const [ref, p] of ready) {
     try { await call('doc:addPicture', { sheetId: r.sheetId, bytes: toB64(p.bytes), mime: p.mime, width: p.w, height: p.h, replace: ref }) } catch { lost = true }
   }
@@ -1036,14 +1224,27 @@ function textRun (n, base) {
   return new D.TextRun(o)
 }
 
-// A block's text: runs, with links as Word hyperlinks.
-function runs (nodes, base = {}) {
+// A block's text: runs, with links as Word hyperlinks. `notes`
+// (docxComments) puts each comment's range around its text.
+function runs (nodes, base = {}, notes = null) {
   const out = []
   let link = null
   for (const n of nodes || []) {
     const href = n.type === 'text' && hasMark(n, 'link') ? markAttrs(n, 'link').href : null
     const run = n.type === 'hardBreak' ? new D.TextRun({ ...base, break: 1 }) : n.type === 'text' ? textRun(n, base) : null
     if (!run) continue
+    // A thread whose text was deleted: an empty range here.
+    const points = notes && notes.points.get(n)
+    if (points) { link = null; for (const id of points) out.push(new D.CommentRangeStart(id), new D.CommentRangeEnd(id), new D.TextRun({ children: [new D.CommentReference(id)] })) }
+    const opens = notes && notes.starts.get(n)
+    const closes = notes && notes.ends.get(n)
+    if (opens || closes) {
+      if (opens) for (const id of opens) out.push(new D.CommentRangeStart(id))
+      out.push(href ? new D.ExternalHyperlink({ link: href, children: [run] }) : run)
+      if (closes) for (const id of closes) out.push(new D.CommentRangeEnd(id), new D.TextRun({ children: [new D.CommentReference(id)] }))
+      link = null
+      continue
+    }
     if (href) {
       if (!link || link.href !== href) { link = { href, children: [] }; out.push(link) }
       link.children.push(run)
@@ -1057,7 +1258,7 @@ function runs (nodes, base = {}) {
 
 function paragraph (n, ctx, extra = {}, lead = []) {
   const a = n.attrs || {}
-  const opts = { children: [...lead, ...runs(n.content, ctx.run)], ...extra }
+  const opts = { children: [...lead, ...runs(n.content, ctx.run, ctx.notes)], ...extra }
   if (n.type === 'heading') opts.heading = HEADINGS[Math.max(1, Math.min(6, a.level || 1))]
   else if (a.blockStyle === 'title') opts.heading = D.HeadingLevel.TITLE
   else if (a.blockStyle === 'subtitle') opts.style = 'Subtitle'
@@ -1212,7 +1413,7 @@ function docxBlocks (nodes, ctx, out = []) {
           tableHeader: cells.length > 0 && cells.every((c) => c.type === 'tableHeader'),
           children: cells.map((cell) => {
             const ca = cell.attrs || {}
-            const children = docxBlocks(cell.content, { counter: ctx.counter, run: ctx.run, pictures: ctx.pictures, tight: true })
+            const children = docxBlocks(cell.content, { counter: ctx.counter, run: ctx.run, pictures: ctx.pictures, notes: ctx.notes, tight: true })
             return new D.TableCell({
               children: children.length ? children : [new D.Paragraph({ children: [] })],
               columnSpan: ca.colspan > 1 ? ca.colspan : undefined,
@@ -1240,12 +1441,67 @@ function levels (kind) {
   }))
 }
 
+const initialsOf = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('')
+
+// Comments for Word (proposals/2026-12-04-document-comments.md): each
+// thread a comment and its replies replies to it, numbered in order, with
+// where their ranges start and end (commentAnchors). A thread whose text was
+// deleted is an empty range at the document's first text. { notes,
+// comments } or null.
+function docxComments (json, threads, nameOf) {
+  if (!threads || !threads.length) return null
+  const { first, last, firstText } = commentAnchors(json)
+  const notes = { starts: new Map(), ends: new Map(), points: new Map() }
+  const push = (map, node, ids) => map.set(node, [...(map.get(node) || []), ...ids])
+  const comments = []
+  const one = (c, id, extra) => {
+    const author = authorOf(c, nameOf)
+    const text = c.deleted ? 'Comment deleted' : c.text || ''
+    comments.push({ id, author, initials: initialsOf(author), date: c.at ? new Date(c.at) : undefined, children: text.split('\n').map((line) => new D.Paragraph({ children: [new D.TextRun(line)] })), ...extra })
+  }
+  for (const t of threads) {
+    const from = first.get(t.id)
+    if (!from && !firstText) continue
+    const root = comments.length
+    one(t, root, t.resolved ? { resolved: true } : {})
+    const ids = [root]
+    for (const r of t.replies || []) { ids.push(comments.length); one(r, comments.length, { parentId: root, ...(t.resolved ? { resolved: true } : {}) }) }
+    if (from) { push(notes.starts, from, ids); push(notes.ends, last.get(t.id), [...ids].reverse()) } else push(notes.points, firstText, ids)
+  }
+  return comments.length ? { notes, comments } : null
+}
+
+// docx writes the done state only for files with replies
+// (commentsExtended.xml); for one without, it is added here, keyed by each
+// comment's paragraph id.
+async function addDone (bytes, done) {
+  const zip = await JSZip.loadAsync(bytes)
+  const xml = await zip.file('word/comments.xml').async('string')
+  const ex = []
+  for (const m of xml.matchAll(/<w:comment\b[^>]*w:id="(\d+)"[^>]*>([\s\S]*?)<\/w:comment>/g)) {
+    const ids = [...m[2].matchAll(/w14:paraId="([0-9A-Fa-f]{8})"/g)]
+    if (ids.length) ex.push('<w15:commentEx w15:paraId="' + ids[ids.length - 1][1] + '" w15:done="' + (done.has(Number(m[1])) ? '1' : '0') + '"/>')
+  }
+  zip.file('word/commentsExtended.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w15:commentsEx xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" mc:Ignorable="w15">' + ex.join('') + '</w15:commentsEx>')
+  const rels = 'word/_rels/document.xml.rels'
+  zip.file(rels, (await zip.file(rels).async('string')).replace('</Relationships>', '<Relationship Id="rIdCommentsEx" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/></Relationships>'))
+  const types = '[Content_Types].xml'
+  zip.file(types, (await zip.file(types).async('string')).replace('</Types>', '<Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/></Types>'))
+  return new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' }))
+}
+
 // The document as .docx bytes. `pictures`: ref -> { bytes, mime }, in a type
-// Word reads (wordPicture).
-export async function toDocx (json, title = '', pictures = new Map(), { pageSize = 'a4' } = {}) {
+// Word reads (wordPicture). `comments`: the threads (docModel.getComments)
+// and `nameOf`, a member's name from their key.
+export async function toDocx (json, title = '', pictures = new Map(), { pageSize = 'a4', comments = [], nameOf = () => '' } = {}) {
   json = flattenChips(json) // @ chips go out as text (extensions.js)
   const counter = { n: 0 }
-  const children = docxBlocks(json.content, { counter, run: {}, pictures })
+  const notes = docxComments(json, comments, nameOf)
+  // Without replies, docx leaves out the paragraph ids addDone needs unless
+  // each comment has a durable id.
+  const plain = notes && notes.comments.some((c) => c.resolved) && !notes.comments.some((c) => c.parentId !== undefined)
+  if (plain) notes.comments.forEach((c, i) => { c.durableId = (0x10000000 + i).toString(16).toUpperCase() })
+  const children = docxBlocks(json.content, { counter, run: {}, pictures, notes: notes && notes.notes })
   const heading = (size, extra = {}) => ({ run: { size, bold: true, font: FONT, color: '1F2420', ...extra }, paragraph: { spacing: { before: 360, after: 120 } } })
   const doc = new D.Document({
     title,
@@ -1266,12 +1522,14 @@ export async function toDocx (json, title = '', pictures = new Map(), { pageSize
       ]
     },
     numbering: { config: [{ reference: 'bullets', levels: levels('bullets') }, { reference: 'numbers', levels: levels('numbers') }] },
+    ...(notes ? { comments: { children: notes.comments } } : {}),
     sections: [{
       properties: { page: { size: { width: (PAGE_SIZES[pageSize] || PAGE_SIZES.a4).twips[0], height: (PAGE_SIZES[pageSize] || PAGE_SIZES.a4).twips[1] }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
       children: children.length ? children : [new D.Paragraph({ children: [] })]
     }]
   })
-  return new Uint8Array(await D.Packer.toArrayBuffer(doc))
+  const bytes = new Uint8Array(await D.Packer.toArrayBuffer(doc))
+  return plain ? addDone(bytes, new Set(notes.comments.filter((c) => c.resolved).map((c) => c.id))) : bytes
 }
 
 // --- printable page (PDF) -----------------------------------------------------
@@ -1303,7 +1561,7 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 // page (pageLayout.js). With `layout`, pictures not in `pictures` keep their
 // place as blank ones of the same shape (Show page breaks).
 export function toHtml (json, title = '', pictures = new Map(), { pageSize = 'a4', layout = false } = {}) {
-  json = flattenChips(json) // @ chips go out as text (extensions.js)
+  json = withoutComments(flattenChips(json)) // @ chips go out as text (extensions.js); comments not at all
   let body = generateHTML(json, documentExtensions())
   if (/<img/.test(body)) {
     const doc = new window.DOMParser().parseFromString('<body>' + body + '</body>', 'text/html')
@@ -1343,8 +1601,10 @@ export async function picturesOf (json, fetchPicture) {
 // Save the document as 'docx', 'odt', 'md', 'txt', 'pdf' or 'print' (print
 // on desktop only, as for sheets). A PDF's pictures follow `pdfLevel`
 // ('small', 'standard' or 'high', pictures.js PDF_LEVELS); printing uses 'high'.
-export async function exportDocument (ydoc, title, format, sheetId, pdfLevel = 'standard') {
+// .docx and .odt take the comments, their authors named by `nameOf`.
+export async function exportDocument (ydoc, title, format, sheetId, pdfLevel = 'standard', { nameOf = () => '' } = {}) {
   const json = docToJson(ydoc)
+  const comments = threadsIn(ydoc.getMap('comments')).sort((a, b) => a.at - b.at)
   const pageSize = pageSizeOf(ydoc)
   const name = fileName(title || 'Untitled document')
   if (format === 'txt') return saveFile(name + '.txt', 'text/plain', toText(json))
@@ -1352,9 +1612,9 @@ export async function exportDocument (ydoc, title, format, sheetId, pdfLevel = '
   const pictures = await picturesOf(json, async (a) => fromB64((await call('doc:picture', { sheetId, ref: a.ref, hash: a.hash })).data))
   if (format === 'docx') {
     for (const [ref, p] of pictures) pictures.set(ref, await wordPicture(p.bytes, p.mime).catch(() => p))
-    return saveFile(name + '.docx', DOCX, await toDocx(json, title, pictures, { pageSize }))
+    return saveFile(name + '.docx', DOCX, await toDocx(json, title, pictures, { pageSize, comments, nameOf }))
   }
-  if (format === 'odt') return saveFile(name + '.odt', 'application/vnd.oasis.opendocument.text', toOdt(json, title, pictures, { pageSize }))
+  if (format === 'odt') return saveFile(name + '.odt', 'application/vnd.oasis.opendocument.text', toOdt(json, title, pictures, { pageSize, comments, nameOf }))
   if (format === 'md') return saveFile(name + '.md', 'text/markdown', toMarkdown(json, pictures))
   await pdfPictures(pictures, format === 'print' ? 'high' : pdfLevel)
   return call(format === 'print' ? 'app:print' : 'app:savePdf', { html: toHtml(json, title, pictures, { pageSize }), name: name + '.pdf', paper: pageSize })

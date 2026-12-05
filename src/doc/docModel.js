@@ -10,21 +10,28 @@
 // proposals/2026-10-26-document-chips.md), the same way, and 4 dropdowns
 // (dropdown nodes and the `lists` map, proposals/2026-10-29-document-dropdowns.md),
 // 5 picture groups (pictureGroup nodes, proposals/2026-12-01-picture-snapping.md),
-// 6 page breaks (pageBreak nodes, proposals/2026-12-04-document-page-layout.md).
+// 6 page breaks (pageBreak nodes, proposals/2026-12-04-document-page-layout.md),
+// 7 comments (the `comments` map and the comment mark,
+// proposals/2026-12-04-document-comments.md).
 // VERSION is the newest this build knows.
 //
 // `meta.pageSize` is 'a4' or 'letter', the page PDF, printing and .docx and
 // .odt exports use; unset means the device's default (Letter in the US).
 
 const Y = require('yjs')
+const comments = require('../shared/comments')
 
-const VERSION = 6
+const VERSION = 7
 const FIRST_VERSION = 1
 const PICTURES_VERSION = 2
 const CHIPS_VERSION = 3
 const DROPDOWNS_VERSION = 4
 const PICTURE_GROUPS_VERSION = 5
 const PAGE_BREAKS_VERSION = 6
+const COMMENTS_VERSION = 7
+const COMMENTS = 'comments'
+const COMMENT_MARK = 'comment' // stored as comment--<hash> when marks overlap
+const MAX_THREADS = 1000
 const PAGE_BREAK = 'pageBreak'
 const FIELD = 'body'
 const IMAGE = 'image'
@@ -105,4 +112,88 @@ function plainText (doc) {
   return lines.join('\n')
 }
 
-module.exports = { VERSION, FIRST_VERSION, PICTURES_VERSION, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, PAGE_BREAK, FIELD, IMAGE, capture, initDoc, body, version, raiseVersion, images, hasNode, plainText }
+// Comments (proposals/2026-12-04-document-comments.md) in the root map
+// `comments`, the same shape as a sheet's without the cell
+// (src/shared/comments.js). An imported comment has author null and `from`,
+// the name in the file. The text a thread is about carries the `comment`
+// mark with its id (`thread`), which only the editor sees; a thread whose
+// text was all deleted stays. The first thread moves the document to
+// version 7. `id` is a fresh id from the caller.
+function addComment (doc, { id, parent = null, author, text, at }) {
+  const map = doc.getMap(COMMENTS)
+  if (parent) comments.rootOf(map, parent)
+  else if (comments.threadCount(map) >= MAX_THREADS) throw new Error('This document has as many comments as it can hold (' + MAX_THREADS + ')')
+  const value = comments.newComment({ parent, author, text, at })
+  return capture(doc, () => {
+    map.set(id, value)
+    if (!parent) raiseVersion(doc, COMMENTS_VERSION)
+  })
+}
+
+function editComment (doc, id, author, text, at) {
+  const map = doc.getMap(COMMENTS)
+  comments.ownIn(map, id, author)
+  return capture(doc, () => comments.editIn(map, id, author, text, at))
+}
+
+// Returns { update, gone }: gone when the whole thread went.
+function deleteComment (doc, id, author) {
+  const map = doc.getMap(COMMENTS)
+  comments.ownIn(map, id, author)
+  let gone = false
+  const update = capture(doc, () => { gone = comments.deleteIn(map, id, author) })
+  return { update, gone }
+}
+
+function resolveComment (doc, id, resolved) {
+  const map = doc.getMap(COMMENTS)
+  const c = map.get(id)
+  if (!c || typeof c !== 'object' || c.parent) throw new Error('No such thread')
+  return capture(doc, () => comments.resolveIn(map, id, resolved))
+}
+
+// The threads, unsorted (the editor puts them in text order).
+function getComments (doc) {
+  return comments.threadsIn(doc.getMap(COMMENTS))
+}
+
+function hasComments (doc) {
+  return comments.threadCount(doc.getMap(COMMENTS)) > 0
+}
+
+const isCommentKey = (k) => k === COMMENT_MARK || k.startsWith(COMMENT_MARK + '--')
+
+// Every thread id the body's comment marks name.
+function commentMarks (doc) {
+  const out = new Set()
+  eachText(body(doc), (t) => {
+    for (const d of t.toDelta()) for (const [k, v] of Object.entries(d.attributes || {})) if (isCommentKey(k) && v && v.thread) out.add(v.thread)
+  })
+  return out
+}
+
+// No comments and no comment marks (a file made from a template). Call
+// inside a transaction.
+function dropComments (doc) {
+  const map = doc.getMap(COMMENTS)
+  for (const k of [...map.keys()]) map.delete(k)
+  eachText(body(doc), (t) => {
+    let at = 0
+    for (const d of t.toDelta()) {
+      const n = typeof d.insert === 'string' ? d.insert.length : 1
+      const off = {}
+      for (const k of Object.keys(d.attributes || {})) if (isCommentKey(k)) off[k] = null
+      if (Object.keys(off).length) t.format(at, n, off)
+      at += n
+    }
+  })
+}
+
+function eachText (node, fn) {
+  for (const child of node.toArray()) {
+    if (child instanceof Y.XmlText) fn(child)
+    else if (child instanceof Y.XmlElement) eachText(child, fn)
+  }
+}
+
+module.exports = { VERSION, FIRST_VERSION, PICTURES_VERSION, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, COMMENTS_VERSION, COMMENTS, COMMENT_MARK, MAX_THREADS, PAGE_BREAK, FIELD, IMAGE, capture, initDoc, body, version, raiseVersion, images, hasNode, plainText, addComment, editComment, deleteComment, resolveComment, getComments, hasComments, commentMarks, dropComments, isCommentKey }

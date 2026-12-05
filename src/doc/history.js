@@ -97,4 +97,44 @@ function restoreInto (target, source, { arrays = [] } = {}) {
   })
 }
 
-module.exports = { versions, stateAt, restoreInto, order, PAUSE_MS, LONGEST_MS }
+// A document's edits without those that only add, change or resolve
+// comments (proposals/2026-12-04-document-comments.md): they are not
+// versions of the text. Replays every edit once to see what each changed:
+// only the `comments` map, the comment mark on text or the schema version.
+const isCommentKey = (k) => k === 'comment' || k.startsWith('comment--')
+function textEdits (edits) {
+  const doc = new Y.Doc()
+  const out = []
+  try {
+    let other = false
+    const body = doc.getXmlFragment('body')
+    body.observeDeep((events) => {
+      for (const ev of events) {
+        if (ev.keys.size) { other = true; continue }
+        const text = ev.target instanceof Y.XmlText
+        for (const d of ev.delta) {
+          if (d.insert !== undefined || d.delete !== undefined) { other = true; break }
+          if (d.attributes && (!text || Object.keys(d.attributes).some((k) => !isCommentKey(k)))) { other = true; break }
+        }
+      }
+    })
+    doc.on('afterTransaction', (tr) => {
+      for (const [type, keys] of tr.changed) {
+        if (type === doc.share.get('comments')) continue
+        if (type === doc.share.get('meta') && [...keys].every((k) => k === 'version')) continue
+        if (type === body || type._item) continue // the body: its events above
+        other = true
+      }
+    })
+    for (const e of [...edits].sort(order)) {
+      other = false
+      try { Y.applyUpdate(doc, b4a.from(e.data, 'base64')) } catch { other = true }
+      if (other) out.push(e)
+    }
+    return out
+  } finally {
+    doc.destroy()
+  }
+}
+
+module.exports = { versions, stateAt, restoreInto, textEdits, order, PAUSE_MS, LONGEST_MS }

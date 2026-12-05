@@ -18,6 +18,8 @@
 
 const Y = require('yjs')
 const { newId } = require('../shared/ids')
+const comments = require('../shared/comments')
+const docModel = require('../doc/docModel')
 const { isPearcalLink } = require('../shared/pearcal')
 const refs = require('./refs')
 const { numToCol } = require('./a1')
@@ -830,16 +832,8 @@ function getHidden (doc, tabId) {
 
 // Comments (proposals/2026-10-04-sheet-tools.md), in the root map
 // comments:<tabId>: id -> { row, col (ids), parent, author, text, at,
-// edited, deleted }, and "<id>:resolved" -> true for a resolved thread (a
-// key of its own, so resolving never overwrites an edit made at the same
-// time). A thread is a comment with no parent and its replies. Authors may
-// change or delete only their own.
-const COMMENT_MAX = 2000
-const commentText = (text) => {
-  const t = String(text || '').trim()
-  if (!t) throw new Error('A comment needs some text')
-  return t.slice(0, COMMENT_MAX)
-}
+// edited, deleted }, and "<id>:resolved" -> true for a resolved thread. The
+// map's rules are shared with documents (src/shared/comments.js).
 
 function addComment (doc, tabId, { row, col, parent = null, author, text, at }) {
   const map = doc.getMap('comments:' + tabId)
@@ -847,47 +841,35 @@ function addComment (doc, tabId, { row, col, parent = null, author, text, at }) 
   let rowId = t.get('rows').get(row - 1)
   let colId = t.get('cols').get(col - 1)
   if (parent) {
-    const root = map.get(parent)
-    if (!root || root.parent) throw new Error('No such comment')
+    const root = comments.rootOf(map, parent)
     rowId = root.row
     colId = root.col
   }
   if (!rowId || !colId) throw new Error('No such cell')
   const id = newId()
-  const update = capture(doc, () => {
-    map.set(id, { row: rowId, col: colId, parent: parent || null, author: String(author), text: commentText(text), at: Number(at) || 0 })
-  })
+  const value = comments.newComment({ parent, author: String(author), text, at, where: { row: rowId, col: colId } })
+  const update = capture(doc, () => map.set(id, value))
   return { id, update }
 }
 
-function ownComment (doc, tabId, id, author) {
-  const c = doc.getMap('comments:' + tabId).get(id)
-  if (!c || c.deleted) throw new Error('No such comment')
-  if (c.author !== author) throw new Error('Only the person who wrote a comment can change it')
-  return c
-}
-
 function editComment (doc, tabId, id, author, text, at) {
-  const c = ownComment(doc, tabId, id, author)
-  return capture(doc, () => doc.getMap('comments:' + tabId).set(id, { ...c, text: commentText(text), edited: Number(at) || 0 }))
+  const map = doc.getMap('comments:' + tabId)
+  comments.ownIn(map, id, author)
+  return capture(doc, () => comments.editIn(map, id, author, text, at))
 }
 
 // A thread that still has replies keeps its first comment as "deleted".
 function deleteComment (doc, tabId, id, author) {
-  const c = ownComment(doc, tabId, id, author)
   const map = doc.getMap('comments:' + tabId)
-  const replies = !c.parent && [...map.values()].some((x) => x && x.parent === id && !x.deleted)
-  return capture(doc, () => {
-    if (replies) map.set(id, { ...c, text: '', deleted: true })
-    else { map.delete(id); if (map.has(id + ':resolved')) map.delete(id + ':resolved') }
-  })
+  comments.ownIn(map, id, author)
+  return capture(doc, () => comments.deleteIn(map, id, author))
 }
 
 function resolveComment (doc, tabId, id, resolved) {
   const map = doc.getMap('comments:' + tabId)
   const c = map.get(id)
   if (!c || c.parent) throw new Error('No such thread')
-  return capture(doc, () => { if (resolved) map.set(id + ':resolved', true); else if (map.has(id + ':resolved')) map.delete(id + ':resolved') })
+  return capture(doc, () => comments.resolveIn(map, id, resolved))
 }
 
 // The tab's threads: [{ id, row, col, author, text, at, edited, deleted,
@@ -900,25 +882,11 @@ function getComments (doc, tabId) {
   const t = tabMap(doc, tabId)
   const rowAt = new Map(t.get('rows').toArray().map((id, i) => [id, i + 1]))
   const colAt = new Map(t.get('cols').toArray().map((id, i) => [id, i + 1]))
-  const roots = new Map()
-  const replies = []
-  for (const [id, c] of map.entries()) {
-    if (id.includes(':') || !c || typeof c !== 'object') continue
-    if (c.parent) { replies.push({ id, ...c }); continue }
+  return comments.threadsIn(map, (c) => {
     const row = rowAt.get(c.row)
     const col = colAt.get(c.col)
-    if (!row || !col) continue
-    roots.set(id, { id, row, col, author: c.author, text: c.text, at: c.at, edited: c.edited || null, deleted: !!c.deleted, resolved: map.get(id + ':resolved') === true, replies: [] })
-  }
-  for (const r of replies) {
-    const root = roots.get(r.parent)
-    if (root && !r.deleted) root.replies.push({ id: r.id, author: r.author, text: r.text, at: r.at, edited: r.edited || null })
-  }
-  const order = (a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)
-  return [...roots.values()]
-    .filter((x) => !x.deleted || x.replies.length)
-    .map((x) => ({ ...x, replies: x.replies.sort(order) }))
-    .sort((a, b) => a.row - b.row || a.col - b.col || order(a, b))
+    return row && col ? { row, col } : null
+  }).sort((a, b) => a.row - b.row || a.col - b.col || comments.byTime(a, b))
 }
 
 // Data validation (proposals/2026-10-04-sheet-tools.md), in the root map
@@ -1444,6 +1412,8 @@ function templateState (doc) {
     Y.applyUpdate(scratch, Y.encodeStateAsUpdate(doc))
     scratch.transact(() => {
       scratch.getMap('meta').delete('template')
+      // A document's comments and the marks on its text too.
+      if (scratch.getMap('meta').get('kind') === 'doc') docModel.dropComments(scratch)
       for (const name of [...scratch.share.keys()]) {
         if (!name.startsWith('comments:')) continue
         const map = scratch.getMap(name)

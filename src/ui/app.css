@@ -732,7 +732,7 @@ h1, h2, h3, .brand, .new-sheet, .sheet-link.active, .empty h1, .title, .tab.acti
 .comment-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .comment-head .muted { margin: 0; font-size: 12px; }
 .comment-tools { margin-left: auto; display: flex; gap: 2px; }
-.panel .comment-tools .icon-button { border: 0; background: none; padding: 4px; width: auto; height: auto; color: var(--muted); }
+.panel .comment-tools .icon-button, .doc-comments .comment-tools .icon-button { border: 0; background: none; padding: 4px; width: auto; height: auto; color: var(--muted); }
 .comment-text { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .panel textarea { width: 100%; box-sizing: border-box; }
 
@@ -893,6 +893,35 @@ h1, h2, h3, .brand, .new-sheet, .sheet-link.active, .empty h1, .title, .tab.acti
 .panel .outline-item.on { background: var(--pear-soft); }
 .panel .outline-item.level-2 { padding-left: 28px; }
 .panel .outline-item.level-3 { padding-left: 44px; }
+/* Comments (src/ui/doc/DocComments.jsx, commentMarks.js): the highlight on the
+   text, the panel on the right on desktop, a sheet on phones. */
+.doc-comment { background: rgb(250 204 21 / 0.28); border-bottom: 2px solid rgb(234 179 8 / 0.7); cursor: pointer; }
+.doc-comment.on { background: rgb(250 204 21 / 0.6); border-bottom-color: rgb(202 138 4); }
+.doc-comment.draft { cursor: text; }
+.doc-comments { flex: none; width: 300px; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+.doc-comments header { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; padding: 8px 8px 4px; }
+.doc-comments h2 { grid-column: 2; margin: 0; font-size: 14px; font-weight: 600; text-align: center; }
+.doc-comments .close { grid-column: 3; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.doc-comments .close:hover { background: var(--head); color: var(--ink); }
+.doc-show-resolved { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; padding: 0 12px 6px; }
+.doc-comments-list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 16px; display: flex; flex-direction: column; gap: 8px; }
+.doc-comments-empty { margin: 8px 6px; font-size: 13px; text-align: center; }
+.doc-thread { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--panel); cursor: pointer; display: flex; flex-direction: column; gap: 8px; }
+.doc-thread:hover { border-color: var(--line-strong); }
+.doc-thread.on { cursor: auto; border-color: rgb(202 138 4); box-shadow: 0 2px 10px rgb(0 0 0 / 0.08); }
+.doc-thread.draft { cursor: auto; border-color: rgb(202 138 4); }
+.doc-thread.resolved { opacity: 0.75; }
+.doc-thread textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.doc-thread .comment-list { max-height: none; overflow: visible; }
+.doc-thread-quote { margin: 0; padding-left: 8px; border-left: 3px solid rgb(234 179 8); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.doc-thread-quote.gone { font-style: italic; border-left-color: var(--line-strong); }
+.doc-thread-reply { display: flex; flex-direction: column; gap: 6px; }
+.doc-thread-reply .muted { margin: 0; font-size: 12px; }
+.doc-thread .row { display: flex; gap: 6px; align-items: center; }
+.doc-thread .row.end { justify-content: flex-end; }
+.doc-comments-sheet .doc-thread { cursor: pointer; }
+.doc-comments-sheet .doc-thread.draft { border: 0; padding: 0; }
+.doc-comments-sheet textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .doc-toast { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 15; max-width: calc(100% - 32px); background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; font-size: 13px; text-align: center; box-shadow: 0 6px 20px rgb(0 0 0 / 0.2); }
 .doc-footer { display: flex; justify-content: center; gap: 18px; padding: 4px 14px; font-size: 12px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) {

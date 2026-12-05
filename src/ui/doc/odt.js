@@ -9,6 +9,7 @@
 import * as fflate from 'fflate'
 import { okLink } from '../../shared/links.js'
 import { flattenChips } from './extensions.js'
+import { commentStart, commentEnd, commentAnchors, authorOf } from './commentMarks.js'
 import { PAGE_SIZES, MARGIN_MM } from './pageLayout.js'
 import { normalize, cropEdges, groupBoxes, fitInside } from './pictureGroup.js'
 
@@ -74,7 +75,39 @@ function textXml (t) {
   return out
 }
 
-function createWriter (pictures, pageCm = PAGE_CM) {
+// Comments as LibreOffice's annotations (proposals/2026-12-04-document-comments.md):
+// a thread's annotation where its text starts and annotation-end where it
+// ends, each reply an annotation after that naming its thread
+// (loext:parent-name). A thread whose text was deleted is an annotation at
+// the start. .odt has no resolved state. Returns { before, after } maps of
+// text node -> XML, or null.
+function odtComments (json, threads, nameOf) {
+  if (!threads || !threads.length) return null
+  const { first, last, firstText } = commentAnchors(json)
+  const before = new Map()
+  const after = new Map()
+  const add = (map, node, xml) => map.set(node, (map.get(node) || '') + xml)
+  const note = (c, name, parent) => {
+    const text = c.deleted ? 'Comment deleted' : c.text || ''
+    return '<office:annotation' + (name ? ' office:name="' + name + '"' : '') + (parent ? ' loext:parent-name="' + parent + '"' : '') + '><dc:creator>' + esc(authorOf(c, nameOf)) + '</dc:creator>' +
+      (c.at ? '<dc:date>' + new Date(c.at).toISOString().replace(/Z$/, '') + '</dc:date>' : '') +
+      text.split('\n').map((line) => '<text:p>' + textXml(line) + '</text:p>').join('') + '</office:annotation>'
+  }
+  threads.forEach((t, i) => {
+    const name = '__Annotation__' + (i + 1)
+    const from = first.get(t.id)
+    const node = from || firstText
+    if (!node) return
+    const replies = (t.replies || []).map((r, k) => note(r, name + '_' + (k + 1), name)).join('')
+    if (from) {
+      add(before, from, note(t, name))
+      add(after, last.get(t.id), '<office:annotation-end office:name="' + name + '"/>' + replies)
+    } else add(before, node, note(t, name) + replies)
+  })
+  return { before, after }
+}
+
+function createWriter (pictures, pageCm = PAGE_CM, notes = null) {
   const auto = new Map() // key -> [name, xml]
   const files = {}
   let pictureNo = 0
@@ -98,7 +131,9 @@ function createWriter (pictures, pageCm = PAGE_CM) {
       let run = textXml(n.text)
       if (all) run = '<text:span text:style-name="' + textStyle(all) + '">' + run + '</text:span>'
       if (href) run = '<text:a xlink:type="simple" xlink:href="' + esc(href) + '">' + run + '</text:a>'
+      out += (notes && notes.before.get(n)) || ''
       out += run
+      out += (notes && notes.after.get(n)) || ''
     }
     return out
   }
@@ -315,10 +350,10 @@ const stylesXml = ([w, h]) => '<?xml version="1.0" encoding="UTF-8"?>\n<office:d
 
 // The document as .odt bytes on an A4 or Letter page (pageLayout.js).
 // pictures: ref -> { bytes, mime }.
-export function toOdt (json, title = '', pictures = new Map(), { pageSize = 'a4' } = {}) {
+export function toOdt (json, title = '', pictures = new Map(), { pageSize = 'a4', comments = [], nameOf = () => '' } = {}) {
   json = flattenChips(json) // @ chips go out as text (extensions.js)
   const mm = (PAGE_SIZES[pageSize] || PAGE_SIZES.a4).mm
-  const w = createWriter(pictures, (mm[0] - 2 * MARGIN_MM) / 10)
+  const w = createWriter(pictures, (mm[0] - 2 * MARGIN_MM) / 10, odtComments(json, comments, nameOf))
   const body = w.blocks(json.content) || '<text:p text:style-name="Standard"/>'
   const content = '<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content ' + NS + ' office:version="1.3">' +
     '<office:automatic-styles>' + w.automaticStyles() + '</office:automatic-styles>' +
@@ -466,6 +501,26 @@ export function odtToHtml (files) {
     return joinLooks(parts)
   }
 
+  // Comments (proposals/2026-12-04-document-comments.md): each annotation
+  // becomes a start marker and its annotation-end an end marker
+  // (docFiles.js, commentsFromMarkers); one with no end marks the word
+  // after it. A reply names its thread in loext:parent-name.
+  const notes = []
+  const noteKeys = new Map() // office:name -> key
+  const ended = new Set([...content.getElementsByTagName('office:annotation-end')].map((e) => e.getAttribute('office:name')))
+  const annotation = (el) => {
+    const key = String(notes.length)
+    const name = el.getAttribute('office:name')
+    if (name) noteKeys.set(name, key)
+    const by = el.getElementsByTagName('dc:creator')[0]
+    const date = el.getElementsByTagName('dc:date')[0]
+    const at = date ? Date.parse(date.textContent) : NaN
+    const paras = [...el.childNodes].filter((c) => c.nodeName === 'text:p' || c.nodeName === 'text:list')
+    const parent = el.getAttribute('loext:parent-name')
+    notes.push({ key, author: by ? by.textContent.trim() : '', at: Number.isFinite(at) ? at : 0, text: paras.map((p) => p.textContent).join('\n').trim(), parentKey: parent && noteKeys.has(parent) ? noteKeys.get(parent) : null, done: el.getAttribute('loext:resolved') === 'true' })
+    return commentStart(key) + (name && ended.has(name) ? '' : commentEnd(key))
+  }
+
   let dropped = false
   const picture = (frame, link) => {
     const img = frame.getElementsByTagName('draw:image')[0]
@@ -504,7 +559,9 @@ export function odtToHtml (files) {
           else out += inline(c, pics)
           break
         }
-        case 'text:note': case 'office:annotation': case 'office:annotation-end': dropped = dropped || c.nodeName === 'text:note'; break
+        case 'office:annotation': out += annotation(c); break
+        case 'office:annotation-end': if (noteKeys.has(c.getAttribute('office:name'))) out += commentEnd(noteKeys.get(c.getAttribute('office:name'))); break
+        case 'text:note': dropped = true; break
         case 'text:bookmark': case 'text:bookmark-start': case 'text:bookmark-end': case 'text:soft-page-break': break
         default: out += inline(c, pics)
       }
@@ -600,5 +657,5 @@ export function odtToHtml (files) {
   // Runs of code and quote paragraphs become one <pre> and one <blockquote>.
   html = html.replace(/(?:\u0000pre([\s\S]*?)\u0000)+/g, (run) => '<pre><code>' + run.split('\u0000').filter((s) => s.startsWith('pre')).map((s) => s.slice(3)).join('\n') + '</code></pre>')
   html = html.replace(/(?:\u0001quote([\s\S]*?)\u0001)+/g, (run) => '<blockquote>' + run.split('\u0001').filter((s) => s.startsWith('quote')).map((s) => s.slice(5)).join('') + '</blockquote>')
-  return { html, dropped }
+  return { html, dropped, comments: notes }
 }
