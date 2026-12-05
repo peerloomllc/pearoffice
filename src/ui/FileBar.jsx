@@ -65,6 +65,7 @@ export function FileBar ({ sheetId, noun, title, myRole, frozen, canEdit, badge,
           aria-label={noun[0].toUpperCase() + noun.slice(1) + ' title'}
           defaultValue={title}
           key={title}
+          title={title}
           readOnly={!canEdit}
           onBlur={(e) => { if (e.target.value !== title) rename(e.target.value) }}
           onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur() }}

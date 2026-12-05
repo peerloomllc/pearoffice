@@ -547,7 +547,7 @@ export function App () {
     <button
       key={s.sheetId}
       className={'sheet-link' + (s.sheetId === current ? ' active' : '') + (s.joining ? ' joining' : '') + (s.waiting ? ' waiting' : '') + (s.removed ? ' removed' : '')}
-      title={s.waiting ? 'Waiting for someone in this file to come online' : s.removed ? 'You were removed from this file' : undefined}
+      title={s.waiting ? 'Waiting for someone in this file to come online' : s.removed ? 'You were removed from this file' : (s.title || untitled(s.kind))}
       onClick={() => (s.waiting ? setWaitingJoin(s.sheetId) : setCurrent(s.sheetId))}
       onAuxClick={(e) => { if (e.button === 1 && desktop && !s.waiting && !s.removed && !s.joining && !s.recovery) { e.preventDefault(); openWindow(s.sheetId) } }}
       onContextMenu={desktop && !s.waiting && !s.removed && !s.joining ? (e) => { e.preventDefault(); setCardMenu({ x: e.clientX, y: e.clientY, pointer: true, file: s }) } : undefined}
@@ -618,7 +618,7 @@ export function App () {
                 <button className='sheet-link folder-link' aria-expanded={shown} {...(desktop ? dropTarget(placeFile, fd.id) : {})} onClick={() => toggleSide(fd.id)}>
                   <CaretRight className='side-caret' size={14} aria-hidden='true' />
                   <FolderSimple size={18} weight='duotone' aria-hidden='true' />
-                  <span className='sheet-title'>{fd.name}</span>
+                  <span className='sheet-title' title={fd.name}>{fd.name}</span>
                   <span className='folder-count'>{inside.length}</span>
                 </button>
                 {/* Always drawn, so opening and closing can slide. */}
