@@ -11,6 +11,7 @@ import { MemberAvatar } from './Avatar.jsx'
 import { fromB64 } from './doc/pictures.js'
 import { docToJson } from './doc/docFiles.js'
 import { diffVersions } from './doc/versionDiff.js'
+import { keepThreadsAfter } from './doc/commentMarks.js'
 import { colName } from './sheet/a1.js'
 import slidesModel from '../slides/slidesModel.js'
 import { themeFor } from './slides/themes.js'
@@ -128,7 +129,9 @@ export function History ({ kind = 'doc', sheetId, members, canEdit, editor, phon
     const msg = 'Restored the version from ' + when(v.to) + '.'
     if (kind === 'doc') {
       if (!editor) return
+      const before = editor.state.doc
       editor.chain().setContent(shown.json, { emitUpdate: true }).run()
+      keepThreadsAfter(editor, before) // threads made after this version keep their text marked
       onClose(msg)
       return
     }

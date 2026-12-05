@@ -1,6 +1,6 @@
 // Desktop toolbars keep to one row: tools that do not fit are hidden and a
 // More tools button at the end shows them all, wrapping onto more rows.
-// An item with the class `tool-keep` (Present) always stays. Phones keep
+// An item with the class `tool-keep` (Present, a document's Comment) always stays. Phones keep
 // their one scrolling row; there the bar gets `data-fade-start` and
 // `data-fade-end` while more tools lie past that edge, for a fade.
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'

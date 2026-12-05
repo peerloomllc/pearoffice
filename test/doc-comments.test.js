@@ -147,6 +147,38 @@ test('two threads on the same words both keep their mark, through Yjs and back',
   copy.destroy()
 })
 
+test('restoring an old version keeps the marks of threads made after it', async () => {
+  const { lostThreadRanges } = await import(ui('commentMarks.js'))
+  const { documentExtensions } = await import(ui('extensions.js'))
+  const { getSchema } = await import('@tiptap/core')
+  const schema = getSchema(documentExtensions())
+  const c = (thread) => [{ type: 'comment', attrs: { thread } }]
+  // Now: "red" twice, the second one commented (A), "blue sky" over two
+  // words (B), "gone" (C) and an old thread (D) the old version has too.
+  const now = schema.nodeFromJSON({
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'red and ' }, { type: 'text', text: 'red', marks: c('A') }, { type: 'text', text: ' again' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'blue sky', marks: c('B') }, { type: 'text', text: ' and ' }, { type: 'text', text: 'gone', marks: c('C') }, { type: 'text', text: ' old', marks: c('D') }] }
+    ]
+  })
+  // The old version: same words, a word changed, no "gone", D still marked.
+  const old = schema.nodeFromJSON({
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'red but red again' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'blue sky and', marks: [] }, { type: 'text', text: ' old', marks: c('D') }] }
+    ]
+  })
+  const got = lostThreadRanges(now, old, new Set(['A', 'B', 'C', 'D']))
+  const words = got.map((r) => [r.thread, old.textBetween(r.from, r.to), r.from])
+  // A goes on the nearer "red" (the second), B on "blue sky", C nowhere, D left alone.
+  assert.deepEqual(words.map((w) => w.slice(0, 2)), [['A', 'red'], ['B', 'blue sky']])
+  assert.equal(words[0][2] > 4, true)
+  // A thread that was deleted is not marked again.
+  assert.deepEqual(lostThreadRanges(now, old, new Set(['B'])).map((r) => r.thread), ['B'])
+})
+
 test('version history leaves out edits that only add, change or resolve comments', async () => {
   const f = await load()
   const doc = new Y.Doc()

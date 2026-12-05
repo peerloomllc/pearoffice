@@ -848,7 +848,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         {btn('Increase indent (Tab)', TextIndent, undefined, () => indent(editor))}
         <span className='sep' />
         {btn('Link (Ctrl+K)', LinkSimple, s.link, () => setLinking(linking === null ? s.href : null))}
-        {btn('Comment (Ctrl+Alt+M)', ChatCircleText, undefined, startComment, { className: 'comment-button', disabled: s.empty })}
+        {btn('Comment (Ctrl+Alt+M)', ChatCircleText, undefined, startComment, { className: 'comment-button tool-keep', disabled: s.empty })}
         {btn('Quote', Quotes, s.quote, () => editor.chain().focus().toggleBlockquote().run())}
         {btn('Code block', CodeBlock, s.code, () => editor.chain().focus().toggleCodeBlock().run())}
         {btn('Horizontal line', Minus, undefined, () => editor.chain().focus().setHorizontalRule().run())}

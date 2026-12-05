@@ -331,6 +331,8 @@ module.exports = async function docs (t) {
   const [w0, h0] = t.win.getContentSize()
   t.win.setContentSize(960, h0)
   await waitFor('one row', `${moreShown} && ${barH} < 50 && !!document.querySelector('.doc-tools [data-tool-hidden]')`)
+  // Comment stays on the row.
+  await waitFor('comment kept', "document.querySelector('.doc-tools .comment-button').offsetParent !== null && !document.querySelector('.doc-tools .comment-button').hasAttribute('data-tool-hidden')")
   await js("document.querySelector('.doc-tools .tool-more').click()")
   await waitFor('all tools', `${barH} > 60 && !document.querySelector('.doc-tools [data-tool-hidden]') && !!document.querySelector('.doc-tools .outline-button')`)
   await js("document.querySelector('.doc-tools .tool-more').click()")
