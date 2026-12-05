@@ -17,17 +17,25 @@ function setup () {
   return { base, appData, def, pointer: df.pointerPath(appData), done: () => fs.rmSync(base, { recursive: true, force: true }) }
 }
 
+// A start as the app runs it: a waiting move is run (desktop/moving.js does
+// it with a window), then the lock let go.
+async function start (t) {
+  const r = df.resolveDataRoot({ pointerFile: t.pointer, defaultRoot: t.def })
+  if (!r.pending) return r
+  try { return await df.finishMove(r.pending, { pointerFile: t.pointer, defaultRoot: t.def }) } finally { r.unlock() }
+}
+
 test('no pointer: the default folder', () => {
   const t = setup()
   assert.deepEqual(df.resolveDataRoot({ pointerFile: t.pointer, defaultRoot: t.def }), { root: t.def })
   t.done()
 })
 
-test('a waiting move copies everything, then removes the old files but keeps the pointer', () => {
+test('a waiting move copies everything, then removes the old files but keeps the pointer', async () => {
   const t = setup()
   const to = path.join(t.base, 'D', 'PearOffice Data')
   df.writePointer(t.pointer, { path: to, moveFrom: t.def })
-  const r = df.resolveDataRoot({ pointerFile: t.pointer, defaultRoot: t.def })
+  const r = await start(t)
   assert.equal(r.root, to)
   assert.equal(r.moved, true)
   assert.equal(fs.readFileSync(path.join(to, 'data', 'store', 'core')).length, 5000)
@@ -36,17 +44,17 @@ test('a waiting move copies everything, then removes the old files but keeps the
   assert.deepEqual(fs.readdirSync(t.def), [df.POINTER_NAME], 'only the pointer is left in AppData')
   assert.deepEqual(df.readPointer(t.pointer), { path: to })
   // The next start uses it without moving again.
-  assert.deepEqual(df.resolveDataRoot({ pointerFile: t.pointer, defaultRoot: t.def }), { root: to })
+  assert.deepEqual(await start(t), { root: to })
   t.done()
 })
 
-test('moving back to the default folder clears the pointer', () => {
+test('moving back to the default folder clears the pointer', async () => {
   const t = setup()
   const away = path.join(t.base, 'D', 'away')
   df.writePointer(t.pointer, { path: away, moveFrom: t.def })
-  df.resolveDataRoot({ pointerFile: t.pointer, defaultRoot: t.def })
+  await start(t)
   df.writePointer(t.pointer, { path: t.def, moveFrom: away })
-  const r = df.resolveDataRoot({ pointerFile: t.pointer, defaultRoot: t.def })
+  const r = await start(t)
   assert.equal(r.root, t.def)
   assert.equal(fs.existsSync(t.pointer), false)
   assert.equal(fs.existsSync(away), false)
@@ -54,13 +62,13 @@ test('moving back to the default folder clears the pointer', () => {
   t.done()
 })
 
-test('a move into a folder with files is refused and nothing changes', () => {
+test('a move into a folder with files is refused and nothing changes', async () => {
   const t = setup()
   const to = path.join(t.base, 'busy')
   fs.mkdirSync(to)
   fs.writeFileSync(path.join(to, 'mine.txt'), 'x')
   df.writePointer(t.pointer, { path: to, moveFrom: t.def })
-  const r = df.resolveDataRoot({ pointerFile: t.pointer, defaultRoot: t.def })
+  const r = await start(t)
   assert.equal(r.root, t.def)
   assert.match(r.moveError, /not empty/)
   assert.equal(fs.existsSync(t.pointer), false)
@@ -69,13 +77,13 @@ test('a move into a folder with files is refused and nothing changes', () => {
   t.done()
 })
 
-test('a copy that fails takes the half-made copy away and keeps the old folder', { skip: process.getuid && process.getuid() === 0 }, () => {
+test('a copy that fails takes the half-made copy away and keeps the old folder', { skip: process.getuid && process.getuid() === 0 }, async () => {
   const t = setup()
   const to = path.join(t.base, 'D', 'new')
   const unreadable = path.join(t.def, 'data', 'store', 'core')
   fs.chmodSync(unreadable, 0o000)
   df.writePointer(t.pointer, { path: to, moveFrom: t.def })
-  const r = df.resolveDataRoot({ pointerFile: t.pointer, defaultRoot: t.def })
+  const r = await start(t)
   fs.chmodSync(unreadable, 0o644)
   assert.equal(r.root, t.def)
   assert.ok(r.moveError)
@@ -84,11 +92,11 @@ test('a copy that fails takes the half-made copy away and keeps the old folder',
   t.done()
 })
 
-test('a missing folder is reported, never made empty', () => {
+test('a missing folder is reported, never made empty', async () => {
   const t = setup()
   const gone = path.join(t.base, 'E', 'unplugged')
   df.writePointer(t.pointer, { path: gone })
-  const r = df.resolveDataRoot({ pointerFile: t.pointer, defaultRoot: t.def })
+  const r = await start(t)
   assert.deepEqual(r, { root: t.def, missing: gone })
   assert.equal(fs.existsSync(gone), false)
   assert.deepEqual(df.readPointer(t.pointer), { path: gone }, 'the choice is kept for Try again')
@@ -135,8 +143,9 @@ test('a second start during a move waits for it, then uses the new folder', (t) 
       assert.equal(fs.existsSync(path.join(s.def, 'data', 'store', 'core')), true)
       if (waits < 3) return
       // The other finishes and lets go.
-      fs.rmSync(to, { recursive: true, force: true })
-      assert.equal(df.moveData({ from: s.def, to, keep: [s.pointer] }).ok, true)
+      fs.cpSync(path.join(s.def, 'data'), path.join(to, 'data'), { recursive: true })
+      fs.rmSync(path.join(s.def, 'data'), { recursive: true })
+      fs.rmSync(path.join(s.def, 'Preferences'))
       df.writePointer(s.pointer, { path: to })
       fs.rmSync(lock)
     }
@@ -148,7 +157,7 @@ test('a second start during a move waits for it, then uses the new folder', (t) 
   assert.equal(fs.existsSync(lock), false)
 })
 
-test('a move lock left by a crashed start is taken over, and unlock lets go', (t) => {
+test('a move lock left by a crashed start is taken over, and unlock lets go', async (t) => {
   const s = setup()
   t.after(s.done)
   const to = path.join(s.base, 'D', 'PearOffice Data')
@@ -157,9 +166,13 @@ test('a move lock left by a crashed start is taken over, and unlock lets go', (t
   const gone = require('child_process').spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' })
   fs.writeFileSync(lock, gone.stdout.trim())
   const r = df.resolveDataRoot({ pointerFile: s.pointer, defaultRoot: s.def, wait: () => { throw new Error('should not wait') } })
-  assert.equal(r.moved, true)
-  assert.equal(r.root, to)
-  assert.equal(fs.readFileSync(lock, 'utf8'), String(process.pid), 'held until the single-instance lock is taken')
+  assert.deepEqual(r.pending, { path: to, moveFrom: s.def })
+  const seen = []
+  const m = await df.finishMove(r.pending, { pointerFile: s.pointer, defaultRoot: s.def, onProgress: (p) => seen.push(p.bytes + '/' + p.total) })
+  assert.equal(m.moved, true)
+  assert.equal(m.root, to)
+  assert.deepEqual([seen[0], seen[seen.length - 1]], ['0/5010', '5010/5010'], 'progress from nothing to all of it')
+  assert.equal(fs.readFileSync(lock, 'utf8'), String(process.pid), 'held while the move runs')
   r.unlock()
   assert.equal(fs.existsSync(lock), false)
 })

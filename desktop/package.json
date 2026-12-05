@@ -33,6 +33,7 @@
     },
     "files": [
       "main.js",
+      "moving.js",
       "preload.js",
       "worklet.js",
       "seeder-process.js",
