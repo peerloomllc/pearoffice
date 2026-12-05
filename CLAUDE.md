@@ -423,7 +423,10 @@ test (`scripts/smoke-packaged.js`) run against the installed-layout app.
   the download (`desktop/portable.js`). An installed copy can keep its data
   in a folder you choose (Settings > This computer > Data folder,
   `src/ui/DataFolder.jsx`; `desktop/data-folder.js`: the pointer
-  `%APPDATA%\pearoffice-desktop\data-location.json`, the move at start,
+  `%APPDATA%\pearoffice-desktop\data-location.json`, the move at start
+  (one start at a time under `%APPDATA%\pearoffice-data-move.lock`; `desktop/moving.js`
+  runs it with Electron's files in a temporary folder and a Moving your data
+  window after 0.8 s, then starts PearOffice again with `--pearoffice-move=`),
   a missing folder asked about and never made empty;
   proposals/2026-12-01-data-folder.md). Windows only;
   `PEAROFFICE_DATA_FOLDER_ANY=1` turns it on elsewhere for testing.

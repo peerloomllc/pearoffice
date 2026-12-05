@@ -29,7 +29,7 @@ p { margin: 0; font-size: 13px; color: var(--muted); }
 <p class="to">To ${esc(to)}</p>
 <div class="bar" role="progressbar" aria-label="Moving your data" aria-valuemin="0" aria-valuemax="100"><div class="fill" id="fill"></div></div>
 <p id="count">Starting...</p>
-<p>PearOffice opens when it is done. Keep the computer on until then.</p>
+<p>PearOffice opens when it is done.</p>
 <script>
 window.progress = (pct, text) => {
   document.getElementById('fill').style.width = pct + '%'
