@@ -305,8 +305,14 @@ module.exports = async function app (t) {
   await waitFor('more menu', "[...document.querySelectorAll('.more-menu li')].some((l) => l.textContent.trim() === 'Delete for everyone')")
   await js("[...document.querySelectorAll('.more-menu li')].find((l) => l.textContent.trim() === 'Remove from this device').click()")
   await waitFor('confirm', "[...document.querySelectorAll('.panel button')].some((b) => b.textContent.trim() === 'Remove')")
+  // Every count the list shows from here on: once out, it must stay out
+  // (an open editor asking for the list while the removal cleared its
+  // storage once brought it back).
+  await js("(() => { const n = () => document.querySelectorAll('.sheet-link:not(.all-files)').length; const seen = window.__smokeCounts = [n()]; window.__smokeCountsOff = new MutationObserver(() => { if (n() !== seen[seen.length - 1] && seen.length < 50) seen.push(n()) }); window.__smokeCountsOff.observe(document.body, { childList: true, subtree: true }) })()")
   await js("[...document.querySelectorAll('.panel button')].find((b) => b.textContent.trim() === 'Remove').click()")
   await waitFor('sheet removed', "!document.querySelector('.panel') && document.querySelectorAll('.sheet-link:not(.all-files)').length === " + (result.sheetsBefore - 1), 30000)
+  await sleep(2000)
+  result.sheetCounts = await js("(() => { window.__smokeCountsOff.disconnect(); return window.__smokeCounts.join(' ') })()")
   result.sheetsAfter = await js("document.querySelectorAll('.sheet-link:not(.all-files)').length")
   step('removed from this device')
 
@@ -320,7 +326,7 @@ module.exports = async function app (t) {
   await waitFor('opened from the list', "!!document.querySelector('.grid .body')")
   step('file list')
 
-  return Math.abs(result.aboutLevel) <= 0.5 && result.startButtonsEqual && result.nudgeShown && result.nudgeGone && result.relaySwitch && result.replaceScreen && result.unlinkedNotice && result.about && result.donation && result.kinds === 'Spreadsheet, Document, Slides' && result.fileIcons === result.sheetsAfter && result.keepOnline && result.avatar && result.autostart && result.backups && result.sheetsAfter === result.sheetsBefore - 1 && result.inviteLink.startsWith('pearoffice://join?s=')
+  return Math.abs(result.aboutLevel) <= 0.5 && result.startButtonsEqual && result.nudgeShown && result.nudgeGone && result.relaySwitch && result.replaceScreen && result.unlinkedNotice && result.about && result.donation && result.kinds === 'Spreadsheet, Document, Slides' && result.fileIcons === result.sheetsAfter && result.keepOnline && result.avatar && result.autostart && result.backups && result.sheetsAfter === result.sheetsBefore - 1 && result.sheetCounts === result.sheetsBefore + ' ' + result.sheetsAfter && result.inviteLink.startsWith('pearoffice://join?s=')
 }
 
 // Screenshots and smoke checks of the Linked devices list with a second device,

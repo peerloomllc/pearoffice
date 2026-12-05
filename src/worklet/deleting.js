@@ -49,9 +49,12 @@ function createDeleting ({ engine, sheets, getSeeding, getPictures = () => null,
     const pictures = getPictures()
     if (pictures) { try { keys.push(...(await pictures.forget(sheetId))) } catch {} }
     // Marked first: the keyring and own-devices open any file this device
-    // has no record of, and between destroyGroup and the deletes below it
-    // would have none, so a removed file could come straight back.
+    // has no record of, so it must never be without one.
     await engine.localDb.put('removed:' + sheetId, { reason, at: now() })
+    // Out of the file list before the file stops opening. An open editor
+    // that finds it gone asks for the list again, and clearing the cores
+    // below can take seconds, which brought the file back into the list.
+    for (const key of ['groups:joined:', 'joins:pending:', 'snap:', 'moves:']) await engine.localDb.del(key + sheetId)
     sheets.forget(sheetId)
     await engine.destroyGroup(sheetId)
     let freed = 0
@@ -64,8 +67,6 @@ function createDeleting ({ engine, sheets, getSeeding, getPictures = () => null,
     }
     const snap = engine.store.get({ name: 'pearoffice-snapshot-' + sheetId })
     try { await snap.ready(); if (snap.length) await snap.clear(0, snap.length) } catch {} finally { await snap.close().catch(() => {}) }
-    for (const key of ['groups:joined:', 'joins:pending:', 'snap:', 'moves:']) await engine.localDb.del(key + sheetId)
-    await engine.localDb.put('removed:' + sheetId, { reason, at: now() })
     log('removed ' + sheetId.slice(0, 8) + ' from this device (' + freed + ' cores cleared)')
     emit('sheet:gone', { sheetId, reason })
     return { ok: true, freed }
