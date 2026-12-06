@@ -2,6 +2,14 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-05 - Changes too big for one block are refused and skipped
+Tier: T1
+Context: The apply step (`sheetWire.js`) stores a split update's joined base64 as one view record. Over Hypercore's 15 MB block limit the put throws, uncaught, and the worklet aborts. `yOps` allowed up to 64 parts (~24 MB), so any change between about 11 and 24 MB crashed the sender, and the parts stayed in its signed log for every member to apply (seen with a 13.7 MB import, fixed at the source in PR #332).
+Decision: `yOps` refuses anything over `SEND_CHARS` (14 MiB of base64, ~11 MB of update) before it is appended, and `commit` drops this device's copy so it does not keep a change nobody else gets. The apply step skips a joined update over `JOINED_CHARS` (15 MiB less 64 KiB), deleting its parts and storing nothing. The skip depends only on the op, so every device on this build skips the same ones.
+Alternatives: store the joined update as several records so changes up to 24 MB still work (a new view shape older builds cannot read: T2, not worth it for edits this size); only refuse on the sender (leaves devices on this build crashing on ops older builds already wrote).
+Compat: No change to ops or stored values. Older builds still crash on an oversized op, as before; they could apply a joined update only in the 64 KiB just under the block limit that this build skips, so the two can disagree only on a change that size. Moves (removal, tidy-up) of a file whose whole state is over ~11 MB now fail with the message instead of crashing every member; the old file stays as it was, and this device keeps an unused, half-made new copy (as it already did over 24 MB).
+Rollback: Revert `SEND_CHARS` and `JOINED_CHARS` in `yOps.js` and the skip in `sheetWire.js`.
+
 ## 2026-12-03 - Removing a linked device hides it and signs it out when online
 Tier: T3
 Context: A user reported that Settings > Devices only offered linking and renaming with no way to remove a device. Linked devices share one identity key, so true cryptographic cut-off requires rotating to a new identity and moving every file. Proposal proposals/2026-12-03-remove-linked-device.md (PR #310).

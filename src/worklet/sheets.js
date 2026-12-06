@@ -69,6 +69,8 @@ const SNAPSHOT_CHUNK = 512 * 1024
 function createSheets ({ emit, getBase, getLocalDb = () => null, getStore = () => null, onSnapshot = () => {}, onChange = () => {} }) {
   const open = new Map() // sheetId -> entry
 
+  const listened = new WeakSet()
+
   function entryFor (sheetId) {
     let e = open.get(sheetId)
     if (!e) {
@@ -149,7 +151,11 @@ function createSheets ({ emit, getBase, getLocalDb = () => null, getStore = () =
   function listen (sheetId, e, base) {
     if (e.listening) return
     e.listening = true
-    base.on('update', () => catchUp(sheetId, base).catch(() => {}))
+    // One listener per base, also when the entry was dropped and loaded again.
+    if (!listened.has(base)) {
+      listened.add(base)
+      base.on('update', () => catchUp(sheetId, base).catch(() => {}))
+    }
     catchUp(sheetId, base).catch(() => {})
   }
 
