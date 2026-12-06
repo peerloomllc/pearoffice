@@ -10,7 +10,7 @@ const b4a = require('b4a')
 const { yKey } = require('./sheets')
 const { applyMembershipOp, mayEdit } = require('./membership')
 
-const { PART_CHARS, MAX_PARTS } = require('./yOps')
+const { PART_CHARS, MAX_PARTS, JOINED_CHARS } = require('./yOps')
 
 const MAX_UPDATE_BYTES = 1024 * 1024
 const PART_PREFIX = 'ypart/'
@@ -53,6 +53,9 @@ function createApplyOps ({ onUpdate, onMembership, log }) {
       if (parts.length < p.n || parts.some((x) => x.value.n !== p.n)) return
       for (const x of parts) await view.del(x.key)
       const data = parts.map((x) => x.value.data).join('')
+      // Too big to store as one record (older builds could send one, and
+      // crashed applying it): skipped, as every device does.
+      if (data.length > JOINED_CHARS) return
       const update = b4a.from(data, 'base64')
       if (update.byteLength === 0) return
       await view.put(yKey(node), { data, at: atOf(op), start: startOf(op) })

@@ -91,8 +91,17 @@ function createFileHelpers (sheets) {
 
   async function commit (ctx, sheetId, update) {
     if (!update) return { changed: false }
+    let ops
+    try {
+      ops = yOps(update)
+    } catch (err) {
+      // Too big to share: the change is already in this device's copy, so
+      // drop the copy; the next load rebuilds it from what was shared.
+      sheets.forget(sheetId)
+      throw err
+    }
     sheets.noteLocal(sheetId, update)
-    for (const op of yOps(update)) await ctx.append(sheetId, op)
+    for (const op of ops) await ctx.append(sheetId, op)
     return { changed: true }
   }
 

@@ -13,13 +13,18 @@ const b4a = require('b4a')
 const sodium = require('sodium-universal')
 
 const PART_CHARS = 512 * 1024 // base64 characters per part, ~384 KB of update
-const MAX_PARTS = 64 // ~24 MB per update
+const MAX_PARTS = 64 // the most parts a device accepts (sheetWire.js)
+// The apply step stores the joined update as one record, which must fit in
+// one Hypercore block (15 MB). Over JOINED_CHARS it is skipped there; this
+// device refuses to send anything over SEND_CHARS (~11 MB of update).
+const JOINED_CHARS = 15 * 1024 * 1024 - 64 * 1024
+const SEND_CHARS = 14 * 1024 * 1024
 
 function yOps (update, at = Date.now()) {
   const data = b4a.toString(update, 'base64')
   if (data.length <= PART_CHARS) return [{ type: 'y', data, at }]
+  if (data.length > SEND_CHARS) throw new Error('That change is too big to share (over ' + Math.round(SEND_CHARS * 3 / 4 / 1e6) + ' MB)')
   const n = Math.ceil(data.length / PART_CHARS)
-  if (n > MAX_PARTS) throw new Error('That change is too big to share (over ' + Math.round(MAX_PARTS * PART_CHARS * 3 / 4 / 1e6) + ' MB)')
   const idBuf = b4a.alloc(8)
   sodium.randombytes_buf(idBuf)
   const id = b4a.toString(idBuf, 'hex')
@@ -28,4 +33,4 @@ function yOps (update, at = Date.now()) {
   return ops
 }
 
-module.exports = { yOps, PART_CHARS, MAX_PARTS }
+module.exports = { yOps, PART_CHARS, MAX_PARTS, JOINED_CHARS, SEND_CHARS }
