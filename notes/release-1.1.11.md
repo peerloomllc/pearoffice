@@ -24,4 +24,5 @@ Bug Fixes
   - A file you removed from a device no longer comes back in your file list
   - Restoring an old version of a document keeps the highlights of comments added after it
   - Comments from people with no profile name now show "Unnamed" instead of a blank
+  - Spreadsheets whose colour rules cover a whole column no longer crash PearOffice when you import them
   - Fixed a rare crash when quitting, signing out or erasing while a file was still opening

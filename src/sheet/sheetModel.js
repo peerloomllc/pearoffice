@@ -1143,6 +1143,19 @@ function getHeights (doc, tabId) {
 // change. Every tab exists before any cell is written, so formulas that point
 // at another tab resolve.
 function importTabs (doc, payload) {
+  // A colour rule, check or name in a file often covers whole columns or
+  // rows (C24:C1048576). It stops at the end of the tab instead of growing
+  // it past what the data needs; one starting past the end is left out.
+  const fit = (id, text) => {
+    const box = require('./charts').parseRange(text)
+    if (!box || box.sheet || box.spill) return text
+    const t = tabMap(doc, id)
+    const rows = t.get('rows').length
+    const cols = t.get('cols').length
+    if (box.r2 <= rows && box.c2 <= cols) return text
+    if (box.r1 > rows || box.c1 > cols) return null
+    return numToCol(box.c1) + box.r1 + ':' + numToCol(Math.min(box.c2, cols)) + Math.min(box.r2, rows)
+  }
   return capture(doc, () => {
     const ids = tabIds(doc)
     payload.tabs.forEach((tab, i) => {
@@ -1189,10 +1202,12 @@ function importTabs (doc, payload) {
       }
       // Imported rules keep the file's order: add from the last so the first ends on top.
       for (const r of [...(tab.condFormats || [])].reverse()) {
-        try { addCondFormat(doc, id, r.range, r) } catch {}
+        const range = fit(id, r.range)
+        if (range) try { addCondFormat(doc, id, range, r) } catch {}
       }
       for (const v of tab.validations || []) {
-        try { setValidation(doc, id, v.range, v) } catch {}
+        const range = fit(id, v.range)
+        if (range) try { setValidation(doc, id, range, v) } catch {}
       }
       for (const note of tab.comments || []) {
         try { addComment(doc, id, { row: note.row, col: note.col, author: String(note.author || 'xlsx:Imported'), text: note.text, at: 0 }) } catch {}
@@ -1249,7 +1264,9 @@ function importTabs (doc, payload) {
     })
     // Named ranges from the file: { name, tab (index), range }.
     for (const n of payload.names || []) {
-      try { if (ids[n.tab]) setName(doc, n.name, ids[n.tab], n.range) } catch {}
+      // A name wholly past the end keeps its place (formulas use it by name).
+      const range = ids[n.tab] && fit(ids[n.tab], n.range)
+      try { if (ids[n.tab]) setName(doc, n.name, ids[n.tab], range || n.range) } catch {}
     }
   })
 }
