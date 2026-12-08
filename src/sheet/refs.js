@@ -38,6 +38,17 @@ function indexTabs (tabs) {
   return { byId, byName }
 }
 
+// The index of one tabs list, built once: an import writes thousands of
+// formulas with the same list, and indexing it for each one made a big
+// import take minutes. ctx.extend puts a new list in ctx.tabs, so a grown
+// tab is indexed again.
+const indexed = new WeakMap()
+function indexOf (tabs) {
+  let index = indexed.get(tabs)
+  if (!index) indexed.set(tabs, index = indexTabs(tabs))
+  return index
+}
+
 // Walk the formula, calling onCode for text outside string literals and
 // passing string literals through untouched.
 function mapOutsideStrings (formula, onCode) {
@@ -77,7 +88,7 @@ const AFTER_BAD = /[A-Za-z0-9_(.!]/
 // A1 text (without the leading '=') -> stored form. Grows the tab through
 // ctx.extend when a reference points past its current edge.
 function toStored (formula, ctx) {
-  let tabs = indexTabs(ctx.tabs)
+  let tabs = indexOf(ctx.tabs)
 
   function lookupTab (quoted, bare) {
     if (quoted === undefined && bare === undefined) return tabs.byId.get(ctx.tabId)
@@ -90,7 +101,7 @@ function toStored (formula, ctx) {
     if (n > tab.rows.length) {
       if (!ctx.extend) return null
       ctx.extend(tab.id, n, 0)
-      tabs = indexTabs(ctx.tabs)
+      tabs = indexOf(ctx.tabs)
       tab = tabs.byId.get(tab.id)
     }
     return tab.rows[n - 1]
@@ -101,7 +112,7 @@ function toStored (formula, ctx) {
     if (n > tab.cols.length) {
       if (!ctx.extend) return null
       ctx.extend(tab.id, 0, n)
-      tabs = indexTabs(ctx.tabs)
+      tabs = indexOf(ctx.tabs)
       tab = tabs.byId.get(tab.id)
     }
     return tab.cols[n - 1]
