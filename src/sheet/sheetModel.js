@@ -363,7 +363,9 @@ function getInput (doc, tabId, row, col, prebuilt) {
   const raw = t.get('cells').get(cellKey(rowId, colId))
   if (raw === undefined) return ''
   if (raw[0] !== '=') return raw
-  return '=' + refs.toDisplay(raw.slice(1), { tabId, tabs: tabsContext(doc) }, prebuilt)
+  // prebuilt: refs.indexTabs(tabsContext(doc)), built once by a caller that
+  // reads many cells; building it for each cell made a big sheet slow to open.
+  return '=' + refs.toDisplay(raw.slice(1), { tabId, tabs: prebuilt ? null : tabsContext(doc) }, prebuilt)
 }
 
 function setFormat (doc, tabId, row, col, patch) {
@@ -1142,6 +1144,82 @@ function getHeights (doc, tabId) {
 // ({ tabs: [{ name, cells: [[row, col, input, numFmt?]], widths }] }) in one
 // change. Every tab exists before any cell is written, so formulas that point
 // at another tab resolve.
+// An imported tab's cells, then the formats read from the file's styles
+// (src/sheet/xlsxStyles.js); a value PearOffice does not allow is left out.
+function putCells (doc, ctx, id, cells, styles) {
+  const t = tabMap(doc, id)
+  for (const [row, col, input, num] of cells || []) {
+    writeCell(doc, ctx, id, row, col, input)
+    if (num) {
+      const { rowId, colId } = idsAt(doc, id, row, col)
+      t.get('fmt').set(cellKey(rowId, colId) + ':num', num)
+    }
+  }
+  for (const [row, col, f] of styles || []) {
+    const { rowId, colId } = idsAt(doc, id, row, col)
+    if (!rowId || !colId) continue
+    for (const [a, v] of Object.entries(f || {})) {
+      if (a === 'num') continue
+      try { checkFormat(a, v) } catch { continue }
+      t.get('fmt').set(cellKey(rowId, colId) + ':' + a, v)
+    }
+  }
+}
+
+// A device shares one change of about 11 MB at most (src/worklet/yOps.js),
+// and a cell or a format costs up to about 90 bytes of it, so a big file
+// is imported in several changes. The first carries every tab with what
+// fits of its cells and formats, and each tab's full size (extent) so the
+// rows exist and the file's rules and names fit as in one change; the rest
+// go in later parts, for importMore. Units: a cell is 1 and 1 more per
+// 90 characters, a format 1 per attribute.
+const IMPORT_PART = 50000
+function splitImport (payload, part = IMPORT_PART) {
+  const more = []
+  let cur = null // null while the first change has room
+  let room = part
+  const place = (first, ti, key, list) => {
+    if (cur === null) { first[key].push(...list); return }
+    let p = cur.find((x) => x.tab === ti)
+    if (!p) cur.push(p = { tab: ti, cells: [], styles: [] })
+    p[key].push(...list)
+  }
+  const take = (first, ti, key, list, weight) => {
+    let i = 0
+    while (i < list.length) {
+      if (room <= 0) { more.push(cur = []); room = part }
+      let j = i
+      let w = 0
+      while (j < list.length && w < room) w += weight(list[j++])
+      place(first, ti, key, list.slice(i, j))
+      room -= w
+      i = j
+    }
+  }
+  const tabs = payload.tabs.map((tab, ti) => {
+    const first = { ...tab, cells: [], styles: [] }
+    let maxR = 0
+    let maxC = 0
+    for (const [r, c] of [...(tab.cells || []), ...(tab.styles || [])]) { if (r > maxR) maxR = r; if (c > maxC) maxC = c }
+    if (maxR) first.extent = [maxR, maxC]
+    take(first, ti, 'cells', tab.cells || [], (x) => 1 + Math.floor(String(x[2] ?? '').length / 90))
+    take(first, ti, 'styles', tab.styles || [], (x) => Math.max(1, Object.keys(x[2] || {}).length))
+    return first
+  })
+  return { first: { ...payload, tabs }, more }
+}
+
+// A later part of a split import: [{ tab (index), cells, styles }].
+function importMore (doc, part) {
+  return capture(doc, () => {
+    const ids = tabIds(doc)
+    for (const p of part) {
+      const id = ids[p.tab]
+      if (id) putCells(doc, makeCtx(doc, id), id, p.cells, p.styles)
+    }
+  })
+}
+
 function importTabs (doc, payload) {
   // A colour rule, check or name in a file often covers whole columns or
   // rows (C24:C1048576). It stops at the end of the tab instead of growing
@@ -1169,26 +1247,11 @@ function importTabs (doc, payload) {
       const t = tabMap(doc, id)
       let maxR = 0
       let maxC = 0
-      for (const [r, c] of [...tab.cells, ...(tab.styles || []), ...(tab.comments || []).map((n) => [n.row, n.col])]) { if (r > maxR) maxR = r; if (c > maxC) maxC = c }
+      // extent: the size of the whole tab when splitImport moved some of
+      // its cells to later changes.
+      for (const [r, c] of [...tab.cells, ...(tab.styles || []), ...(tab.comments || []).map((n) => [n.row, n.col]), ...(tab.extent ? [tab.extent] : [])]) { if (r > maxR) maxR = r; if (c > maxC) maxC = c }
       ctx.extend(id, maxR + 20, Math.max(maxC + 2, DEFAULT_COLS))
-      for (const [row, col, input, num] of tab.cells) {
-        writeCell(doc, ctx, id, row, col, input)
-        if (num) {
-          const { rowId, colId } = idsAt(doc, id, row, col)
-          t.get('fmt').set(cellKey(rowId, colId) + ':num', num)
-        }
-      }
-      // Formats read from the file's styles (src/sheet/xlsxStyles.js); a
-      // value PearOffice does not allow is left out.
-      for (const [row, col, f] of tab.styles || []) {
-        const { rowId, colId } = idsAt(doc, id, row, col)
-        if (!rowId || !colId) continue
-        for (const [a, v] of Object.entries(f || {})) {
-          if (a === 'num') continue
-          try { checkFormat(a, v) } catch { continue }
-          t.get('fmt').set(cellKey(rowId, colId) + ':' + a, v)
-        }
-      }
+      putCells(doc, ctx, id, tab.cells, tab.styles)
       for (const [row, px] of Object.entries(tab.heights || {})) {
         const rowId = t.get('rows').get(Number(row) - 1)
         if (rowId && px > 0) doc.getMap('heights:' + id).set(rowId, Math.max(12, Math.min(600, Math.round(px))))
@@ -1510,6 +1573,9 @@ module.exports = {
   setHeight,
   getHeights,
   importTabs,
+  splitImport,
+  importMore,
+  IMPORT_PART,
   sortRows,
   addChart,
   setChart,

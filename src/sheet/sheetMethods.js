@@ -13,6 +13,13 @@ const { createFileHelpers } = require('../worklet/fileMethods')
 const validation = require('./validation')
 const condFormat = require('./condFormat')
 const refs = require('./refs')
+
+// The tab index for getInput, built once for a loop over many cells that
+// changes nothing; building it per cell made a big sheet slow to open.
+function inputIndex (doc) {
+  let built = null
+  return () => built || (built = refs.indexTabs(model.tabsContext(doc)))
+}
 const charts = require('./charts')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
@@ -218,7 +225,10 @@ function createSheetMethods (sheets, { getJoin }) {
       if (!Array.isArray(tabs) || !tabs.length) throw new Error('Nothing to import')
       const { sheetId } = await methods['sheet:create']({ title }, ctx)
       const { doc } = await docFor(sheetId)
-      await commit(ctx, sheetId, model.importTabs(doc, { tabs, names: Array.isArray(names) ? names : [] }))
+      // A big file goes in several changes (model.splitImport).
+      const { first, more } = model.splitImport({ tabs, names: Array.isArray(names) ? names : [] })
+      await commit(ctx, sheetId, model.importTabs(doc, first))
+      for (const part of more) await commit(ctx, sheetId, model.importMore(doc, part))
       return { sheetId }
     },
 
@@ -250,6 +260,7 @@ function createSheetMethods (sheets, { getJoin }) {
         const colIndex = new Map(cols.map((x, i) => [x, i + 1]))
         const v = values.get(id) || new Map()
         const cells = []
+        const pre = inputIndex(doc)
         for (const key of t.get('cells').keys()) {
           const [rowId, colId] = key.split(':')
           const row = rowIndex.get(rowId)
@@ -257,7 +268,7 @@ function createSheetMethods (sheets, { getJoin }) {
           if (row === undefined || col === undefined) continue
           const val = v.get(row + ',' + col) || { value: null }
           const fmt = model.getFormat(doc, id, row, col)
-          cells.push({ row, col, input: model.getInput(doc, id, row, col), value: val.error ? null : val.value, error: val.error, fmt, spill: val.spill, ...linkOut(fmt.link) })
+          cells.push({ row, col, input: model.getInput(doc, id, row, col, pre()), value: val.error ? null : val.value, error: val.error, fmt, spill: val.spill, ...linkOut(fmt.link) })
         }
         // Formatted cells with nothing in them, so their style goes out too.
         const seen = new Set(cells.map((x) => x.row + ',' + x.col))
@@ -301,6 +312,7 @@ function createSheetMethods (sheets, { getJoin }) {
       const rowIndex = new Map(rows.map((id, i) => [id, i + 1]))
       const colIndex = new Map(cols.map((id, i) => [id, i + 1]))
       const cells = []
+      const pre = inputIndex(doc)
       for (const key of t.get('cells').keys()) {
         const [rowId, colId] = key.split(':')
         const row = rowIndex.get(rowId)
@@ -312,7 +324,7 @@ function createSheetMethods (sheets, { getJoin }) {
         // A HYPERLINK formula's address, when the cell has no link of its own.
         const formulaLink = !fmt.link ? formulaLinkOf(doc, v.link) : undefined
         if (formulaLink && formulaLink.to) linkTo = formulaLink.to
-        cells.push({ row, col, input: model.getInput(doc, tab, row, col), ...present(v, fmt), volatile: v.volatile, fmt, linkTo, formulaLink: formulaLink && (formulaLink.url || '#'), spill: v.spill, blocked: v.blocked })
+        cells.push({ row, col, input: model.getInput(doc, tab, row, col, pre()), ...present(v, fmt), volatile: v.volatile, fmt, linkTo, formulaLink: formulaLink && (formulaLink.url || '#'), spill: v.spill, blocked: v.blocked })
       }
       // Cells a spilling formula fills (proposals/2026-10-04-spilling-formulas.md).
       // They take the anchor's number format unless they have their own.
@@ -456,11 +468,12 @@ function createSheetMethods (sheets, { getJoin }) {
           const cols = t.get('cols').toArray()
           const rowIndex = new Map(rows.map((x, i) => [x, i + 1]))
           const colIndex = new Map(cols.map((x, i) => [x, i + 1]))
+          const pre = inputIndex(doc)
           for (const key of t.get('cells').keys()) {
             const [rowId, colId] = key.split(':')
             const row = rowIndex.get(rowId)
             const col = colIndex.get(colId)
-            if (row !== undefined && col !== undefined && m.test(model.getInput(doc, id, row, col))) hits.push([row, col])
+            if (row !== undefined && col !== undefined && m.test(model.getInput(doc, id, row, col, pre()))) hits.push([row, col])
           }
         } else {
           for (const [rc, v] of values) {
@@ -490,13 +503,14 @@ function createSheetMethods (sheets, { getJoin }) {
         const rowIndex = new Map(rows.map((x, i) => [x, i + 1]))
         const colIndex = new Map(cols.map((x, i) => [x, i + 1]))
         const changes = []
+        const pre = inputIndex(doc)
         for (const key of t.get('cells').keys()) {
           const [rowId, colId] = key.split(':')
           const row = rowIndex.get(rowId)
           const col = colIndex.get(colId)
           if (row === undefined || col === undefined) continue
           if (at && (row !== at.row || col !== at.col)) continue
-          const input = model.getInput(doc, id, row, col)
+          const input = model.getInput(doc, id, row, col, pre())
           if (!m.test(input)) continue
           const next = m.replace(input, replacement || '')
           if (next !== input) changes.push([row, col, next])
