@@ -26,7 +26,7 @@ Only your own devices read your keyring, so this lets your devices admit each ot
 
 ## Risks
 
-- A lost device that is still linked can put a proof in `admits`. It could already ask on the join channel; removing a device (`removedDevices`) is unchanged, and a removed device's identity is rotated, so its proofs stop passing.
+- A lost device holds your identity, so its proofs pass the signature check, here as on the join channel today. The keyring route only adds a way to ask while your other devices are offline. A lost device that was removed (`removedDevices`) still signs with your identity; `admit` has no check for that today on either route. Open question 1.
 - The keyring grows by one proof (about 300 bytes) per waiting file until it is admitted. The cap bounds it well under `MAX_BYTES`.
 - Access still waits for some writer device to run once after the phone asks. Instant access with the creator off is the second proposal (below).
 
@@ -37,7 +37,7 @@ Older builds ignore `admits` and drop it when they write the keyring. A newer de
 ## Verify
 
 - Engines over the test DHT with a seeder: two linked devices never online together. A file made on A while B is off; B opens it from the keyring and stays read only; A comes back alone and appends `admit`; B comes back alone and can write. Fails on main, passes here.
-- A forged proof (wrong identity) in `admits` is skipped, and an entry for a removed device is skipped.
+- A forged proof (wrong identity) in `admits` is skipped.
 - An entry is cleaned up after the admit, and after its file is removed.
 - `npm run verify`.
 - Desktop and the PearOffice_Pixel_9 emulator, linked, with the Linux seeder: Rodrigo's steps, then close the phone, open the laptop alone for a minute, close it, open the phone.
@@ -49,3 +49,7 @@ Revert the PR. Devices already admitted stay writers, as after any `admit`. Left
 ## Next
 
 A second proposal (T3) will cover adding your linked devices as writers when a file is made, so a new file is editable on them at once with the creator off. It needs per-file writer keys your devices can work out from your identity, and only covers devices linked before the file was made, so this one stays needed.
+
+## Open questions
+
+1. Should a writer device also refuse `admits` entries (and join-channel proofs) from a device in `removedDevices`? The proof carries `writerKey`, not `deviceKey`, so this would need the device key added to the proof. Recommended as a separate change, since it affects both routes.
