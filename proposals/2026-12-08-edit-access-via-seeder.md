@@ -1,6 +1,6 @@
 # Edit access for your other devices through the seeder
 
-**Status:** proposed 2026-12-08, waiting for Tim.
+**Status:** approved by Tim 2026-12-08. Open question 1 (refusing removed devices) stays a separate change.
 
 **Goal:** a file that reaches one of your linked devices through the seeder becomes editable there without your devices having to be open at the same time, as long as you have a seeder.
 
