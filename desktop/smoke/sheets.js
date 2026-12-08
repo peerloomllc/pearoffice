@@ -369,11 +369,38 @@ module.exports = async function sheets (t) {
   result.functionPicker = true
   step('function picker')
 
+  // Picking a whole column or row from its header keeps the view where it
+  // is: a column must not jump to its last row, a row to its last column.
+  const headClick = async (sel) => {
+    const at = JSON.parse(await js("(() => { const r = document.querySelector(" + JSON.stringify(sel) + ").getBoundingClientRect(); return JSON.stringify({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }) })()"))
+    wc.sendInputEvent({ type: 'mouseDown', x: at.x, y: at.y, button: 'left', clickCount: 1 })
+    wc.sendInputEvent({ type: 'mouseUp', x: at.x, y: at.y, button: 'left', clickCount: 1 })
+  }
+  const bodyTop = "document.querySelector('.grid .body').scrollTop"
+  await js("(() => { const b = document.querySelector('.grid .body'); b.scrollTop = 600; b.scrollLeft = 0 })()")
+  await sleep(200)
+  const topBefore = await js(bodyTop)
+  await headClick('.col-head:nth-child(2)')
+  await waitFor('column picked', "document.querySelectorAll('.col-head.on').length === 1")
+  await sleep(200)
+  const topAfter = await js(bodyTop)
+  const rowSel = "[...document.querySelectorAll('.row-head')].find((e) => e.getBoundingClientRect().top > document.querySelector('.grid .body').getBoundingClientRect().top + 60)"
+  await js("(() => { const b = document.querySelector('.grid .body'); b.scrollLeft = 0 })()")
+  const at = JSON.parse(await js("(() => { const r = " + rowSel + ".getBoundingClientRect(); return JSON.stringify({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }) })()"))
+  const leftBefore = await js("document.querySelector('.grid .body').scrollLeft")
+  wc.sendInputEvent({ type: 'mouseDown', x: at.x, y: at.y, button: 'left', clickCount: 1 })
+  wc.sendInputEvent({ type: 'mouseUp', x: at.x, y: at.y, button: 'left', clickCount: 1 })
+  await waitFor('row picked', "document.querySelectorAll('.row-head.on').length === 1")
+  await sleep(200)
+  const leftAfter = await js("document.querySelector('.grid .body').scrollLeft")
+  result.headerStays = topBefore > 0 && topAfter === topBefore && leftAfter === leftBefore
+  step('header pick keeps the view', JSON.stringify({ topBefore, topAfter, leftBefore, leftAfter }))
+
   await sleep(300)
   if (process.env.PEAROFFICE_SMOKE_SHOT) {
     await t.shot('PEAROFFICE_SMOKE_SHOT')
     step('screenshot', process.env.PEAROFFICE_SMOKE_SHOT)
   }
 
-  return result.sizeShown === '11,false' && result.editorFits && result.pointed && result.moreChartTypes && result.spill && result.quickWins && result.findSort && result.fill && result.charts && result.functionPicker && result.suggested === 'SUBSTITUTE,SUBTOTAL,SUM' && result.argHelp === 'number1' && result.pastedFormula === '=SUM(C1:C2)' && result.afterUndo === '1650.5' && result.grid.B3 === '1650.5' && result.grid.A1 === 'Rent' && result.formulaBar === '=SUM(B1:B2)'
+  return result.sizeShown === '11,false' && result.editorFits && result.pointed && result.moreChartTypes && result.spill && result.quickWins && result.findSort && result.fill && result.charts && result.functionPicker && result.headerStays && result.suggested === 'SUBSTITUTE,SUBTOTAL,SUM' && result.argHelp === 'number1' && result.pastedFormula === '=SUM(C1:C2)' && result.afterUndo === '1650.5' && result.grid.B3 === '1650.5' && result.grid.A1 === 'Rent' && result.formulaBar === '=SUM(B1:B2)'
 }
