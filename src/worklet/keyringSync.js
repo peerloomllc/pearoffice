@@ -16,16 +16,22 @@
 //   - each paired seeder: listed;
 //   - this device's folders and placements (folders.js), merged in. Ones
 //     that came from elsewhere are taken in here after the merge.
+//   - each file this device cannot edit yet although you are a member of it:
+//     a request to be let in, under `admits`. A device that can edit the file
+//     lets it in when it next reads the keyring, and whichever device sees it
+//     let in marks the request done (proposals/2026-12-08-edit-access-via-seeder.md,
+//     pearoffice #334).
 
 const b4a = require('b4a')
-const { deriveKeys, empty, seal, open, clean, merge, files: filesOf } = require('./keyring')
+const { deriveKeys, empty, seal, open, clean, merge, files: filesOf, admits: admitsOf } = require('./keyring')
+const { deviceProof } = require('./membership')
 const { mergeRecords } = require('./folders')
 const { mergeTags, mergeTagged } = require('./tags')
 const { mergeRemovedDevices } = require('./devices')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
-function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = () => null, getTags = () => null, getDevices = () => null, emit = () => {}, log = () => {}, now = () => Date.now(), gapMs = 60 * 1000, checkMs = 60 * 1000, settleMs = 3000 }) {
+function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = () => null, getTags = () => null, getDevices = () => null, getJoin = () => null, emit = () => {}, log = () => {}, now = () => Date.now(), gapMs = 60 * 1000, checkMs = 60 * 1000, settleMs = 3000 }) {
   let keys = null
   let keysFor = null
   let timer = null
@@ -49,9 +55,54 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     return false
   }
 
-  const fingerprintOf = (files, seederKeys, folders) => JSON.stringify([files.map((e) => JSON.stringify(e)).sort(), [...seederKeys].sort(), folders])
+  const fingerprintOf = (files, seederKeys, folders, waits = []) => JSON.stringify([files.map((e) => JSON.stringify(e)).sort(), [...seederKeys].sort(), folders, waits.map((w) => w.sheetId + ':' + w.writerKey).sort()])
 
-  async function withLocalChanges (keyring, files, seederKeys, folders) {
+  const viewGet = async (base, key) => (await base.view.get(key))?.value
+
+  // Files you are a member of that this device cannot edit yet: it has not
+  // been let in (moves.followDevice asks on the join channel meanwhile).
+  async function waiting () {
+    const me = hex(engine.identity.publicKey)
+    const out = []
+    for (const [sheetId, base] of engine.bases) {
+      if (closed) break
+      try {
+        if (!base.local || await gone(sheetId)) continue
+        const writerKey = hex(base.local.key)
+        if (!(await viewGet(base, 'member/' + me)) || await viewGet(base, 'device/' + writerKey)) continue
+        out.push({ sheetId, writerKey, proof: deviceProof({ sheetId, identity: engine.identity, writerKey }) })
+      } catch {}
+    }
+    return out
+  }
+
+  // Requests in the keyring: let in each device this one can (the same
+  // checks as on the join channel), and mark done each one this device sees
+  // let in. True when the keyring changed.
+  async function handleAdmits (keyring) {
+    const join = getJoin()
+    let changed = false
+    for (const { sheetId, writerKey, proof } of admitsOf(keyring)) {
+      if (closed) break
+      const base = engine.bases.get(sheetId)
+      if (!base) continue
+      try {
+        if (await viewGet(base, 'device/' + writerKey)) {
+          const key = sheetId + ':' + writerKey
+          keyring.admits[key] = { at: Math.max(now(), keyring.admits[key].at + 1), removed: true }
+          changed = true
+          continue
+        }
+        if (join && base.writable && base.local && hex(base.local.key) !== writerKey) {
+          log('keyring: letting in a device for ' + sheetId.slice(0, 8))
+          await join.admitDevice(sheetId, proof)
+        }
+      } catch (e) { log('keyring: admit failed: ' + e.message) }
+    }
+    return changed
+  }
+
+  async function withLocalChanges (keyring, files, seederKeys, folders, waits = []) {
     const k = clean(keyring)
     const at = now()
     const here = new Set()
@@ -73,6 +124,11 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     k.tags = mergeTags(k.tags, folders.tags, at)
     k.tagged = mergeTagged(k.tagged, folders.tagged, at)
     k.removedDevices = mergeRemovedDevices(k.removedDevices, folders.removedDevices, at)
+    for (const w of waits) {
+      const key = w.sheetId + ':' + w.writerKey
+      const item = k.admits[key]
+      if (!item || item.removed) k.admits[key] = { at: after(item), proof: w.proof }
+    }
     return k
   }
 
@@ -126,8 +182,11 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     if (getTags()) await getTags().take({ tags: keyring.tags, tagged: keyring.tagged })
     if (getDevices()) await getDevices().takeRemoved(keyring.removedDevices)
     await takeNew(keyring, seederKeys)
+    const marked = await handleAdmits(keyring)
     if (closed) return { pulled: true }
     await engine.localDb.put('keyring:local', { ...last, seq, keyring, at: now() })
+    // A request marked done here goes back to the seeders.
+    if (marked) run({ force: true })
     return { pulled: true, seq }
   }
 
@@ -144,8 +203,9 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
       ...(getTags() ? await getTags().all() : { tags: {}, tagged: {} }),
       removedDevices: getDevices() ? await getDevices().allRemoved() : {}
     }
+    const waits = await waiting()
     const last = await local()
-    const fingerprint = fingerprintOf(files, seederKeys, folders)
+    const fingerprint = fingerprintOf(files, seederKeys, folders, waits)
     if (!force && fingerprint === last.fingerprint && seederKeys.every((s) => last.held.includes(s))) {
       await pull(seederKeys, last)
       return { written: false }
@@ -153,7 +213,7 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
 
     const ks = keysNow()
     const locator = hex(ks.locator)
-    let keyring = await withLocalChanges(last.keyring, files, seederKeys, folders)
+    let keyring = await withLocalChanges(last.keyring, files, seederKeys, folders, waits)
     let seq = last.seq
     const got = await Promise.all(seederKeys.map((s) => seeding.keyringGet(s, locator).catch(() => null)))
     for (const rec of got) {
@@ -169,6 +229,7 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     if (getTags()) await getTags().take({ tags: keyring.tags, tagged: keyring.tagged })
     if (getDevices()) await getDevices().takeRemoved(keyring.removedDevices)
     await takeNew(keyring, seederKeys)
+    await handleAdmits(keyring)
     if (closed) return { written: false }
     seq = Math.max(seq + 1, 1)
     const rec = seal(keyring, ks, seq)

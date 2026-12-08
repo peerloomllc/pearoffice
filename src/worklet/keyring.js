@@ -22,6 +22,15 @@
 // `tagged` are tags.js records (proposals/2026-10-28-file-tags.md), the same
 // way: tagged records for files the keyring does not list are dropped.
 //
+// `admits` holds requests from your devices to be let into a file they
+// cannot edit yet (proposals/2026-12-08-edit-access-via-seeder.md, pearoffice
+// #334): `<sheetId>:<writerKey>` -> { at, proof } or { at, removed: true }.
+// The proof is the device proof the join channel carries (membership.js
+// deviceProof); a device that can edit the file checks it and appends
+// `admit` as it would for one heard live. Merged like files; a live request
+// lapses after 30 days, one for a file the keyring no longer lists is
+// dropped, and at most MAX_ADMITS are kept. Older builds drop the section.
+//
 // A file entry is the own-devices entry (ownDevices.js cleanEntry) plus an
 // optional role. Merging keeps, per id, the item with the later `at`;
 // removals are kept for 30 days so a slower device does not add the file
@@ -50,6 +59,9 @@ const NS = {
 }
 const MAX_FILES = 5000
 const MAX_SEEDERS = 32
+const MAX_ADMITS = 200
+const MAX_PROOF_BYTES = 1024
+const DEVICE_PURPOSE = require('./membership').P.device
 const TOMBSTONE_MS = 30 * 24 * 60 * 60 * 1000
 const ROLES = ['owner', 'editor', 'viewer']
 const KEY = /^[0-9a-f]{64}$/
@@ -67,7 +79,7 @@ function deriveKeys (seed) {
 }
 
 function empty () {
-  return { v: 1, files: {}, seeders: {}, folders: {}, places: {}, tags: {}, tagged: {}, removedDevices: {} }
+  return { v: 1, files: {}, seeders: {}, folders: {}, places: {}, tags: {}, tagged: {}, removedDevices: {}, admits: {} }
 }
 
 function seal (keyring, keys, seq) {
@@ -115,6 +127,30 @@ function cleanItem (item, isFile) {
   return { at: item.at, entry }
 }
 
+// A request's shape only; the signature is checked by the device that acts
+// on it (join.js admitDevice), as for one heard on the join channel.
+function cleanAdmit (key, item) {
+  if (!item || typeof item !== 'object' || !Number.isSafeInteger(item.at) || item.at < 0) return null
+  if (item.removed === true) return { at: item.at, removed: true }
+  const [sheetId, writerKey] = key.split(':')
+  const p = item.proof
+  if (!p || typeof p !== 'object' || p.purpose !== DEVICE_PURPOSE || p.sheetId !== sheetId || p.writerKey !== writerKey) return null
+  if (!KEY.test(p.identity || '') || typeof p.sig !== 'string') return null
+  if (JSON.stringify(p).length > MAX_PROOF_BYTES) return null
+  return { at: item.at, proof: p }
+}
+
+// The newest MAX_ADMITS, so a flood cannot push the keyring past MAX_BYTES.
+function capAdmits (admits) {
+  const keys = Object.keys(admits)
+  if (keys.length <= MAX_ADMITS) return admits
+  const out = {}
+  for (const k of keys.sort((x, y) => admits[y].at - admits[x].at || (x < y ? -1 : 1)).slice(0, MAX_ADMITS)) out[k] = admits[k]
+  return out
+}
+
+const ADMIT_KEY = /^[A-Za-z0-9_-]{43}:[0-9a-f]{64}$/
+
 // Drops anything malformed, so a damaged or hostile keyring cannot carry
 // bad keys into the restore.
 function clean (k) {
@@ -137,6 +173,12 @@ function clean (k) {
   out.tags = cleanTags(k.tags)
   out.tagged = cleanTaggedAll(k.tagged)
   out.removedDevices = cleanRemovedDevices(k.removedDevices)
+  for (const [key, item] of Object.entries(k.admits && typeof k.admits === 'object' ? k.admits : {})) {
+    if (!ADMIT_KEY.test(key)) continue
+    const c = cleanAdmit(key, item)
+    if (c) out.admits[key] = c
+  }
+  out.admits = capAdmits(out.admits)
   return out
 }
 
@@ -173,6 +215,12 @@ function merge (a, b, now = Date.now()) {
   out.tagged = mergeTagged(a.tagged, b.tagged, now)
   for (const key of Object.keys(out.tagged)) if (!out.files[key.split(':')[0]]) delete out.tagged[key]
   out.removedDevices = mergeRemovedDevices(a.removedDevices, b.removedDevices, now)
+  out.admits = mergeSection(a.admits, b.admits, now)
+  for (const [key, item] of Object.entries(out.admits)) {
+    const file = out.files[key.split(':')[0]]
+    if (!file || file.removed || (!item.removed && item.at < now - TOMBSTONE_MS)) delete out.admits[key]
+  }
+  out.admits = capAdmits(out.admits)
   return out
 }
 
@@ -181,8 +229,16 @@ function files (k) {
   return Object.values(clean(k).files).filter((i) => !i.removed).map((i) => i.entry)
 }
 
+// Live requests to be let into a file: [{ sheetId, writerKey, proof }].
+function admits (k) {
+  return Object.entries(clean(k).admits).filter(([, i]) => !i.removed).map(([key, i]) => {
+    const [sheetId, writerKey] = key.split(':')
+    return { sheetId, writerKey, proof: i.proof }
+  })
+}
+
 function seeders (k) {
   return Object.entries(clean(k).seeders).filter(([, i]) => !i.removed).map(([key]) => key)
 }
 
-module.exports = { deriveKeys, topicOf, signClaim, empty, seal, checkSealed, open, clean, merge, files, seeders, MAX_BYTES, TOMBSTONE_MS }
+module.exports = { deriveKeys, topicOf, signClaim, empty, seal, checkSealed, open, clean, merge, files, seeders, admits, MAX_BYTES, MAX_ADMITS, TOMBSTONE_MS }

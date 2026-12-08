@@ -180,6 +180,13 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
     await engine.append(sheetId, m.admitOp({ device: d }))
   }
 
+  // A request to be let in that came through the keyring on a seeder
+  // (keyringSync.js; proposals/2026-12-08-edit-access-via-seeder.md): the same
+  // checks as one heard live.
+  function admitDevice (sheetId, device) {
+    return takeDevice(sheetId, { device })
+  }
+
   // Send a message to every peer reachable for a sheet.
   function sendToMembers (sheetId, msg) {
     for (const mux of muxes) {
@@ -331,7 +338,7 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
     for (const j of joins.values()) { clearInterval(j.timer); clearTimeout(j.lookup) }
   }
 
-  return { onConnection, addSheet, start, resume, pending, cancel, close, sendDevice, sendToMembers }
+  return { onConnection, addSheet, start, resume, pending, cancel, close, sendDevice, sendToMembers, admitDevice }
 }
 
 module.exports = { createJoinService, PROTOCOL }
