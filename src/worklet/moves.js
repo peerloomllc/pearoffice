@@ -32,7 +32,7 @@ const { parseRef, hasPictures } = require('./pictures')
 const hex = (buf) => b4a.toString(buf, 'hex')
 const DEVICE_RESEND_MS = 3000
 
-function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPictures = () => null, emit, log = () => {} }) {
+function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPictures = () => null, onFollow = () => {}, emit, log = () => {} }) {
   const following = new Map() // newSheetId -> { timer, device }
   let closed = false
 
@@ -250,6 +250,9 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
     f.timer = setInterval(tick, DEVICE_RESEND_MS)
     if (f.timer.unref) f.timer.unref()
     tick()
+    // Also leave the request on your seeders, for when no device that can let
+    // this one in is online now (keyringSync.js, pearoffice #334).
+    try { onFollow(sheetId) } catch {}
   }
 
   // Send the new sheet what this device's copy of the old one has that the

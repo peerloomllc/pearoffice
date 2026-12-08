@@ -326,7 +326,7 @@ function createSheetEngine (opts = {}) {
         }
         emit(event, data)
       }
-      moves = createMoves({ engine, sheets, getJoin: () => join, getDeleting: () => deleting, getPictures: () => pictures, emit: movesEmit, log })
+      moves = createMoves({ engine, sheets, getJoin: () => join, getDeleting: () => deleting, getPictures: () => pictures, onFollow: () => { if (keyring) keyring.poke({ soon: true }) }, emit: movesEmit, log })
       linking = createLinking({
         engine,
         getDevices: () => devices,
@@ -369,6 +369,7 @@ function createSheetEngine (opts = {}) {
         getFolders: () => folders,
         getTags: () => tags,
         getDevices: () => devices,
+        getJoin: () => join,
         emit,
         log,
         ...(opts.keyringGapMs ? { gapMs: opts.keyringGapMs, checkMs: opts.keyringGapMs, settleMs: Math.min(3000, opts.keyringGapMs) } : {}),
