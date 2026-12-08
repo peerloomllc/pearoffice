@@ -25,6 +25,15 @@ export const Grid = forwardRef(function Grid (props, ref) {
   // stored widths stay unzoomed.
   const ROW_H = Math.round(BASE_ROW_H * zoom)
   const bodyRef = useRef(null)
+  // Set by a header click: picking a whole column must not scroll up or
+  // down, and a whole row must not scroll sideways.
+  const headerPick = useRef(null)
+  function pickHeader (kind) {
+    headerPick.current = kind
+    // Clicking the header already picked moves nothing; do not let the
+    // mark skip a later, real move.
+    setTimeout(() => { headerPick.current = null }, 0)
+  }
   const [scroll, setScroll] = useState({ top: 0, left: 0, width: 800, height: 600 })
   const [drag, setDrag] = useState(null) // { col, startX, startW, w }
   const [rowDrag, setRowDrag] = useState(null) // { row, h } while a row is resized
@@ -257,12 +266,14 @@ export const Grid = forwardRef(function Grid (props, ref) {
     const y = rowY[ext.row]
     const x = colX[ext.col]
     const w = widths[ext.col]
+    const pick = headerPick.current
+    headerPick.current = null
     // A frozen row or column is always in view; others must clear the frozen part.
-    if (ext.row > fr) {
+    if (ext.row > fr && pick !== 'col') {
       if (y - frozenH < el.scrollTop) el.scrollTop = y - frozenH
       else if (y + rowH[ext.row] + EDGE > el.scrollTop + el.clientHeight) el.scrollTop = y + rowH[ext.row] + EDGE - el.clientHeight
     }
-    if (ext.col > fc) {
+    if (ext.col > fc && pick !== 'row') {
       if (x - frozenW < el.scrollLeft) el.scrollLeft = x - frozenW
       else if (x + w + EDGE > el.scrollLeft + el.clientWidth) el.scrollLeft = x + w + EDGE - el.clientWidth
     }
@@ -324,7 +335,7 @@ export const Grid = forwardRef(function Grid (props, ref) {
         key={c}
         className={'col-head' + (c >= range.c1 && c <= range.c2 ? ' on' : '')}
         style={{ left: colX[c], width: widths[c] }}
-        onClick={(e) => { if (e.shiftKey) onSelect(view.rows, c, true); else { onSelect(1, c); onSelect(view.rows, c, true) } }}
+        onClick={(e) => { pickHeader('col'); if (e.shiftKey) onSelect(view.rows, c, true); else { onSelect(1, c); onSelect(view.rows, c, true) } }}
         onContextMenu={(e) => { e.preventDefault(); onHeaderMenu('col', c, e.clientX, e.clientY) }}
         {...longPress((x, y) => onHeaderMenu('col', c, x, y))}
         onTouchEnd={(e) => { if (endPress()) e.preventDefault() }}
@@ -342,7 +353,7 @@ export const Grid = forwardRef(function Grid (props, ref) {
         key={r}
         className={'row-head' + (r >= range.r1 && r <= range.r2 ? ' on' : '') + (hiddenRows && hiddenRows.has(r - 1) ? ' after-hidden' : '')}
         style={{ top: rowY[r], height: rowH[r] }}
-        onClick={(e) => { if (e.shiftKey) onSelect(r, view.cols, true); else { onSelect(r, 1); onSelect(r, view.cols, true) } }}
+        onClick={(e) => { pickHeader('row'); if (e.shiftKey) onSelect(r, view.cols, true); else { onSelect(r, 1); onSelect(r, view.cols, true) } }}
         onContextMenu={(e) => { e.preventDefault(); onHeaderMenu('row', r, e.clientX, e.clientY) }}
         {...longPress((x, y) => onHeaderMenu('row', r, x, y))}
         onTouchEnd={(e) => { if (endPress()) e.preventDefault() }}
