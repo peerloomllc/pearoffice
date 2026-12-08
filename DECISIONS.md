@@ -2,6 +2,14 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-08 - Linked devices ask for edit access through the keyring
+Tier: T2
+Context: pearoffice #334. Since PR #316 a file reaches your other devices through the seeder, but a device only becomes a writer when an owner or editor device hears its proof on the join channel, so a phone that got a file while the laptop was off stayed read only (proposals/2026-12-08-edit-access-via-seeder.md).
+Decision: The keyring gains `admits` (`<sheetId>:<writerKey>` -> `{ at, proof }` or a done mark). A device you are a member on but not yet known in puts its device proof there; any of your devices that can edit the file appends `admit` through `join.admitDevice`, the same checks as `takeDevice`. Whichever device sees `device/<writerKey>` marks the request done. Live requests lapse after 30 days, go with their file and are capped at 200.
+Alternatives: add your linked devices as writers when a file is made (instant, but needs per-file writer keys derived from the identity seed: T3, kept as a follow-up, and it misses devices linked later); do nothing (the workaround is opening both devices once per file).
+Compat: Older builds ignore `admits` and drop it when writing the keyring; a waiting newer device puts its request back on its next write. No change to ops, files or the seeder.
+Rollback: Revert PR #336. Devices already admitted stay writers.
+
 ## 2026-12-05 - Changes too big for one block are refused and skipped
 Tier: T1
 Context: The apply step (`sheetWire.js`) stores a split update's joined base64 as one view record. Over Hypercore's 15 MB block limit the put throws, uncaught, and the worklet aborts. `yOps` allowed up to 64 parts (~24 MB), so any change between about 11 and 24 MB crashed the sender, and the parts stayed in its signed log for every member to apply (seen with a 13.7 MB import, fixed at the source in PR #332).
