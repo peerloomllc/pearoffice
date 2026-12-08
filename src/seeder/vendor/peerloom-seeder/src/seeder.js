@@ -88,7 +88,11 @@ class Seeder extends BlindPeer {
 // dataDir: where everything is kept. stateName: the Corestore folder for the
 // seeder's own records ('pearoffice-state' on seeders PearOffice set up).
 // linkStyle: which names the pairing link uses, 'peerloom' or 'pearoffice'.
-async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateName = 'seeder-state', linkStyle = 'peerloom' }) {
+// port: a fixed UDP port for the DHT and swarm, for a forwarded port
+// (peerloom-seeder #25). Null picks a free one each start. If the port is
+// taken, the DHT falls back to a free one and the log says so.
+async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateName = 'seeder-state', linkStyle = 'peerloom', port = null }) {
+  if (port !== null && !(Number.isInteger(port) && port > 0 && port < 65536)) throw new Error('port must be 1 to 65535')
   const stateStore = new Corestore(dataDir + '/' + stateName)
   const state = new Hyperbee(stateStore.get({ name: 'state' }), { keyEncoding: 'utf-8', valueEncoding: 'json' })
   await state.ready()
@@ -406,9 +410,16 @@ async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateN
   const dropTimer = setInterval(() => runDrops().catch((e) => log('drop sweep failed: ' + e.message)), DROP_SWEEP_MS)
   if (dropTimer.unref) dropTimer.unref()
 
-  const peer = new Seeder(dataDir, { bootstrap, rules, trustedPubKeys: [...paired].map((k) => b4a.from(k, 'hex')) })
+  // blind-peer turns a number into a range of 64 ports; [port, port + 1] is
+  // exactly this one, which is what a single forwarded port needs.
+  const peer = new Seeder(dataDir, { bootstrap, rules, trustedPubKeys: [...paired].map((k) => b4a.from(k, 'hex')), ...(port ? { port: [port, port + 1] } : {}) })
   await peer.listen()
   const seederKey = peer.publicKey
+  const udpPort = () => peer.swarm.dht.localAddress()?.port ?? null
+  if (port) {
+    if (udpPort() === port) log('listening on UDP port ' + port)
+    else log('UDP port ' + port + ' is taken, using ' + udpPort() + ' instead')
+  }
 
   // --- keyrings ---------------------------------------------------------------
 
@@ -601,6 +612,7 @@ async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateN
       deviceLimitBytes,
       coresAdded: peer.stats.coresAdded,
       peers: peer.swarm.connections.size,
+      udpPort: udpPort(),
       pairing: windowState ? { link: windowState.link, expiresAt: windowState.expiresAt } : null
     }
   }
