@@ -42,11 +42,11 @@
 
 stdenv.mkDerivation rec {
   pname = "pearoffice";
-  version = "1.1.13";
+  version = "1.1.14";
 
   src = fetchurl {
     url = "https://github.com/peerloomllc/pearoffice/releases/download/v${version}/pearoffice-${version}-linux-amd64.deb";
-    hash = "sha256-2/vL8YK4vdn51adVCTY0RtjD/ZZtEUhUn7KZmqKconw=";
+    hash = "sha256-lzTbIW1IyFoye0zL1PB8Mi0c8xfJ4L5I+XI5wSL9+hM=";
   };
 
   nativeBuildInputs = [
