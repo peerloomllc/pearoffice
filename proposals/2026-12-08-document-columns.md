@@ -1,6 +1,9 @@
 # Columns in documents
 
-**Status:** draft, waiting for Tim's answers to the questions at the end.
+**Status:** answers chosen by Tim 2026-12-08 (PR #342), all the
+recommended ones: newspaper columns, two or three of equal width with an
+optional line, one column with a label on phones under 600 px, and no
+column break in this change. Waiting for approval to merge.
 
 Tim asked for a way to set text in columns in a document, the way Word,
 LibreOffice and Google Docs do (Layout > Columns).
