@@ -8,7 +8,7 @@
 
 import * as fflate from 'fflate'
 import { okLink } from '../../shared/links.js'
-import { flattenChips } from './extensions.js'
+import { flattenChips, okColumnCount, COLUMN_GAP_MM, COLUMN_LINE } from './extensions.js'
 import { commentStart, commentEnd, commentAnchors, authorOf } from './commentMarks.js'
 import { PAGE_SIZES, MARGIN_MM } from './pageLayout.js'
 import { normalize, cropEdges, groupBoxes, fitInside } from './pictureGroup.js'
@@ -120,6 +120,7 @@ function createWriter (pictures, pageCm = PAGE_CM, notes = null) {
     return auto.get(key)[0]
   }
   const textStyle = (props) => style('T', 'text', '<style:text-properties ' + props + '/>')
+  let sectionNo = 0
 
   function inline (nodes, extraProps = '') {
     let out = ''
@@ -195,6 +196,19 @@ function createWriter (pictures, pageCm = PAGE_CM, notes = null) {
         brk = false
       } else if (n.type === 'image') out += picture(n)
       else if (n.type === 'pictureGroup') out += pictureTable(n)
+      else if (n.type === 'columns') {
+        // A section with LibreOffice's balanced columns
+        // (proposals/2026-12-08-document-columns.md). Pictures and tables
+        // inside are sized to one column.
+        const count = okColumnCount(a.count)
+        const gap = COLUMN_GAP_MM / 10
+        const sep = a.line ? '<style:column-sep style:width="0.02cm" style:color="' + COLUMN_LINE + '" style:height="100%" style:vertical-align="top"/>' : ''
+        const ss = style('Sect', 'section', '<style:section-properties text:dont-balance-text-columns="false"><style:columns fo:column-count="' + count + '" fo:column-gap="' + cm(gap) + '">' + sep + '</style:columns></style:section-properties>')
+        const page = pageCm
+        pageCm = (page - gap * (count - 1)) / count
+        out += '<text:section text:style-name="' + ss + '" text:name="Columns' + (++sectionNo) + '">' + blocks(n.content, ctx) + '</text:section>'
+        pageCm = page
+      }
       else if (n.type === 'blockquote') out += blocks(n.content, { ...ctx, quote: true })
       else if (n.type === 'codeBlock') {
         const text = (n.content || []).map((c) => c.text || '').join('')
@@ -394,7 +408,9 @@ function readStyles (doc, into) {
       listStyle: el.getAttribute('style:list-style-name'),
       auto: el.parentNode && el.parentNode.nodeName === 'office:automatic-styles',
       text: props('style:text-properties'),
-      para: props('style:paragraph-properties')
+      para: props('style:paragraph-properties'),
+      // A section's columns: { count, line }.
+      cols: (() => { const c = el.getElementsByTagName('style:columns')[0]; return c ? { count: Number(c.getAttribute('fo:column-count')) || 1, line: !!c.getElementsByTagName('style:column-sep')[0] } : null })()
     }
   }
   return into
@@ -643,7 +659,16 @@ export function odtToHtml (files) {
         case 'text:p': case 'text:h': out += paragraph(c, ctx); break
         case 'text:list': out += list(c, ctx); break
         case 'table:table': out += table(c); break
-        case 'text:section': case 'text:index-body': case 'text:table-of-content': case 'text:alphabetical-index': case 'text:illustration-index': case 'text:user-index': out += blocks(c, ctx); break
+        case 'text:section': {
+          // A section in columns (proposals/2026-12-08-document-columns.md),
+          // at the top level only; more than three come in as three.
+          const st = styles['section:' + c.getAttribute('text:style-name')]
+          const cols = st && st.cols
+          if (cols && cols.count > 1 && !ctx.columns) out += '<div data-columns="' + Math.min(3, cols.count) + '"' + (cols.line ? ' data-column-line' : '') + '>' + blocks(c, { ...ctx, columns: true }) + '</div>'
+          else out += blocks(c, ctx)
+          break
+        }
+        case 'text:index-body': case 'text:table-of-content': case 'text:alphabetical-index': case 'text:illustration-index': case 'text:user-index': out += blocks(c, ctx); break
         case 'draw:frame': out += picture(c); break
         case 'text:sequence-decls': case 'office:forms': case 'text:variable-decls': case 'text:user-field-decls': case 'text:index-title': case 'text:table-of-content-source': break
         default: if (c.nodeName.startsWith('text:') || c.nodeName.startsWith('table:')) out += blocks(c, ctx)

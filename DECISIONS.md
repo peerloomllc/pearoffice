@@ -2,6 +2,14 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-08 - Columns in documents
+Tier: T2
+Context: Tim asked for columns in documents (proposals/2026-12-08-document-columns.md, PR #342, all recommended answers).
+Decision: A top-level `columns` node (`count` 2 or 3, `line`) holding ordinary blocks, never inside a list, table, quote or other columns and with no page break inside (the document's content is `(block | columns)+`). Newspaper flow, balanced: CSS columns in the editor, PDF and printing (kept whole on a page in print), a continuous section with `w:cols` in .docx and a `text:section` with `style:columns` in .odt, both ways; Word's sections are marked in document.xml before mammoth. Phones under 600 px show one column with a label. The first columns block moves a document to schema version 8 (`doc:useColumns`, and `doc:import`).
+Alternatives: side-by-side boxes (no flow; a borderless table covers it), up to four columns with set widths, a column break (needs unbalanced columns and fixed pages).
+Compat: Older builds open a version 8 document read-only with "made with a newer version". Nothing changes for documents without columns.
+Rollback: Revert the PR. Version 8 documents then open read-only on that build.
+
 ## 2026-12-08 - Linked devices ask for edit access through the keyring
 Tier: T2
 Context: pearoffice #334. Since PR #316 a file reaches your other devices through the seeder, but a device only becomes a writer when an owner or editor device hears its proof on the join channel, so a phone that got a file while the laptop was off stayed read only (proposals/2026-12-08-edit-access-via-seeder.md).

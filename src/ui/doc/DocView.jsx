@@ -29,7 +29,7 @@ import { okLink } from '../../shared/links.js'
 import { untitled } from '../Files.jsx'
 import { useToolOverflow } from '../toolOverflow.jsx'
 import { Outline } from './Outline.jsx'
-import { documentExtensions, FindReplace, findKey, changeCaseCommand, LINE_HEIGHTS, SIZES, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, addsPageBreak } from './extensions.js'
+import { documentExtensions, FindReplace, findKey, changeCaseCommand, LINE_HEIGHTS, SIZES, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, addsPageBreak, COLUMNS_VERSION, addsColumns, columnsAt } from './extensions.js'
 import { PictureGroupView, addsPictureGroup, deletePicture, fileDragOver, fileDragEnd, fileDropTarget, dropNewPicture } from './pictureDrag.js'
 import { cropStyle } from './pictureGroup.js'
 import { CommentMark, commentKey, threadRanges, inTextOrder, threadsAt, markThread, unmarkThread } from './commentMarks.js'
@@ -42,7 +42,7 @@ import {
   TextSuperscript, TextSubscript, TextAlignLeft, TextAlignCenter, TextAlignRight, TextAlignJustify, ArrowsDownUp,
   ListBullets, ListNumbers, ListChecks, TextOutdent, TextIndent, LinkSimple, Quotes, CodeBlock, Minus, Table,
   TextAa, Eraser, MagnifyingGlass, CaretUp, CaretDown, X, Check, TreeView, Image as ImageIcon, Images, FileImage, Trash,
-  ArrowSquareOut, Copy, PencilSimple, CaretCircleDown, Plus, FileDashed, ChatCircleText
+  ArrowSquareOut, Copy, PencilSimple, CaretCircleDown, Plus, FileDashed, ChatCircleText, Columns as ColumnsIcon
 } from '@phosphor-icons/react'
 
 // The document editor (proposals/2026-10-06-documents.md). It keeps its own
@@ -548,6 +548,8 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       if (transaction && canEditRef.current && addsPictureGroup(transaction) && (ydoc.getMap('meta').get('version') || 1) < PICTURE_GROUPS_VERSION) call('doc:usePictureGroups', { sheetId }).catch(() => {})
       // Page breaks (proposals/2026-12-04-document-page-layout.md) need version 6.
       if (transaction && canEditRef.current && addsPageBreak(transaction) && (ydoc.getMap('meta').get('version') || 1) < PAGE_BREAKS_VERSION) call('doc:usePageBreaks', { sheetId }).catch(() => {})
+      // Columns (proposals/2026-12-08-document-columns.md) need version 8.
+      if (transaction && canEditRef.current && addsColumns(transaction) && (ydoc.getMap('meta').get('version') || 1) < COLUMNS_VERSION) call('doc:useColumns', { sheetId }).catch(() => {})
     }
     editor.on('transaction', look)
     return () => editor.off('transaction', look)
@@ -618,6 +620,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         quote: ed.isActive('blockquote'),
         code: ed.isActive('codeBlock'),
         table: ed.isActive('table'),
+        columns: (() => { const c = columnsAt(ed.state); return c ? { count: c.node.attrs.count, line: !!c.node.attrs.line } : null })(),
         picture: ed.state.selection instanceof NodeSelection && ed.state.selection.node.type.name === 'image' ? { pos: ed.state.selection.from, align: ed.state.selection.node.attrs.align || 'center', alt: ed.state.selection.node.attrs.alt || '', href: ed.state.selection.node.attrs.href || '', inGroup: ed.state.selection.$from.parent.type.name === 'pictureGroup', zoom: ed.state.selection.node.attrs.zoom || 100, fit: ed.state.selection.node.attrs.fit || null } : null,
         empty: ed.state.selection.empty,
         words: ed.storage.characterCount.words(),
@@ -853,6 +856,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         {btn('Code block', CodeBlock, s.code, () => editor.chain().focus().toggleCodeBlock().run())}
         {btn('Horizontal line', Minus, undefined, () => editor.chain().focus().setHorizontalRule().run())}
         {btn('Page break (Ctrl+Enter)', FileDashed, undefined, () => insertPageBreak(editor, showToast.current), { className: 'page-break-button' })}
+        {btn('Columns', ColumnsIcon, !!s.columns, (e) => openMenu('columns', e.currentTarget), { 'aria-haspopup': 'menu', className: 'columns-button' + (s.columns ? ' on' : '') })}
         {btn('Insert a picture', ImageIcon, undefined, pickPicture, { className: 'picture-button', 'aria-haspopup': phone ? 'menu' : undefined })}
         <input ref={fileRef} type='file' accept='image/*' multiple hidden className='picture-input' onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addRef.current(files) }} />
         {btn('Table', Table, s.table, (e) => (s.table ? openMenu('table', e.currentTarget) : editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()), { 'aria-haspopup': s.table ? 'menu' : undefined, className: 'table-button' + (s.table ? ' on' : '') })}
@@ -890,6 +894,15 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
             <li key={v} role='menuitemradio' aria-checked={s.lineHeight === v} className={s.lineHeight === v ? 'on' : ''} onClick={() => run((c) => c.setLineHeight(v))}>{s.lineHeight === v ? <Check size={14} /> : <span className='menu-gap' />} {v === '1' ? 'Single' : v === '2' ? 'Double' : v}</li>
           ))}
           <li role='menuitemcheckbox' aria-checked={s.spaceAfter} onClick={() => run((c) => c.toggleSpaceAfter())}>{s.spaceAfter ? <Check size={14} /> : <span className='menu-gap' />} Space after paragraphs</li>
+        </ul>
+      )}
+      {menu && menu.kind === 'columns' && (
+        <ul className='menu doc-pop columns-menu' role='menu' style={{ top: menu.top, left: menu.left }}>
+          {[1, 2, 3].map((n) => {
+            const on = (s.columns ? s.columns.count : 1) === n
+            return <li key={n} role='menuitemradio' aria-checked={on} className={on ? 'on' : ''} onClick={() => setColumns(editor, n, showToast.current, () => setMenu(null))}>{on ? <Check size={14} /> : <span className='menu-gap' />} {['One column', 'Two columns', 'Three columns'][n - 1]}</li>
+          })}
+          {s.columns && <li role='menuitemcheckbox' aria-checked={s.columns.line} className='columns-line' onClick={() => run((c) => c.toggleColumnLine())}>{s.columns.line ? <Check size={14} /> : <span className='menu-gap' />} Line between</li>}
         </ul>
       )}
       {menu && menu.kind === 'table' && (
@@ -1095,6 +1108,15 @@ function CropControls ({ editor, picture, set, keep }) {
 
 // A page break at the cursor, from the toolbar or the @ menu (the keys run
 // the command themselves). Not inside a list, table or quote.
+// Columns (proposals/2026-12-08-document-columns.md): One takes the blocks
+// back out of their columns, Two and Three set them.
+function setColumns (editor, n, toast, done) {
+  done()
+  const chain = editor.chain().focus()
+  if (n === 1) { if (columnsAt(editor.state)) chain.unsetColumns().run(); return }
+  if (!chain.setColumns(n).run()) toast('Columns cannot hold a page break or go inside a list, table or quote.')
+}
+
 function insertPageBreak (editor, toast) {
   if (!editor.chain().focus().setPageBreak().run()) toast('A page break cannot go inside a list, table or quote.')
 }

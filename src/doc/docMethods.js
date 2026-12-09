@@ -74,6 +74,10 @@ function createDocMethods (sheets, { getJoin, getPictures }) {
     // (proposals/2026-12-04-document-page-layout.md).
     'doc:usePageBreaks': ({ sheetId } = {}, ctx) => useVersion(ctx, sheetId, docModel.PAGE_BREAKS_VERSION),
 
+    // And for the first columns block
+    // (proposals/2026-12-08-document-columns.md).
+    'doc:useColumns': ({ sheetId } = {}, ctx) => useVersion(ctx, sheetId, docModel.COLUMNS_VERSION),
+
     // Comments (proposals/2026-12-04-document-comments.md): by editors and
     // the owner, the author this device's member identity, as in sheets. A
     // new thread returns its id; the editor then marks the text with it.
@@ -156,6 +160,8 @@ function createDocMethods (sheets, { getJoin, getPictures }) {
       if (docModel.hasNode(e.guarded.doc, docModel.PAGE_BREAK)) await commit(ctx, sheetId, docModel.capture(e.guarded.doc, () => docModel.raiseVersion(e.guarded.doc, docModel.PAGE_BREAKS_VERSION)))
       // One with comments, version 7.
       if (docModel.hasComments(e.guarded.doc)) await commit(ctx, sheetId, docModel.capture(e.guarded.doc, () => docModel.raiseVersion(e.guarded.doc, docModel.COMMENTS_VERSION)))
+      // One with columns, version 8.
+      if (docModel.hasNode(e.guarded.doc, docModel.COLUMNS)) await commit(ctx, sheetId, docModel.capture(e.guarded.doc, () => docModel.raiseVersion(e.guarded.doc, docModel.COLUMNS_VERSION)))
       return { sheetId }
     }
   }

@@ -186,5 +186,63 @@ module.exports = async function docLayout (t) {
   await more('Hide formatting marks')
   await waitFor('marks gone', "document.querySelectorAll('.doc-body .fm').length === 0", 5000)
   step('views off')
+
+  // Columns (proposals/2026-12-08-document-columns.md): two paragraphs set
+  // in two columns from the toolbar, then three with a line, version 8, the
+  // PDF's text side by side, One taking them out and undo bringing them back.
+  const words = (w) => Array.from({ length: 40 }, (_, i) => w + i).join(' ')
+  await js(`(() => {
+    const ed = document.querySelector('.doc-body').editor
+    const end = ed.state.doc.content.size
+    ed.chain().insertContentAt(end, [{ type: 'paragraph', content: [{ type: 'text', text: ${JSON.stringify(words('alpha'))} }] }, { type: 'paragraph', content: [{ type: 'text', text: ${JSON.stringify(words('beta'))} }] }]).run()
+    let from = null
+    let to = null
+    ed.state.doc.forEach((n, off) => { if (n.textContent.startsWith('alpha0')) from = off + 1; if (n.textContent.startsWith('beta0')) to = off + n.nodeSize - 1 })
+    ed.chain().focus().setTextSelection({ from, to }).run()
+  })()`)
+  const pickColumns = async (label) => {
+    await js("document.querySelector('.doc-toolbar .columns-button, .columns-button').click()")
+    await waitFor('columns menu', "!!document.querySelector('.columns-menu')")
+    await js(`[...document.querySelectorAll('.columns-menu li')].find((l) => l.textContent.trim() === ${JSON.stringify(label)}).click()`)
+    await waitFor('columns menu closed', "!document.querySelector('.columns-menu')")
+  }
+  const colsBlock = "(() => { let c = null; document.querySelector('.doc-body').editor.state.doc.forEach((n) => { if (n.type.name === 'columns') c = n.attrs.count + (n.attrs.line ? 'L' : '') + ':' + n.childCount }); return c })()"
+  await pickColumns('Two columns')
+  await waitFor('two columns', colsBlock + " === '2:2'", 5000).catch(async (err) => { throw new Error(err.message + ': ' + await js(blocks)) })
+  await waitFor('version 8', `window.pearoffice.call('doc:state', { sheetId: ${JSON.stringify(id)}, withState: false }).then((r) => r.version === 8)`)
+  await pickColumns('Three columns')
+  await waitFor('three columns', colsBlock + " === '3:2'", 5000)
+  await pickColumns('Line between')
+  await waitFor('line between', colsBlock + " === '3L:2'", 5000)
+  const drawn = await js("getComputedStyle(document.querySelector('.doc-body .doc-columns')).columnCount")
+  if (process.env.PEAROFFICE_SMOKE_DOC_COLUMNS_SHOT) { await js("document.querySelector('.doc-body .doc-columns').scrollIntoView({ block: 'center' })"); await sleep(300); await shot('PEAROFFICE_SMOKE_DOC_COLUMNS_SHOT') }
+  // A phone-sized window shows one column with a label; the file keeps three.
+  let phone = null
+  if (t.win) {
+    wc.enableDeviceEmulation({ screenPosition: 'mobile', screenSize: { width: 480, height: 800 }, viewSize: { width: 480, height: 800 }, viewPosition: { x: 0, y: 0 }, deviceScaleFactor: 1, scale: 1 })
+    await waitFor('phone width', 'window.innerWidth <= 600', 3000).catch(() => {})
+    phone = await js("(() => { const el = document.querySelector('.doc-body .doc-columns'); return getComputedStyle(el).columnCount + '|' + getComputedStyle(el, '::before').content + '|' + window.innerWidth })()")
+    wc.disableDeviceEmulation()
+    await waitFor('desktop width', 'window.innerWidth > 600', 3000).catch(() => {})
+  }
+  await pickColumns('Two columns')
+  await sleep(600)
+  const pdf = path.join(dataDir, 'Untitled document.pdf')
+  fs.rmSync(pdf, { force: true })
+  await more('Standard')
+  await waitFile(pdf)
+  let sideBySide = null
+  try {
+    const text = execFileSync('pdftotext', ['-layout', pdf, '-'], { encoding: 'utf8' })
+    sideBySide = text.split('\n').some((l) => /alpha\d+\s{3,}\S*(alpha|beta)\d+/.test(l))
+  } catch {}
+  await pickColumns('One column')
+  await waitFor('columns gone', colsBlock + ' === null', 5000)
+  await sendMod('Z', ['control'])
+  await waitFor('undo brings them back', colsBlock + " === '2L:2'", 5000)
+  result.columns = { drawn, sideBySide, phone }
+  if (drawn !== '3' || sideBySide === false || (phone !== null && !/^1\|.*3.* columns/.test(phone))) throw new Error('columns: ' + JSON.stringify(result.columns))
+  step('columns')
+  await sleep(800) // the editor sends the undo a moment later
   return true
 }

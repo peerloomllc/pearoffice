@@ -19,7 +19,7 @@ import { checkZip } from '../slides/importOoxml.js'
 import * as D from 'docx'
 import { readLists, itemOf } from './lists.js'
 import { normalize, cropEdges, groupBoxes, fitInside } from './pictureGroup.js'
-import { documentExtensions, flattenChips, SIZES, LINE_HEIGHTS, MAX_INDENT } from './extensions.js'
+import { documentExtensions, flattenChips, SIZES, LINE_HEIGHTS, MAX_INDENT, okColumnCount, COLUMN_GAP_MM, COLUMN_LINE } from './extensions.js'
 import { okLink } from '../../shared/links.js'
 import { CHIP_COLORS } from '../../sheet/validation.js'
 import { call } from '../bridge.js'
@@ -747,6 +747,102 @@ export function splitBreaks (html) {
   return body.innerHTML
 }
 
+// Word columns (proposals/2026-12-08-document-columns.md), which mammoth
+// drops with the rest of a section's settings. A section ends at the
+// paragraph holding its <w:sectPr> (the last one at </w:body>); each section
+// with two or more columns gets a start marker in its first paragraph and an
+// end marker in its last, and splitColumns puts the blocks between them in
+// a columns block. More than three come in as three, unequal widths as
+// equal and column breaks as nothing (Word's column break is a w:br).
+const COLS_START = '\uE014'
+const COLS_END = '\uE015'
+const COLS_STOP = '\uE016'
+export async function markColumns (buf) {
+  const zip = await JSZip.loadAsync(buf)
+  const file = zip.file('word/document.xml')
+  if (!file) return buf
+  let xml = await file.async('string')
+  if (!/<w:cols\b[^>]*w:num="([2-9]|\d\d)"/.test(xml)) return buf
+  const bodyStart = xml.indexOf('<w:body>')
+  const bodyEnd = xml.lastIndexOf('</w:body>')
+  if (bodyStart < 0 || bodyEnd < 0) return buf
+  // Each section's [start, end) in the XML and its columns.
+  const sections = []
+  let from = bodyStart + '<w:body>'.length
+  for (const m of xml.matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)) {
+    if (m.index < from || m.index > bodyEnd) continue
+    const before = xml.slice(0, m.index)
+    if (before.lastIndexOf('<w:sectPrChange') > before.lastIndexOf('</w:sectPrChange>')) continue
+    const close = xml.indexOf('</w:p>', m.index)
+    const inPara = before.lastIndexOf('<w:p ') > before.lastIndexOf('</w:p>') || before.lastIndexOf('<w:p>') > before.lastIndexOf('</w:p>')
+    const end = inPara && close >= 0 && close < bodyEnd ? close + '</w:p>'.length : bodyEnd
+    const cols = /<w:cols\b([^>]*)\/?>/.exec(m[0])
+    const num = cols ? Number((/w:num="(\d+)"/.exec(cols[1]) || [])[1]) || 1 : 1
+    sections.push({ start: from, end, count: Math.min(3, num), line: !!cols && /w:sep="(1|true|on)"/.test(cols[1]) })
+    from = end
+  }
+  // From the end so earlier offsets hold.
+  for (const sec of sections.filter((x) => x.count > 1).reverse()) {
+    const part = xml.slice(sec.start, sec.end)
+    const lastClose = part.lastIndexOf('</w:p>')
+    const firstOpen = /<w:p[\s>]/.exec(part)
+    if (lastClose < 0 || !firstOpen) continue
+    const run = (t) => '<w:r><w:t>' + t + '</w:t></w:r>'
+    let marked = part.slice(0, lastClose) + run(COLS_END) + part.slice(lastClose)
+    const open = marked.indexOf('>', firstOpen.index) + 1
+    const pPrEnd = marked.indexOf('</w:pPr>', open)
+    const nextP = marked.indexOf('</w:p>', open)
+    const at = pPrEnd >= 0 && pPrEnd < nextP ? pPrEnd + '</w:pPr>'.length : open
+    marked = marked.slice(0, at) + run(COLS_START + sec.count + (sec.line ? 'L' : '') + COLS_STOP) + marked.slice(at)
+    xml = xml.slice(0, sec.start) + marked + xml.slice(sec.end)
+  }
+  zip.file('word/document.xml', xml)
+  return zip.generateAsync({ type: 'arraybuffer' })
+}
+
+// The column markers in tidied HTML made columns blocks: the top-level
+// blocks from the one holding a start marker to the one holding its end.
+export function splitColumns (html) {
+  if (!html.includes(COLS_START)) return html
+  const doc = new window.DOMParser().parseFromString('<body>' + html + '</body>', 'text/html')
+  const body = doc.body
+  const top = (node) => { let el = node.parentElement; while (el && el.parentElement !== body) el = el.parentElement; return el }
+  const strip = (re) => {
+    const walker = doc.createTreeWalker(body, 4)
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) if (re.test(t.nodeValue)) t.nodeValue = t.nodeValue.replace(re, '')
+  }
+  const startRe = new RegExp(COLS_START + '([23])(L?)' + COLS_STOP)
+  for (let guard = 0; guard < 1000; guard++) {
+    const walker = doc.createTreeWalker(body, 4)
+    let t = walker.nextNode()
+    while (t && !startRe.test(t.nodeValue)) t = walker.nextNode()
+    if (!t) break
+    const m = startRe.exec(t.nodeValue)
+    t.nodeValue = t.nodeValue.replace(startRe, '')
+    const first = top(t)
+    if (!first) continue
+    // The end: the first end marker at or after the start.
+    let last = null
+    for (let el = first; el; el = el.nextElementSibling) {
+      if (el.textContent.includes(COLS_END)) { last = el; break }
+    }
+    if (!last) last = body.lastElementChild
+    const box = doc.createElement('div')
+    box.setAttribute('data-columns', m[1])
+    if (m[2]) box.setAttribute('data-column-line', '')
+    first.before(box)
+    for (let el = first; el;) { const next = el === last ? null : el.nextElementSibling; box.appendChild(el); el = next }
+    // Nothing that cannot sit in columns: a page break goes after the block.
+    for (const brk of [...box.querySelectorAll('[data-page-break]')]) box.after(brk)
+  }
+  strip(new RegExp(COLS_END, 'g'))
+  strip(new RegExp(COLS_START + '[23]?L?' + COLS_STOP, 'g'))
+  // A paragraph that held only a marker (Word's section break paragraph).
+  for (const p of [...body.querySelectorAll('div[data-columns] > p')]) if (!p.textContent.replace(/\s/g, '') && !p.querySelector('img')) p.remove()
+  for (const box of [...body.querySelectorAll('div[data-columns]')]) if (!box.children.length) box.remove()
+  return body.innerHTML
+}
+
 // --- comments (proposals/2026-12-04-document-comments.md) ---------------------
 
 // A comment's start and end in a file's text: \uE011 or \uE012, its key in
@@ -949,7 +1045,8 @@ export async function fileToJson (name, bytes) {
     styles = []
     const marked = await markComments(buf).catch(() => ({ buf, comments: [] }))
     found = marked.comments
-    const withBreaks = await markPageBreaks(marked.buf).catch(() => marked.buf)
+    const withCols = await markColumns(marked.buf).catch(() => marked.buf)
+    const withBreaks = await markPageBreaks(withCols).catch(() => withCols)
     const out = await mammoth.convertToHtml({ arrayBuffer: withBreaks, buffer: withBreaks }, {
       styleMap: STYLE_MAP,
       transformDocument: markFormatting(colours, styles),
@@ -972,7 +1069,7 @@ export async function fileToJson (name, bytes) {
     html = new TextDecoder().decode(bytes)
   }
   const t = tidy(html, styles)
-  const c = commentsFromMarkers(htmlToJson(ext === 'docx' ? splitBreaks(t.html) : t.html), found)
+  const c = commentsFromMarkers(htmlToJson(ext === 'docx' ? splitColumns(splitBreaks(t.html)) : t.html), found)
   return { json: c.json, dropped: t.dropped, pictures: t.pictures, comments: c.comments }
 }
 
@@ -1074,6 +1171,7 @@ function blocksText (nodes, pad) {
     else if (n.type === 'pageBreak') out.push('')
     else if (n.type === 'image') out.push(pad + '[Picture' + (n.attrs && n.attrs.alt ? ': ' + n.attrs.alt : '') + ']')
     else if (n.type === 'pictureGroup') out.push(...blocksText(n.content, pad))
+    else if (n.type === 'columns') out.push(...blocksText(n.content, pad)) // one after another
     else if (n.type === 'blockquote') out.push(...blocksText(n.content, pad))
     else if (n.type === 'bulletList' || n.type === 'orderedList' || n.type === 'taskList') {
       const start = (n.attrs && n.attrs.start) || 1
@@ -1162,6 +1260,7 @@ function mdBlocks (nodes, pics = new Map()) {
         out.push(okLink(a.href) ? '[' + img + '](' + a.href + ')' : img)
       }
     } else if (n.type === 'pictureGroup') out.push(...mdBlocks(n.content, pics))
+    else if (n.type === 'columns') out.push(...mdBlocks(n.content, pics)) // one after another
     else if (n.type === 'blockquote') out.push(mdBlocks(n.content, pics).join('\n\n').split('\n').map((l) => (l ? '> ' + l : '>')).join('\n'))
     else if (n.type === 'bulletList' || n.type === 'orderedList' || n.type === 'taskList') {
       const start = a.start || 1
@@ -1545,7 +1644,31 @@ export async function toDocx (json, title = '', pictures = new Map(), { pageSize
   // each comment has a durable id.
   const plain = notes && notes.comments.some((c) => c.resolved) && !notes.comments.some((c) => c.parentId !== undefined)
   if (plain) notes.comments.forEach((c, i) => { c.durableId = (0x10000000 + i).toString(16).toUpperCase() })
-  const children = docxBlocks(json.content, { counter, run: {}, pictures, notes: notes && notes.notes })
+  // Columns (proposals/2026-12-08-document-columns.md): each columns block
+  // is a section of its own with Word's columns, between continuous section
+  // breaks, so Word balances them as the editor does.
+  const runs = []
+  for (const n of json.content || []) {
+    const last = runs[runs.length - 1]
+    if (n.type === 'columns') runs.push({ cols: n.attrs || {}, nodes: n.content || [] })
+    else if (last && !last.cols) last.nodes.push(n)
+    else runs.push({ cols: null, nodes: [n] })
+  }
+  if (!runs.length) runs.push({ cols: null, nodes: [] })
+  const ctx = { counter, run: {}, pictures, notes: notes && notes.notes }
+  const size = PAGE_SIZES[pageSize] || PAGE_SIZES.a4
+  const page = { size: { width: size.twips[0], height: size.twips[1] }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } }
+  const sections = runs.map((r, i) => {
+    const children = docxBlocks(r.nodes, ctx)
+    return {
+      properties: {
+        ...(i ? { type: D.SectionType.CONTINUOUS } : {}),
+        page,
+        ...(r.cols ? { column: { count: okColumnCount(r.cols.count), space: Math.round(COLUMN_GAP_MM * 1440 / 25.4), separate: !!r.cols.line, equalWidth: true } } : {})
+      },
+      children: children.length ? children : [new D.Paragraph({ children: [] })]
+    }
+  })
   const heading = (size, extra = {}) => ({ run: { size, bold: true, font: FONT, color: '1F2420', ...extra }, paragraph: { spacing: { before: 360, after: 120 } } })
   const doc = new D.Document({
     title,
@@ -1567,10 +1690,7 @@ export async function toDocx (json, title = '', pictures = new Map(), { pageSize
     },
     numbering: { config: [{ reference: 'bullets', levels: levels('bullets') }, { reference: 'numbers', levels: levels('numbers') }] },
     ...(notes ? { comments: { children: notes.comments } } : {}),
-    sections: [{
-      properties: { page: { size: { width: (PAGE_SIZES[pageSize] || PAGE_SIZES.a4).twips[0], height: (PAGE_SIZES[pageSize] || PAGE_SIZES.a4).twips[1] }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
-      children: children.length ? children : [new D.Paragraph({ children: [] })]
-    }]
+    sections
   })
   const bytes = new Uint8Array(await D.Packer.toArrayBuffer(doc))
   return plain ? addDone(bytes, new Set(notes.comments.filter((c) => c.resolved).map((c) => c.id))) : bytes
@@ -1596,7 +1716,9 @@ const PRINT_CSS = [
   'img.doc-picture{display:block;max-width:100%;height:auto;margin:0 auto 8pt;break-inside:avoid}img.doc-picture[data-align=left]{margin-left:0}img.doc-picture[data-align=right]{margin-right:0}',
   // A page break: no height, and its own box so margins do not collapse
   // through it (pageLayout.js measures from its top).
-  'div[data-page-break]{height:0;overflow:hidden}'
+  'div[data-page-break]{height:0;overflow:hidden}',
+  // Columns: count, gap and line are on the block itself (extensions.js).
+  'div[data-columns]{margin:0 0 8pt;break-inside:avoid}div[data-columns]>:first-child{margin-top:0}div[data-columns] img,div[data-columns] table,div[data-columns] pre{break-inside:avoid-column}'
 ].join('')
 // A blank picture standing in for one not fetched, when only the layout is wanted.
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
