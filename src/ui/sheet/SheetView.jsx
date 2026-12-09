@@ -33,6 +33,7 @@ import { FormulaHelp, FunctionPicker, analyze, helpFor, insertFunction, canPoint
 import { exportSheet, exportOds, exportCsv, exportJson, printTab, isMobile } from './xlsx.js'
 import { usePrintKey } from '../printKey.js'
 import { useToolOverflow } from '../toolOverflow.jsx'
+import { columnTexts, suggestion } from './autocomplete.js'
 
 const COLOURS = ['#1f2420', '#b3261e', '#c2410c', '#a16207', '#15803d', '#0e7490', '#1d4ed8', '#7e22ce']
 const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5]
@@ -135,6 +136,11 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   const formulaInput = useRef(null)
   const dateInput = useRef(null) // the hidden date field the calendar button opens
   const nextCaret = useRef(null)
+  // Text offered by AutoComplete, to select after the caret once drawn.
+  const nextSelect = useRef(null)
+  // Tab then Enter, as in Excel: Enter goes to the next row in the column
+  // where the Tabs began. { row, startCol } while the run lasts.
+  const tabRun = useRef(null)
   const pointRef = useRef(null) // { start, end, anchor, to }: see point()
   // Refresh the sidebar when the title changes from anywhere: a rename on
   // another device, or the name arriving after this device joined.
@@ -261,6 +267,21 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     if (view) for (const c of view.cells) m.set(c.row + ',' + c.col, c)
     return m
   }, [view])
+  const texts = useMemo(() => columnTexts(view ? view.cells : []), [view])
+
+  // What was typed, with AutoComplete's rest of a value from the column after
+  // it (selected, see nextSelect). `typed` is how much the person typed and
+  // `suggest` the value as it is in the column. Not while deleting.
+  function suggestEdit (ed, typed, deleting = false) {
+    const plain = { ...ed, value: typed, typed: undefined, suggest: undefined }
+    // Not on phones: their keyboards rewrite the word being typed, and text
+    // added after it confuses them (TODO.md).
+    if (deleting || phone || ed.source === 'bar') return plain
+    const s = suggestion(texts.get(ed.col), ed.row, typed)
+    if (!s) return plain
+    nextSelect.current = [typed.length, s.length]
+    return { ...ed, value: typed + s.slice(typed.length), typed: typed.length, suggest: s }
+  }
 
   // Filters (proposals/2026-10-04-freeze-filter.md) are this device's own,
   // kept in its storage per sheet and tab, never in the sheet.
@@ -426,7 +447,8 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     const current = editingRef.current
     if (!current) return
     const { row, col } = current
-    const value = closeParens(current.value)
+    const kept = current.suggest && current.value.toLowerCase() === current.suggest.toLowerCase()
+    const value = kept ? current.suggest : closeParens(current.value)
     setEditing(null)
     // A typed value (not a formula) a validation rule does not allow.
     const rule = value[0] !== '=' && ruleFor(validations, row, col)
@@ -447,8 +469,20 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
       })
       await run('sheet:setCell', { row, col, input: value })
     }
-    if (move) moveBy(move[0], move[1])
+    if (move) moveAfterEntry(row, col, move)
     focusGrid()
+  }
+
+  // Enter after a run of Tabs goes to the next row in the column the run
+  // started in; Tab keeps the run going.
+  function moveAfterEntry (row, col, [dr, dc]) {
+    const run = tabRun.current
+    if (dr === 1 && dc === 0 && run && run.row === row && run.startCol !== col) {
+      moveBy(1, 0, false, { row, col: run.startCol })
+      return
+    }
+    moveBy(dr, dc)
+    if (dr === 0 && dc !== 0) tabRun.current = run && run.row === row ? run : { row, startCol: col }
   }
 
   // Merged cells (proposals/2026-10-04-cell-formats.md).
@@ -473,6 +507,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
 
   // Select a cell; with extend, move the far corner of the range instead.
   function select (row, col, extend = false) {
+    tabRun.current = null
     // Into a merge: select it from its top-left cell.
     const m = !extend && mergeAt(row, col)
     if (m) { setSel({ row: m.r1, col: m.c1 }); setExt({ row: m.r1, col: m.c1 }); return }
@@ -480,9 +515,9 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     setExt({ row, col })
   }
 
-  function moveBy (dr, dc, extend = false) {
+  function moveBy (dr, dc, extend = false, start = null) {
     if (!view) return
-    let from = extend ? ext : sel
+    let from = start || (extend ? ext : sel)
     // Out of a merge: step from its far edge.
     const m = mergeAt(from.row, from.col)
     if (m) from = { row: dr > 0 ? m.r2 : dr < 0 ? m.r1 : from.row, col: dc > 0 ? m.c2 : dc < 0 ? m.c1 : from.col }
@@ -876,7 +911,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
         e.preventDefault()
         const ch = e.key
-        setEditing((ed) => ({ ...ed, value: ed.value + ch }))
+        setEditing((ed) => suggestEdit(ed, (ed.typed !== undefined ? ed.value.slice(0, ed.typed) : ed.value) + ch))
       }
       return
     }
@@ -929,10 +964,10 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     if (mod) return
     const moves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }
     if (moves[k]) { e.preventDefault(); moveBy(...moves[k], e.shiftKey); return }
-    if (k === 'Tab') { e.preventDefault(); moveBy(0, e.shiftKey ? -1 : 1); return }
+    if (k === 'Tab') { e.preventDefault(); moveAfterEntry(sel.row, sel.col, [0, e.shiftKey ? -1 : 1]); return }
     if (k === 'Enter' || k === 'F2') { e.preventDefault(); setEditing({ ...sel, value: selected ? selected.input : '' }); return }
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); run('sheet:clearRange', range); return }
-    if (k.length === 1) { e.preventDefault(); setEditing({ ...sel, value: k, source: 'grid' }) }
+    if (k.length === 1) { e.preventDefault(); setEditing(suggestEdit({ ...sel, source: 'grid' }, k)) }
   }
 
   // Sum, average and count of the selection, as Calc and Excel show them.
@@ -1003,6 +1038,13 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     const serial = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000)
     run('sheet:setCell', { row, col, input: String(serial) })
   }
+  // Select the rest AutoComplete offered, so typing on replaces it.
+  useLayoutEffect(() => {
+    if (!nextSelect.current) return
+    const el = document.querySelector('input.editor')
+    if (el && el.value.length >= nextSelect.current[1]) el.setSelectionRange(nextSelect.current[0], nextSelect.current[1])
+    nextSelect.current = null
+  })
   // Put the caret where an inserted function name ended.
   useLayoutEffect(() => {
     if (nextCaret.current === null) return
@@ -1459,7 +1501,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         onCopy={onCopy}
         onPaste={onPaste}
         onEdit={(row, col) => { select(row, col); if (canEdit) setEditing({ row, col, value: (cells.get(row + ',' + col) || {}).input || '' }) }}
-        onEditChange={(value) => { pointRef.current = null; setEditing((ed) => ({ ...ed, value })) }}
+        onEditChange={(value, inputType) => { pointRef.current = null; setEditing((ed) => suggestEdit(ed, value, /^delete/.test(inputType || ''))) }}
         onPoint={point}
         pointBox={pointBox}
         onEditCaret={setCaret}
