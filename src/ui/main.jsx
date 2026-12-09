@@ -4,6 +4,7 @@ import { App } from './App.jsx'
 import { Audience } from './slides/Present.jsx'
 import { FileWindow } from './FileWindow.jsx'
 import { applyTheme } from './theme.js'
+import { followSpellcheck } from './spellcheck.js'
 import { FONT_CSS } from './fonts.js'
 
 // The suite font, before first paint.
@@ -21,4 +22,5 @@ const audience = query.get('audience')
 const fileId = query.get('file')
 if (fileId) applyTheme()
 
+followSpellcheck()
 createRoot(document.getElementById('root')).render(audience ? <Audience sheetId={audience} startId={query.get('slide') || null} /> : fileId ? <FileWindow fileId={fileId} /> : <App />)

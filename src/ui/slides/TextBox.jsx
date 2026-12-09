@@ -71,7 +71,7 @@ export function LiveText ({ fragment, undo, placeholder, canEdit, cursors, onCur
       Placeholder.configure({ placeholder: () => placeholder || '' }),
       RemoteCursors.configure({ others })
     ],
-    editorProps: { attributes: { class: 'slide-body', 'aria-label': label, spellcheck: 'true' } }
+    editorProps: { attributes: { class: 'slide-body', 'aria-label': label } }
   }, [fragment])
   useEffect(() => { if (editor) editor.setEditable(canEdit) }, [editor, canEdit])
 

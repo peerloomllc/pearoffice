@@ -104,6 +104,24 @@ module.exports = async function app (t) {
   result.relaySwitch = true
   step('connect anywhere')
 
+  // Check spelling: on by default; off reaches every editor (they inherit
+  // the page's attribute) and stays off after reopening Settings.
+  const probe = "(() => { const d = document.createElement('div'); d.contentEditable = 'true'; document.body.appendChild(d); const on = d.spellcheck; d.remove(); return on })()"
+  const spellOnAtStart = await js(probe)
+  await openSettings()
+  await waitFor('spelling on', "!!document.querySelector('.panel .spelling input:checked')")
+  await js("document.querySelector('.panel .spelling input').click()")
+  await waitFor('spelling off on the page', "document.documentElement.getAttribute('spellcheck') === 'false'")
+  const spellOff = await js(probe)
+  await js("document.querySelector('.panel .close').click()")
+  await openSettings()
+  await waitFor('spelling switch still off', "!!document.querySelector('.panel .spelling input:not(:checked)')")
+  await js("document.querySelector('.panel .spelling input').click()")
+  await waitFor('spelling on again', "document.documentElement.getAttribute('spellcheck') === 'true'")
+  await js("document.querySelector('.panel .close').click()")
+  result.spelling = spellOnAtStart === true && spellOff === false
+  step('check spelling', JSON.stringify({ spellOnAtStart, spellOff }))
+
   // The Seeder and Devices panels reach the engine (seeder: and link: calls).
   await openSettings()
   await js("document.querySelector('.panel .settings-seeder').click()")
@@ -326,7 +344,7 @@ module.exports = async function app (t) {
   await waitFor('opened from the list', "!!document.querySelector('.grid .body')")
   step('file list')
 
-  return Math.abs(result.aboutLevel) <= 0.5 && result.startButtonsEqual && result.nudgeShown && result.nudgeGone && result.relaySwitch && result.replaceScreen && result.unlinkedNotice && result.about && result.donation && result.kinds === 'Spreadsheet, Document, Slides' && result.fileIcons === result.sheetsAfter && result.keepOnline && result.avatar && result.autostart && result.backups && result.sheetsAfter === result.sheetsBefore - 1 && result.sheetCounts === result.sheetsBefore + ' ' + result.sheetsAfter && result.inviteLink.startsWith('pearoffice://join?s=')
+  return Math.abs(result.aboutLevel) <= 0.5 && result.startButtonsEqual && result.nudgeShown && result.nudgeGone && result.relaySwitch && result.spelling && result.replaceScreen && result.unlinkedNotice && result.about && result.donation && result.kinds === 'Spreadsheet, Document, Slides' && result.fileIcons === result.sheetsAfter && result.keepOnline && result.avatar && result.autostart && result.backups && result.sheetsAfter === result.sheetsBefore - 1 && result.sheetCounts === result.sheetsBefore + ' ' + result.sheetsAfter && result.inviteLink.startsWith('pearoffice://join?s=')
 }
 
 // Screenshots and smoke checks of the Linked devices list with a second device,

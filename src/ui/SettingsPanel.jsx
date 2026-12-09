@@ -3,6 +3,7 @@ import { Camera, CaretLeft, Compass, Desktop, Devices, HardDrives, Moon, Sun, Tr
 import { call } from './bridge.js'
 import { Avatar, shrinkPicture } from './Avatar.jsx'
 import { readPref, writePref } from './prefs.js'
+import { spellcheckOn, SPELLCHECK_KEY } from './spellcheck.js'
 import { themePref, setThemePref } from './theme.js'
 
 import { AboutContent, BitcoinContent } from './About.jsx'
@@ -26,6 +27,7 @@ export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnl
   const [mode, setMode] = useState(startIn ? startIn.mode : 'settings') // settings | about | bitcoin
   const [wallet, setWallet] = useState(false) // a Lightning wallet is installed
   const [numPad, setNumPad] = useState(() => readPref('pearoffice:numpad') === '1')
+  const [spelling, setSpelling] = useState(spellcheckOn)
   const [theme, setTheme] = useState(themePref)
   const [showMe, setShowMe] = useState(() => readPref('pearoffice:presence') !== '0')
   // "Connect anywhere": the PeerLoom relay fallback (worklet relay.js). On
@@ -131,14 +133,16 @@ export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnl
               </>
             )}
 
+            <h3>Typing</h3>
+            <label className='check spelling'>
+              <input type='checkbox' checked={spelling} onChange={(e) => { setSpelling(e.target.checked); writePref(SPELLCHECK_KEY, e.target.checked ? '1' : '0') }} />
+              <span>Check spelling<br /><span className='small muted'>Underlines words that may be misspelled, in every file on this device.</span></span>
+            </label>
             {!desktop && (
-              <>
-                <h3>Typing</h3>
-                <label className='check num-pad'>
-                  <input type='checkbox' checked={numPad} onChange={(e) => { setNumPad(e.target.checked); writePref('pearoffice:numpad', e.target.checked ? '1' : '0') }} />
-                  <span>Number keypad for cells<br /><span className='small muted'>Also switches with the keypad button in the toolbar.</span></span>
-                </label>
-              </>
+              <label className='check num-pad'>
+                <input type='checkbox' checked={numPad} onChange={(e) => { setNumPad(e.target.checked); writePref('pearoffice:numpad', e.target.checked ? '1' : '0') }} />
+                <span>Number keypad for cells<br /><span className='small muted'>Also switches with the keypad button in the toolbar.</span></span>
+              </label>
             )}
 
             <h3>Sharing</h3>
