@@ -7,6 +7,7 @@ import { okLink } from '../../shared/links.js'
 import { isPearcalLink } from '../../shared/pearcal.js'
 import { CHIP_COLORS, CHIP_NAMES } from '../../sheet/validation.js'
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { NodeRange } from '@tiptap/pm/model'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { TextStyle, Color, FontSize, FontFamily } from '@tiptap/extension-text-style'
@@ -338,6 +339,99 @@ export const PageBreak = Node.create({
   }
 })
 
+// Columns (proposals/2026-12-08-document-columns.md): a top-level block
+// holding ordinary blocks set in 2 or 3 newspaper columns of equal width,
+// balanced, with an optional line between. Not inside a list, table, quote
+// or other columns (only the document holds it), and no page break inside.
+// Needs document schema version 8.
+export const COLUMNS_VERSION = 8 // docModel.COLUMNS_VERSION
+export const COLUMN_GAP_MM = 12.7 // Word's default gap
+export const COLUMN_LINE = '#9aa39a'
+const COLUMN_BLOCKS = 'paragraph | heading | blockquote | bulletList | orderedList | taskList | codeBlock | horizontalRule | table | image | pictureGroup'
+export const okColumnCount = (n) => (Number(n) === 3 ? 3 : 2)
+export const columnStyle = (count, line) => 'column-count:' + okColumnCount(count) + ';column-gap:' + COLUMN_GAP_MM + 'mm;column-fill:balance;' + (line ? 'column-rule:1px solid ' + COLUMN_LINE + ';' : '')
+
+// The columns block the selection is in: { node, pos } or null.
+export function columnsAt (state) {
+  const { $from } = state.selection
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'columns') return { node: $from.node(d), pos: $from.before(d) }
+  const n = state.selection instanceof NodeSelection && state.selection.node
+  return n && n.type.name === 'columns' ? { node: n, pos: state.selection.from } : null
+}
+
+// The whole document may hold columns; nothing else may.
+const ColumnsDocument = Node.create({ name: 'doc', topNode: true, content: '(block | columns)+' })
+
+export const Columns = Node.create({
+  name: 'columns',
+  group: 'columns',
+  content: '(' + COLUMN_BLOCKS + ')+',
+  defining: true,
+
+  addAttributes () {
+    return {
+      count: { default: 2, parseHTML: (el) => okColumnCount(el.getAttribute('data-columns')), renderHTML: (a) => ({ 'data-columns': String(okColumnCount(a.count)) }) },
+      line: { default: false, parseHTML: (el) => el.hasAttribute('data-column-line'), renderHTML: (a) => (a.line ? { 'data-column-line': '' } : {}) }
+    }
+  },
+
+  parseHTML () {
+    return [{ tag: 'div[data-columns]' }]
+  },
+
+  renderHTML ({ node, HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { class: 'doc-columns', style: columnStyle(node.attrs.count, node.attrs.line) }), 0]
+  },
+
+  addCommands () {
+    return {
+      // Two or three columns: the blocks the selection touches go into a
+      // columns block, or the one it is in changes its count.
+      setColumns: (count) => ({ state, tr, dispatch }) => {
+        const n = okColumnCount(count)
+        const inside = columnsAt(state)
+        if (inside) {
+          if (dispatch) dispatch(tr.setNodeMarkup(inside.pos, null, { ...inside.node.attrs, count: n }))
+          return true
+        }
+        const { $from, $to } = state.selection
+        const start = $from.depth ? $from.before(1) : $from.pos
+        const end = $to.depth ? $to.after(1) : $to.pos
+        if (end <= start) return false
+        const type = state.schema.nodes.columns
+        if (!type.validContent(state.doc.slice(start, end).content)) return false
+        if (dispatch) dispatch(tr.wrap(new NodeRange(state.doc.resolve(start), state.doc.resolve(end), 0), [{ type, attrs: { count: n, line: false } }]).scrollIntoView())
+        return true
+      },
+      // One column: the blocks come back out.
+      unsetColumns: () => ({ state, tr, dispatch }) => {
+        const inside = columnsAt(state)
+        if (!inside) return false
+        if (dispatch) dispatch(tr.replaceWith(inside.pos, inside.pos + inside.node.nodeSize, inside.node.content))
+        return true
+      },
+      toggleColumnLine: () => ({ state, tr, dispatch }) => {
+        const inside = columnsAt(state)
+        if (!inside) return false
+        if (dispatch) dispatch(tr.setNodeMarkup(inside.pos, null, { ...inside.node.attrs, line: !inside.node.attrs.line }))
+        return true
+      }
+    }
+  }
+})
+
+// Whether a transaction put columns in (made, pasted or restored).
+export function addsColumns (tr) {
+  let found = false
+  for (const step of tr.steps) {
+    if (found) continue
+    if (step.slice) step.slice.content.descendants((n) => { if (n.type.name === 'columns') found = true; return !found })
+    // A wrap is a ReplaceAroundStep whose slice holds the empty wrapper.
+    if (step.structure && step.slice && step.slice.content.firstChild && step.slice.content.firstChild.type.name === 'columns') found = true
+  }
+  return found
+}
+
 // Whether a transaction put a page break in (typed, pasted or restored).
 export function addsPageBreak (tr) {
   let found = false
@@ -471,7 +565,7 @@ function chipAsText (c) {
 // (Collaboration, cursors, find, placeholder) on top; import and export use
 // these alone, so both read and write the same nodes and marks.
 export function documentExtensions () {
-  return textExtensions({ tables: true, pictures: true, chips: true, dropdowns: true, pageBreaks: true, comments: true })
+  return textExtensions({ tables: true, pictures: true, chips: true, dropdowns: true, pageBreaks: true, comments: true, columns: true })
 }
 
 // A slide's text box (proposals/2026-10-06-slides.md, Text boxes): the
@@ -503,9 +597,12 @@ export function notesExtensions () {
 export const linkAllowed = (url, ctx) => (/^\s*pearcal:/i.test(url || '') ? isPearcalLink(url) : ctx.defaultValidate(url))
 
 // Documents and slides share these, in this order.
-function textExtensions ({ starter = {}, tables = false, pictures = false, chips = false, dropdowns = false, pageBreaks = false, comments = false }) {
+function textExtensions ({ starter = {}, tables = false, pictures = false, chips = false, dropdowns = false, pageBreaks = false, comments = false, columns = false }) {
   return [
+    columns && ColumnsDocument,
+    columns && Columns,
     StarterKit.configure({
+      ...(columns ? { document: false } : {}),
       undoRedo: false, // Collaboration's undo only undoes this person's edits
       trailingNode: false, // it would add a paragraph on every device at once
       // pearoffice:// links to a file or folder (TipTap refuses unknown

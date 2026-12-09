@@ -1022,6 +1022,19 @@ body.dpg-dragging .picture-bubble { display: none; }
 .doc-body a { color: var(--pear-dark); text-decoration: underline; cursor: text; }
 .doc-body mark { border-radius: 2px; padding: 0 1px; color: inherit; }
 .doc-body table { border-collapse: collapse; width: 100%; margin: 0 0 8pt; table-layout: fixed; }
+/* Columns (proposals/2026-12-08-document-columns.md): the count, gap and
+   line come from the node's own style, as in the PDF. A faint edge shows
+   where the block starts and ends. Under 600 px wide they show as one
+   column with a label; the file and its exports keep them. */
+.doc-body .doc-columns { margin: 0 0 8pt; padding: 4px 0; border-top: 1px dotted var(--line); border-bottom: 1px dotted var(--line); }
+.doc-body .doc-columns > :first-child { margin-top: 0; }
+.doc-body .doc-columns img, .doc-body .doc-columns table { max-width: 100%; }
+.doc-body .doc-columns > * { break-inside: avoid-column; }
+.doc-body .doc-columns > p, .doc-body .doc-columns > ul, .doc-body .doc-columns > ol { break-inside: auto; }
+@media (max-width: 600px) {
+  .doc-body .doc-columns { column-count: 1 !important; column-rule: none !important; }
+  .doc-body .doc-columns::before { content: attr(data-columns) ' columns'; display: block; color: var(--muted); font-size: 8pt; margin-bottom: 2px; }
+}
 .doc-body td, .doc-body th { border: 1px solid var(--line-strong); padding: 4px 8px; vertical-align: top; position: relative; }
 .doc-body th { background: var(--head); font-weight: 600; text-align: left; }
 .doc-body td > p, .doc-body th > p { margin: 0; }

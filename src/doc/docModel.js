@@ -12,7 +12,8 @@
 // 5 picture groups (pictureGroup nodes, proposals/2026-12-01-picture-snapping.md),
 // 6 page breaks (pageBreak nodes, proposals/2026-12-04-document-page-layout.md),
 // 7 comments (the `comments` map and the comment mark,
-// proposals/2026-12-04-document-comments.md).
+// proposals/2026-12-04-document-comments.md), 8 columns (columns nodes,
+// proposals/2026-12-08-document-columns.md).
 // VERSION is the newest this build knows.
 //
 // `meta.pageSize` is 'a4' or 'letter', the page PDF, printing and .docx and
@@ -21,7 +22,7 @@
 const Y = require('yjs')
 const comments = require('../shared/comments')
 
-const VERSION = 7
+const VERSION = 8
 const FIRST_VERSION = 1
 const PICTURES_VERSION = 2
 const CHIPS_VERSION = 3
@@ -29,10 +30,12 @@ const DROPDOWNS_VERSION = 4
 const PICTURE_GROUPS_VERSION = 5
 const PAGE_BREAKS_VERSION = 6
 const COMMENTS_VERSION = 7
+const COLUMNS_VERSION = 8
 const COMMENTS = 'comments'
 const COMMENT_MARK = 'comment' // stored as comment--<hash> when marks overlap
 const MAX_THREADS = 1000
 const PAGE_BREAK = 'pageBreak'
+const COLUMNS = 'columns'
 const FIELD = 'body'
 const IMAGE = 'image'
 
@@ -196,4 +199,4 @@ function eachText (node, fn) {
   }
 }
 
-module.exports = { VERSION, FIRST_VERSION, PICTURES_VERSION, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, COMMENTS_VERSION, COMMENTS, COMMENT_MARK, MAX_THREADS, PAGE_BREAK, FIELD, IMAGE, capture, initDoc, body, version, raiseVersion, images, hasNode, plainText, addComment, editComment, deleteComment, resolveComment, getComments, hasComments, commentMarks, dropComments, isCommentKey }
+module.exports = { VERSION, FIRST_VERSION, PICTURES_VERSION, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, COMMENTS_VERSION, COLUMNS_VERSION, COLUMNS, COMMENTS, COMMENT_MARK, MAX_THREADS, PAGE_BREAK, FIELD, IMAGE, capture, initDoc, body, version, raiseVersion, images, hasNode, plainText, addComment, editComment, deleteComment, resolveComment, getComments, hasComments, commentMarks, dropComments, isCommentKey }

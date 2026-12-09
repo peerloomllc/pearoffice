@@ -20,6 +20,12 @@ export function blocksOf (json) {
       else if (n.type === 'image') out.push({ kind: 'pic', text: '[Picture' + (n.attrs && n.attrs.alt ? ': ' + n.attrs.alt : '') + ']' })
       else if (n.type === 'horizontalRule') out.push({ kind: 'hr', text: '' })
       else if (n.type === 'pageBreak') out.push({ kind: 'pb', text: 'Page break' })
+      else if (n.type === 'columns') {
+        // Drawn as a labelled line, like a page break, before and after.
+        out.push({ kind: 'pb', text: (n.attrs && Number(n.attrs.count) === 3 ? 'Three' : 'Two') + ' columns' + (n.attrs && n.attrs.line ? ' with a line' : '') })
+        walk(n.content, list)
+        out.push({ kind: 'pb', text: 'End of columns' })
+      }
       else if (n.type === 'tableRow') out.push({ kind: 'row', text: (n.content || []).map((c) => (c.content || []).map((p) => inline(p.content)).join(' ')).join(' | ') })
       else if (n.type === 'bulletList' || n.type === 'orderedList' || n.type === 'taskList') walk(n.content, true)
       else walk(n.content, list)

@@ -73,7 +73,7 @@ test('the first thread moves the document to version 7; a reply alone does not n
   assert.equal(docModel.version(doc), 1)
   docModel.addComment(doc, { id: 't1', author: ALEX, text: 'First', at: 1 })
   assert.equal(docModel.version(doc), 7)
-  assert.equal(docModel.VERSION, 7)
+  assert.equal(docModel.VERSION >= 7, true) // columns took 8
   assert.equal(docModel.hasComments(doc), true)
   doc.destroy()
 })
