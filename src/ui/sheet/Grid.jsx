@@ -447,7 +447,7 @@ export const Grid = forwardRef(function Grid (props, ref) {
           // about 20 characters wide, wider than most columns).
           style={{ top: rowY[editing.row], left: colX[editing.col], width: 'max(' + widths[editing.col] + 'px, ' + (editing.value.length + 2) + 'ch)', height: rowH[editing.row], ...textStyle((cells.get(editing.row + ',' + editing.col) || {}).fmt, zoom), textAlign: undefined }}
           value={editing.value}
-          onChange={(e) => { onEditChange(e.target.value); onEditCaret(e.target.selectionStart) }}
+          onChange={(e) => { onEditChange(e.target.value, e.nativeEvent && e.nativeEvent.inputType); onEditCaret(e.target.selectionStart) }}
           onSelect={(e) => onEditCaret(e.target.selectionStart)}
           onKeyDown={onEditKey}
           onBlur={onEditBlur}

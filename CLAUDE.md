@@ -471,7 +471,8 @@ take five scenes: files, sheet, document, slides, sharing.
   window and real key and mouse events, in twenty-eight parts. Each part is its own
   launch with a throwaway data folder and a 60 s limit, and prints one
   `ok`/`not ok` line, then a summary line. `sheets` is the grid editor
-  (typing, formulas, pointing at cells while typing one, spilling, fill,
+  (typing, Enter after Tab going back to the first column, AutoComplete
+  from the column (`autocomplete.js`, desktop only), formulas, pointing at cells while typing one, spilling, fill,
   charts, copy and paste, undo, zoom; about
   21 s). `sheet-files` is cell formats, filters, comments, validation, dropdown
   chips, colour rules and names, then .xlsx, .ods, .csv, .json and PDF out, tabs, tidy up and

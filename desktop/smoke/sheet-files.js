@@ -14,14 +14,14 @@ module.exports = async function sheetFiles (t) {
   await t.newSheet()
   step('sheet created')
 
+  // Enter after Tab comes back to column A; Right goes on from B4.
   await enter('Rent', 'Tab')
   await enter('1200', 'Enter')
-  await key('Left')
   await enter('Food', 'Tab')
   await enter('450.5', 'Enter')
-  await key('Left')
   await enter('Total', 'Tab')
   await enter('=SUM(B1:B2)', 'Enter', '1650.5')
+  await key('Right')
   step('typed')
 
   // Cell formats (proposals/2026-10-04-cell-formats.md), in M30 out of the
@@ -65,7 +65,7 @@ module.exports = async function sheetFiles (t) {
   for (let i = 0; i < 39; i++) await key('Down')
   await enter('Merged title', 'Tab')
   await enter('gone', 'Enter')
-  await key('Up'); await key('Left')
+  await key('Up')
   await sendMod('Right', ['shift'])
   await js("document.querySelector('.tools [aria-label=\"Merge cells\"]').click()")
   await waitFor('merge asks', "!!document.querySelector('.panel[aria-label=\"Merge cells\"]')")

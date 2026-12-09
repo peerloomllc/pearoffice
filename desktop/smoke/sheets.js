@@ -13,15 +13,39 @@ module.exports = async function sheets (t) {
   await t.newSheet()
   step('sheet created')
 
+  // Tab then Enter goes to the next row in the column the Tabs began in.
   await enter('Rent', 'Tab')
   await enter('1200', 'Enter')
-  await key('Left')
   await enter('Food', 'Tab')
   await enter('450.5', 'Enter')
-  await key('Left')
   await enter('Total', 'Tab')
   await enter('=SUM(B1:B2)', 'Enter', '1650.5')
-  step('typed and computed')
+  const selected = "(document.querySelector('.address') || {}).textContent"
+  result.enterBack = await js(selected)
+  step('typed and computed', 'Enter after Tab went to ' + result.enterBack)
+
+  // AutoComplete: the rest of a value from the column comes selected; Enter
+  // keeps it (in the column's own case), Backspace drops it, Escape leaves.
+  const ed = "(document.querySelector('.grid .editor') || {})"
+  await type('F')
+  await waitFor('suggested Food', ed + ".value === 'Food'")
+  result.suggestSel = await js(ed + ".selectionStart + '-' + " + ed + '.selectionEnd')
+  await key('Backspace')
+  await waitFor('suggestion dropped', ed + ".value === 'F'")
+  await key('Escape')
+  await waitFor('edit cancelled', "!document.querySelector('.grid .editor')")
+  await js("document.querySelector('.grid .body').focus()")
+  await type('re')
+  await waitFor('suggested Rent', ed + ".value === 'rent'")
+  await key('Enter')
+  const a4 = '((' + cellNode(4, 1) + ") || {}).textContent"
+  await waitFor('Rent kept', a4 + " === 'Rent'")
+  await key('Up')
+  await key('Delete')
+  await waitFor('A4 cleared', a4 + " !== 'Rent'")
+  await key('Right')
+  result.autocomplete = result.suggestSel === '1-4'
+  step('autocomplete', result.suggestSel)
   // The font size list shows the default size, not a "Size" label.
   result.sizeShown = await js("(() => { const s = document.querySelector('.size-select'); return s.options[s.selectedIndex].textContent + ',' + [...s.options].some((o) => o.textContent === 'Size') })()")
 
@@ -402,5 +426,5 @@ module.exports = async function sheets (t) {
     step('screenshot', process.env.PEAROFFICE_SMOKE_SHOT)
   }
 
-  return result.sizeShown === '11,false' && result.editorFits && result.pointed && result.moreChartTypes && result.spill && result.quickWins && result.findSort && result.fill && result.charts && result.functionPicker && result.headerStays && result.suggested === 'SUBSTITUTE,SUBTOTAL,SUM' && result.argHelp === 'number1' && result.pastedFormula === '=SUM(C1:C2)' && result.afterUndo === '1650.5' && result.grid.B3 === '1650.5' && result.grid.A1 === 'Rent' && result.formulaBar === '=SUM(B1:B2)'
+  return result.enterBack === 'A4' && result.autocomplete && result.sizeShown === '11,false' && result.editorFits && result.pointed && result.moreChartTypes && result.spill && result.quickWins && result.findSort && result.fill && result.charts && result.functionPicker && result.headerStays && result.suggested === 'SUBSTITUTE,SUBTOTAL,SUM' && result.argHelp === 'number1' && result.pastedFormula === '=SUM(C1:C2)' && result.afterUndo === '1650.5' && result.grid.B3 === '1650.5' && result.grid.A1 === 'Rent' && result.formulaBar === '=SUM(B1:B2)'
 }
