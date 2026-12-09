@@ -961,8 +961,9 @@ h1, h2, h3, .brand, .new-sheet, .sheet-link.active, .empty h1, .title, .tab.acti
 .doc-body div[data-page-break] { height: 18px; margin: 6pt 0; line-height: 18px; text-align: center; cursor: default; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 100% 1px no-repeat; user-select: none; }
 .doc-body div[data-page-break]::after { content: 'Page break'; padding: 0 8px; background: var(--panel); color: var(--muted); font-size: 8.5pt; }
 .doc-body div[data-page-break].ProseMirror-selectednode { outline: 2px solid var(--pear); outline-offset: 2px; border-radius: 2px; }
-.doc-page-line { position: relative; height: 0; margin: 0 -24px; border-top: 1px dashed var(--muted); pointer-events: none; user-select: none; }
-.doc-page-line span { position: absolute; right: 0; top: -0.75em; padding: 0 6px; background: var(--panel); color: var(--muted); font-size: 8pt; line-height: 1.4; }
+/* The label sits under the line, heading the page that starts there. */
+.doc-page-line { position: relative; height: 1.6em; margin: 0 -24px; border-top: 1px dashed var(--muted); pointer-events: none; user-select: none; }
+.doc-page-line span { position: absolute; right: 0; top: 2px; padding: 0 6px; color: var(--muted); font-size: 8pt; line-height: 1.4; }
 @media (max-width: 720px) { .doc-page-line { margin: 0 -12px; } }
 .doc-body .fm { color: var(--muted); opacity: 0.7; font-weight: 400; font-style: normal; text-decoration: none; user-select: none; pointer-events: none; }
 .doc-body .fm-para { margin-left: 1px; }
