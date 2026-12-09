@@ -21,7 +21,7 @@ export function Notes ({ fragment, undo, canEdit, phone, onFocus }) {
       Collaboration.configure({ fragment, yUndoOptions: { undoManager: history } }),
       Placeholder.configure({ showOnlyWhenEditable: false, placeholder: () => (canEditRef.current ? (phone ? 'Tap to add speaker notes' : 'Click to add speaker notes') : 'No speaker notes.') })
     ],
-    editorProps: { attributes: { class: 'notes-body', 'aria-label': 'Speaker notes', spellcheck: 'true' } },
+    editorProps: { attributes: { class: 'notes-body', 'aria-label': 'Speaker notes' } },
     onFocus: ({ editor: ed }) => onFocusRef.current(ed)
   }, [fragment])
   useEffect(() => { if (editor) editor.setEditable(canEdit) }, [editor, canEdit])

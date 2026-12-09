@@ -435,7 +435,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       RemoteCursors.configure({ others })
     ],
     editorProps: {
-      attributes: { class: 'doc-body', 'aria-label': 'Document', spellcheck: 'true' },
+      attributes: { class: 'doc-body', 'aria-label': 'Document' },
       // Up, Down, Enter, Tab and Esc while the @ menu is open.
       handleKeyDown: (view, e) => (atKeyRef.current ? atKeyRef.current(e) : false),
       // Word, Google Docs, LibreOffice and web pages, tidied as an import is.
