@@ -1305,7 +1305,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
             <button title='Fill colour' aria-label='Fill colour' className='swatch-button' onClick={(e) => openPalette('fill', e.currentTarget)}>
               <span className='icon-swatch'><PaintBucket size={ICON} /><span className='swatch-bar' style={{ background: fmt.fill || 'transparent' }} /></span>
             </button>
-            {palette && (
+            {(palette === 'color' || palette === 'fill') && (
               <span className='palette' role='menu' style={paletteAt || undefined}>
                 {(palette === 'color' ? COLOURS : FILLS).map((c) => (
                   <button key={c} className='swatch' style={{ background: c }} title={c} onClick={() => { formatRange({ [palette]: c }); setPalette(null) }} />

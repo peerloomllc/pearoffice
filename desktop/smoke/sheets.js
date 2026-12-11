@@ -318,6 +318,15 @@ module.exports = async function sheets (t) {
   result.afterUndo = await cellText(3, 2)
   step('undo')
 
+  // Opening Alignment must not also mount the colour-swatch palette (regression
+  // for "bad value for align").
+  await js("document.querySelector('.tools [aria-label=\"Alignment\"]').click()")
+  await waitFor('only align palette open', "document.querySelectorAll('.tools .palette').length === 1 && !!document.querySelector('.tools .palette.align-menu') && !document.querySelector('.tools .palette .swatch')")
+  await js("document.querySelector('.tools .align-menu [aria-label=\"Align right\"]').click()")
+  await waitFor('aligned right without error', "!document.querySelector('.banner[role=\"alert\"]')")
+  await js("document.querySelector('.tools [aria-label=\"Alignment\"]').click()")
+  await waitFor('align palette closed', "document.querySelectorAll('.tools .palette').length === 0")
+
   // Type with no gap between keys: keys that arrive before the cell editor
   // is drawn must still land in it, in order.
   await js("document.querySelector('.grid .body').focus()")
