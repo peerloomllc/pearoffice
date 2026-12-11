@@ -60,6 +60,14 @@ module.exports = async function tabs (t) {
   await waitFor('Alpha closed', `${titles} === 'Beta|Gamma' && ${shown} === 'Beta'`)
   await js(`${tab('Gamma')}.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))`)
   await waitFor('Gamma closed, no row', "!document.querySelector('.file-tabs') && !!document.querySelector('.doc-body')")
+  // Close other tabs with 3 open leaves only the chosen tab.
+  await side('Alpha')
+  await side('Gamma')
+  await waitFor('three tabs for close-others', `${titles} === 'Beta|Alpha|Gamma'`)
+  await js(`(() => { const el = ${tab('Beta')}; const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 10 })) })()`)
+  await waitFor('tab menu for close-others', "[...document.querySelectorAll('.tab-menu [role=\"menuitem\"]')].some((x) => x.textContent.includes('Close other tabs'))")
+  await js("[...document.querySelectorAll('.tab-menu [role=\"menuitem\"]')].find((x) => x.textContent.includes('Close other tabs')).click()")
+  await waitFor('only Beta kept', "!document.querySelector('.file-tabs') && !!document.querySelector('.doc-body')")
   result.closing = true
   step('closing')
 

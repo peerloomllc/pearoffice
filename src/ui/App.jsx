@@ -52,7 +52,13 @@ function ImportButton ({ className, onImported, onError }) {
           <FileArrowUp size={16} /> Import a file
         </button>
         {/* On the page itself, away from the button row's layout. */}
-        {menu && createPortal(<Menu className='import-menu' label='Import' where={menu} onClose={() => setMenu(null)} items={[{ label: 'Choose a file', onSelect: () => pick(false) }, { label: 'Choose a photo', onSelect: () => pick(true) }]} />, document.body)}
+        {menu && createPortal(
+          <>
+            <div className='doc-scrim' onPointerDown={() => setMenu(null)} />
+            <Menu className='import-menu' label='Import' where={menu} onClose={() => setMenu(null)} items={[{ label: 'Choose a file', onSelect: () => pick(false) }, { label: 'Choose a photo', onSelect: () => pick(true) }]} />
+          </>,
+          document.body
+        )}
       </>
     )
   }
@@ -151,6 +157,8 @@ export function App () {
   // Closing a tab shows its neighbour, or the file list.
   const closeTab = useCallback((id) => {
     const r = withoutTab(tabsRef.current, id, currentRef.current)
+    tabsRef.current = r.tabs
+    currentRef.current = r.current
     setTabs(r.tabs)
     setLoaded((l) => l.filter((x) => x !== id))
     setCurrentNow(r.current)

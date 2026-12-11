@@ -95,5 +95,19 @@ module.exports = async function windows (t) {
   result.restart = true
   step('closing and restarting')
 
-  return result.opened && result.shared && result.folder && result.fromMenu && result.restart
+  // A picture file opens in its own window too (MediaView, not "Update PearOffice").
+  const pngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='
+  const pngSize = Buffer.from(pngB64, 'base64').byteLength
+  const { id: upId } = await ask('media:begin', { mime: 'image/png', name: 'Dot.png', size: pngSize })
+  await ask('media:part', { id: upId, data: pngB64 })
+  const pic = (await ask('media:end', { id: upId, title: 'Dot', w: 1, h: 1 })).sheetId
+  await ask('app:openWindow', { sheetId: pic })
+  await until('Dot window', async () => !!windowFor(pic))
+  await waitIn('Dot picture in its window', windowFor(pic), "!!document.querySelector('.picture-stage .media-image') && document.title === 'Dot' && !document.body.textContent.includes('Update PearOffice')")
+  windowFor(pic).close()
+  await until('Dot window closed', async () => !windowFor(pic))
+  result.media = true
+  step('picture in its own window')
+
+  return result.opened && result.shared && result.folder && result.fromMenu && result.restart && result.media
 }
