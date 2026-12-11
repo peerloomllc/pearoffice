@@ -32,6 +32,8 @@ export function NamesPanel ({ names, tabId, selection, startAdding, canEdit, act
     if (editing.old && editing.old.toUpperCase() !== name.trim().toUpperCase()) {
       r = await act('renameName', { from: editing.old, to: name })
       if (r && r.error) { setError(r.error); return }
+      const nextName = name.trim()
+      setEditing((e) => (e ? { ...e, old: nextName } : e))
     } else if (!editing.old && names.some((n) => n.name.toUpperCase() === name.trim().toUpperCase())) {
       setError('There is already a range called ' + name.trim())
       return

@@ -51,6 +51,7 @@ export function chartSvg (chart, width = chart.size.w, height = chart.size.h, th
 // The chart as a PNG (base64), at twice its size for sharp text.
 export function chartPng (chart, width = chart.size.w, height = chart.size.h) {
   const svg = chartSvg(chart, width, height)
+  if (!svg) return Promise.reject(new Error('Could not draw the chart'))
   return new Promise((resolve, reject) => {
     const img = new window.Image()
     img.onload = () => {
@@ -73,7 +74,14 @@ const fileName = (chart) => String(chart.title || 'Chart').replace(/[\\/:*?"<>|]
 export async function downloadChart (chart, kind) {
   const name = fileName(chart) + '.' + kind
   const mime = kind === 'png' ? 'image/png' : 'image/svg+xml'
-  const base64 = kind === 'png' ? await chartPng(chart) : window.btoa(unescape(encodeURIComponent(chartSvg(chart))))
+  let base64
+  if (kind === 'png') {
+    base64 = await chartPng(chart)
+  } else {
+    const svg = chartSvg(chart)
+    if (!svg) throw new Error('Could not draw the chart')
+    base64 = window.btoa(unescape(encodeURIComponent(svg)))
+  }
   if (isMobile()) return call('app:shareFile', { name, mime, base64 })
   const a = document.createElement('a')
   a.href = 'data:' + mime + ';base64,' + base64

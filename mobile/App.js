@@ -218,7 +218,10 @@ function startWorklet () {
     const dataDir = FileSystem.documentDirectory.replace(/^file:\/\//, '').replace(/\/$/, '')
     const init = await callWorklet('init', { dataDir })
     if (init.error) throw new Error(init.error)
-  })()
+  })().catch((err) => {
+    started = null
+    throw err
+  })
   return started
 }
 
@@ -414,7 +417,12 @@ export default function App () {
     }
     if (typeof method !== 'string' || !ALLOWED.test(method)) return reply({ error: 'bad method' })
     // Wait for init: a method called earlier finds no local database yet.
-    await startWorklet().catch(() => {})
+    try {
+      await startWorklet()
+    } catch (err) {
+      return reply({ error: String(err && err.message ? err.message : err) })
+    }
+    if (!worklet || !worklet.IPC) return reply({ error: 'The sync engine is not running.' })
     const res = await callWorklet(method, args || {})
     reply(res.error ? { error: res.error } : { result: res.result ?? null })
   }

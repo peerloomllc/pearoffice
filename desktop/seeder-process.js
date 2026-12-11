@@ -25,9 +25,16 @@ class SeederProcess extends EventEmitter {
       const t = setTimeout(() => reject(new Error('seeder did not start')), 60000)
       this.once('ready', (d) => { clearTimeout(t); this.seederKey = d.seederKey; resolve(d) })
       this._proc.once('exit', (code) => { clearTimeout(t); reject(new Error('seeder exited (' + code + ')')) })
+      this._proc.once('error', (err) => { clearTimeout(t); reject(err) })
     })
     this._proc.stdout.on('data', (chunk) => this._onStdout(chunk))
     this._proc.stderr.on('data', (chunk) => this._onLog('seeder', chunk.toString().trimEnd()))
+    this._proc.on('error', (err) => {
+      for (const p of this._pending.values()) p.reject(err)
+      this._pending.clear()
+      this._proc = null
+      if (this.listenerCount('error')) this.emit('error', err)
+    })
     this._proc.on('exit', (code) => {
       for (const p of this._pending.values()) p.reject(new Error('seeder stopped'))
       this._pending.clear()

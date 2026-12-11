@@ -688,7 +688,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'clipboard-sanitized-write')
   const ready = startWorklet().catch((err) => {
     log('worklet failed to start:', err.message)
-    throw err
+    if (SMOKE) throw err
   })
   syncLoginItem()
   createWindow()

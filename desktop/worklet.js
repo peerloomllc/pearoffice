@@ -53,7 +53,7 @@ class Worklet extends EventEmitter {
     })
     this._proc.on('error', (err) => {
       this._failPending(err)
-      this.emit('error', err)
+      if (this.listenerCount('error')) this.emit('error', err)
     })
     this._initError = null
     this._readyP = this.call('init', { dataDir: this._dataDir }, { timeoutMs: 60000 }).catch((err) => {
