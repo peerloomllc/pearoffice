@@ -124,6 +124,11 @@ module.exports = async function docLinks (t) {
   fs.rmSync(path.join(dataDir, 'opened.txt'), { force: true })
   await js("document.querySelector('.doc-picture-frame[data-href] img').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))")
   await openedHas('https://example.org/pic', 'Ctrl+click on the picture')
+  // Moving selection off the picture closes the picture link bar.
+  await js("document.querySelector('.picture-bubble [aria-label=\"Edit link\"]').click()")
+  await waitFor('picture link bar reopened', "!!document.querySelector('.link-bar input')")
+  await js("document.querySelector('.doc-body').editor.commands.focus('start')")
+  await waitFor('picture link bar closed on selection move', "!document.querySelector('.link-bar')")
   result.pictureLink = true
   step('picture link')
 
