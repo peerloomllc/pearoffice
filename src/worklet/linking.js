@@ -138,6 +138,7 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
 
   // Close the open link (or only `which`, if given and still open).
   function close (which) {
+    if (!which && waiting) waiting(new Error('Linking was cancelled'))
     if (!active || (which && which !== active)) return
     clearTimeout(active.timer)
     engine.swarm.leave(active.topic).catch(() => {})

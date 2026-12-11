@@ -20,7 +20,7 @@ export function FindPanel ({ sheetId, tabId, tabs, canEdit, startWithReplace, on
   const input = useRef(null)
   useEffect(() => { if (input.current) input.current.focus() }, [])
   // A change to the search starts it again.
-  useEffect(() => { setMatches(null); setAt(-1); setNote('') }, [query, matchCase, wholeCell, allTabs, lookIn])
+  useEffect(() => { setMatches(null); setAt(-1); setNote('') }, [query, matchCase, wholeCell, allTabs, lookIn, showReplace])
 
   const options = () => ({ sheetId, tabId, query, matchCase, wholeCell, allTabs, lookIn: showReplace ? 'formulas' : lookIn })
 

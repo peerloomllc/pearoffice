@@ -635,6 +635,9 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
   const [menu, setMenu] = useState(null) // { kind, top, left }
   const [linking, setLinking] = useState(null) // the link being typed, or null
   const [picLinking, setPicLinking] = useState(null) // the picture whose link is being typed, or null
+  useEffect(() => {
+    if (picLinking !== null && (!s.picture || s.picture.pos !== picLinking)) setPicLinking(null)
+  }, [picLinking, s.picture])
   // Links to web pages, files and folders (pearLinks.js).
   const links = usePearLinks({ files, folders, onOpenFile, onOpenFolder })
   const atList = useMemo(() => (at ? atItems(at.query, { members, files: links.usable.filter((f) => f.sheetId !== sheetId), folders, dropdown: true, pageBreak: true }) : []), [at, members, files, folders]) // eslint-disable-line react-hooks/exhaustive-deps

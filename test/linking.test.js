@@ -108,6 +108,10 @@ test('linking a new device and the recovery phrase', async (t) => {
     assert.equal(await joining, 'Linking was cancelled')
     assert.ok(Date.now() - started < 10000, 'stopped well before the 2 minute limit')
     assert.equal((await call(G, 'link:cancel')).ok, true, 'cancelling with nothing waiting is fine')
+    const joining2 = call(G, 'link:join', { link: nowhere }).then(() => 'joined', (err) => err.message)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await G.close()
+    assert.equal(await joining2, 'Linking was cancelled')
   })
 
   await t.test('the recovery phrase restores the identity on a fresh install', async () => {
