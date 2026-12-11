@@ -190,10 +190,8 @@ function createSheetEngine (opts = {}) {
     'app:restorePhrase': async ({ phrase, replace }) => linking.restore(phrase, { replace: replace === true }),
     // Close stores cleanly, then exit. The desktop shell calls this on quit.
     'app:close': async () => {
-      setTimeout(async () => {
-        try { await engine.close() } catch {}
-        if (typeof Bare !== 'undefined') Bare.exit(0)
-      }, 0)
+      try { await engine.close() } catch {}
+      if (typeof Bare !== 'undefined') setTimeout(() => Bare.exit(0), 0)
       return { ok: true }
     }
   }

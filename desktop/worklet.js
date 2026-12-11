@@ -125,9 +125,9 @@ class Worklet extends EventEmitter {
     try { await this.call('app:close', {}, { timeoutMs: 5000 }) } catch {}
     await new Promise((resolve) => {
       if (p.exitCode !== null) return resolve()
-      const t = setTimeout(() => { try { p.kill('SIGKILL') } catch {} resolve() }, 3000)
-      p.once('exit', () => { clearTimeout(t); resolve() })
-      try { p.kill('SIGTERM') } catch {}
+      const term = setTimeout(() => { try { p.kill('SIGTERM') } catch {} }, 1000)
+      const kill = setTimeout(() => { try { p.kill('SIGKILL') } catch {} resolve() }, 3000)
+      p.once('exit', () => { clearTimeout(term); clearTimeout(kill); resolve() })
     })
   }
 }

@@ -13,6 +13,7 @@ const SAVE_MS = 500
 function createFileWindows ({ BrowserWindow, screen, uiFile, dataDir, preload, icon, smoke, guard, mainWindow, isQuitting, onChange = () => {}, log = () => {} }) {
   const file = path.join(dataDir, 'windows.json')
   const open = new Map() // sheetId -> BrowserWindow
+  const currentId = new Map() // BrowserWindow -> sheetId
   let saved = read()
   let timer = null
   let holding = false // closing for reopen(): keep them in the list
@@ -94,16 +95,19 @@ function createFileWindows ({ BrowserWindow, screen, uiFile, dataDir, preload, i
     })
     guard(w)
     open.set(sheetId, w)
+    currentId.set(w, sheetId)
     if (place && place.maximized) w.maximize()
     if (place && place.fullScreen && !smoke) w.setFullScreen(true)
-    const keep = () => remember(sheetId, w)
+    const keep = () => remember(currentId.get(w) || sheetId, w)
     for (const ev of ['move', 'resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) w.on(ev, keep)
     // The page names the window after its file.
     w.on('page-title-updated', (e, title) => { e.preventDefault(); w.setTitle(title ? title + ' - PearOffice' : 'PearOffice') })
     w.on('close', keep)
     w.on('closed', () => {
-      if (open.get(sheetId) === w) open.delete(sheetId)
-      if (!isQuitting() && !holding) forget(sheetId)
+      const id = currentId.get(w) || sheetId
+      currentId.delete(w)
+      if (open.get(id) === w) open.delete(id)
+      if (!isQuitting() && !holding) forget(id)
       onChange()
     })
     w.loadFile(uiFile, { query: { file: sheetId } })
@@ -126,6 +130,7 @@ function createFileWindows ({ BrowserWindow, screen, uiFile, dataDir, preload, i
     if (!w || !ID.test(String(to || ''))) return
     open.delete(from)
     open.set(to, w)
+    currentId.set(w, to)
     saved = saved.map((x) => (x.sheetId === from ? { ...x, sheetId: to } : x))
     saveSoon()
     onChange()

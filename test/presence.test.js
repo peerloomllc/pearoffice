@@ -125,4 +125,9 @@ test('presence between members, and nothing for anyone else', async (t) => {
     await call(editor, 'sheet:presence', { sheetId, open: true, tab, row: 1, col: 2 })
     await waitFor('editor back', async () => seen(owner).some((p) => p.identity === hex(editor.identity.publicKey) && p.col === 2))
   })
+
+  await t.test('closing presence sends bye so peers drop them right away', async () => {
+    editor.presence.close()
+    await waitFor('editor gone on close', async () => !seen(owner).some((p) => p.identity === hex(editor.identity.publicKey)))
+  })
 })
