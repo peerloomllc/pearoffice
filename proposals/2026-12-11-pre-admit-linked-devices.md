@@ -1,6 +1,6 @@
 # Add linked devices as writers when a file is made
 
-**Status:** draft, awaiting approval.
+**Status:** approved by Tim 2026-12-11 (Option B: reuse existing `admit` with `{ indexer: true }`; scope: file creation and `move`; active device cap: 32).
 
 **Goal:** when you create a file on one of your devices and close it, your other already-linked devices can edit that file as soon as they receive it from a seeder, without waiting for the creator device to come back online.
 
@@ -63,10 +63,9 @@ Files created for devices linked **after** the file was made (or restored from a
 
 Today, `membership.js` admits every owner and editor device with `base.addWriter(key, { indexer: true })`.
 
-- **Option A - Non-indexer pre-admits (`{ indexer: false }`):** pre-admitted offline devices can append edits immediately and replicate through the seeder, while the creator stays the sole indexer (quorum 1) so checkpoints keep advancing while other devices are offline. If the creator is ever lost, `tidy up` (key rotation) creates a fresh base with the surviving device as founder/indexer. Because older builds would replay `admit` with `{ indexer: true }` and fork consensus, Option A requires a new op type (e.g. `preAdmit`) and a membership/wire version bump (or guarding so older builds open read-only).
-- **Option B - Reuse existing `admit` (`{ indexer: true }`):** zero wire-protocol or consensus changes; older builds replay it identically. With 2 devices and 1 offline, both can still append and sync edits, but checkpoint finalization (`base.signedLength`) waits until a quorum of indexers is online (with 3+ linked devices and only 1 online, compaction/checkpointing waits until 2 are online).
+We reuse the existing `admit` op (`{ indexer: true }`, Option B) so there are zero wire-protocol or consensus changes and older and newer builds stay fully compatible. Every linked device can still edit and sync while other devices are offline; with 3 or more linked devices and only 1 online, background checkpointing simply waits until a quorum has been online.
 
-See Open Question 1 below.
+(Alternative considered and deferred: Option A would add a new `preAdmit` op with `{ indexer: false }` so the creator keeps quorum 1 alone, but would require a version bump so older builds do not fork consensus.)
 
 ## Risks
 
@@ -94,8 +93,8 @@ See Open Question 1 below.
 
 Revert the PR. Files already created keep working as long as `derivedWriter: true` is respected or the device falls back to re-admission via PR #336; pre-admitted devices already in `device/<writerKey>` remain valid writers.
 
-## Open questions
+## Decisions
 
-1. **Indexer policy (Option A vs Option B):** should pre-admitted linked devices be added as `{ indexer: false }` via a new `preAdmit` op (keeps quorum 1 while offline, requires a version bump so older builds do not fork), or reuse existing `admit` with `{ indexer: true }` (zero wire-protocol changes, full compatibility with older builds, checkpoints wait for quorum when multiple devices are offline)?
-2. **Scope of pre-admission:** should pre-admission run only on new file creation and key rotation (`move`), or also when joining a shared file as an editor? (Recommended: file creation and `move` first; joining as an editor can follow later since the inviter must already be online during an invite.)
-3. **Device cap:** is capping `keyring.devices` at 32 active linked devices (oldest `at` dropped if exceeded) reasonable?
+1. **Indexer policy:** Option B - reuse existing `admit` (`{ indexer: true }`) for full compatibility with older builds.
+2. **Scope:** run pre-admission on file creation and key rotation (`move`) first; joining a shared file as an editor can follow later.
+3. **Device cap:** cap `keyring.devices` at 32 active linked devices (oldest `at` dropped if exceeded).
