@@ -300,9 +300,11 @@ function createSheetMethods (sheets, { getJoin }) {
     // Everything the UI needs to draw one tab.
     'sheet:view': async ({ sheetId, tabId }, ctx) => {
       const { e, doc } = await docFor(sheetId)
+      const frozen = await frozenInfo(ctx, sheetId)
+      const role = frozen ? 'viewer' : await myRole(ctx, sheetId)
       // Just joined: the content has not arrived yet.
       if (!model.tabIds(doc).length) {
-        return { sheetId, title: model.title(doc), tabs: [], tabId: null, rows: 0, cols: 0, cells: [], widths: {}, loading: true, myRole: await myRole(ctx, sheetId), canUndo: false, canRedo: false }
+        return { sheetId, title: model.title(doc), tabs: [], tabId: null, rows: 0, cols: 0, cells: [], widths: {}, loading: true, myRole: role, canUndo: false, canRedo: false }
       }
       const tab = firstTab(doc, tabId)
       const t = model.tabMap(doc, tab)
@@ -346,8 +348,8 @@ function createSheetMethods (sheets, { getJoin }) {
         cols: cols.length,
         cells,
         widths,
-        myRole: (await isFrozen(ctx, sheetId)) ? 'viewer' : await myRole(ctx, sheetId),
-        frozen: await frozenInfo(ctx, sheetId),
+        myRole: role,
+        frozen,
         newer: model.version(doc) > model.VERSION,
         // An editor's device can lag behind its role for a few seconds after
         // joining or a move, until a writer has added it.

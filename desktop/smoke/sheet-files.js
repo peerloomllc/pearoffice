@@ -170,6 +170,7 @@ module.exports = async function sheetFiles (t) {
   for (let i = 0; i < 4; i++) await key('Down')
   await waitFor('at R5', "document.querySelector('.formula-bar .address').textContent === 'R5'")
   for (const v of ['Todo', 'Done', 'Todo']) { await type(v); await key('Return') }
+  await waitFor('R5:R7 filled', cellNode(5, 18) + " && " + cellNode(5, 18) + ".textContent === 'Todo' && " + cellNode(6, 18) + " && " + cellNode(6, 18) + ".textContent === 'Done' && " + cellNode(7, 18) + " && " + cellNode(7, 18) + ".textContent === 'Todo'")
   for (let i = 0; i < 3; i++) await key('Up')
   await sendMod('Down', ['shift']); await sendMod('Down', ['shift'])
   await more('Dropdown...')

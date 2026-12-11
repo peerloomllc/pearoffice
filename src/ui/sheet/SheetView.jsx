@@ -236,12 +236,16 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
 
   const goneRef = useRef(onGone)
   goneRef.current = onGone
+  const loadSeq = useRef(0)
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current
     try {
       const v = await call('sheet:view', { sheetId, tabId })
+      if (seq !== loadSeq.current) return
       setView(v)
       if (!tabId) setTabId(v.tabId)
     } catch (err) {
+      if (seq !== loadSeq.current) return
       // The sheet left this device (removed, deleted, moved): go back.
       if (/^unknown file/.test(err.message)) { goneRef.current(); return }
       onError(err.message)

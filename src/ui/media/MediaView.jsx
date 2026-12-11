@@ -26,7 +26,13 @@ export function MediaView ({ sheetId, kind, onTitleChange, onError, onGone }) {
   const [zoom, setZoom] = useState(1)
   const [attempt, setAttempt] = useState(0)
 
-  const load = useCallback(() => call('media:info', { sheetId }).then(setInfo).catch((err) => onError(err.message)), [sheetId, onError])
+  const loadSeq = useRef(0)
+  const load = useCallback(() => {
+    const seq = ++loadSeq.current
+    return call('media:info', { sheetId })
+      .then((v) => { if (seq === loadSeq.current) setInfo(v) })
+      .catch((err) => { if (seq === loadSeq.current) onError(err.message) })
+  }, [sheetId, onError])
   useEffect(() => { load() }, [load])
   useEffect(() => on('sheet:changed', (d) => { if (d.sheetId === sheetId) load() }), [sheetId, load])
 
