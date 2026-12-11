@@ -28,6 +28,7 @@ const { createKeyringSync } = require('./keyringSync')
 const { createRestoring } = require('./restoring')
 const { createFolders } = require('./folders')
 const { createTags } = require('./tags')
+const { deriveWriterKeyPair } = require('./membership')
 const { createRelay } = require('./relay')
 const { newRoot, identityFromRoot } = require('../shared/phrase')
 const model = require('../sheet/sheetModel')
@@ -247,6 +248,7 @@ function createSheetEngine (opts = {}) {
       await localDb.put('phrase:root', { root: b4a.toString(root, 'hex') })
       return identityFromRoot(root)
     },
+    writerKeyPair: ({ groupId, identity, deviceKey }) => deriveWriterKeyPair(identity.secretKey.subarray(0, 32), deviceKey, groupId),
     mintAddWriter: () => null,
     authorizeWriter: () => false,
     // Same swarm core would build, plus the join handshake on every
@@ -417,6 +419,7 @@ function createSheetEngine (opts = {}) {
   }
   engine.joinGroup = tracked(engine.joinGroup)
   engine.createGroup = tracked(engine.createGroup)
+  engine.linkedDevices = () => (devices ? devices.linkedKeys() : Promise.resolve([]))
 
   const coreClose = engine.close
   engine.close = async () => {

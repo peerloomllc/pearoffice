@@ -91,11 +91,11 @@ function createMediaMethods (sheets, { getJoin, getPictures }) {
       if (!looksLike(bytes, u.mime)) throw new Error(u.mime === 'application/pdf' ? 'This file is not a PDF PearOffice can read.' : 'This file is not a picture PearOffice can read.')
       const kind = mediaModel.kindOfMime(u.mime)
       const name = String(title || u.name.replace(/\.[^.]+$/, '') || (kind === 'pdf' ? 'PDF' : 'Picture'))
-      const { groupId } = await ctx.createGroup({ name })
+      const { groupId } = await ctx.createGroup({ name, derivedWriter: true })
       const base = ctx.bases.get(groupId)
       const e = sheets.entryFor(groupId)
       e.loading = Promise.resolve()
-      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx) })) {
+      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx), linkedDevices: await ctx.engine.linkedDevices(), manifestVersion: ctx.store.manifestVersion })) {
         await ctx.append(groupId, op)
       }
       const stored = await getPictures().put(groupId, bytes, { max: mediaModel.MAX_BYTES })

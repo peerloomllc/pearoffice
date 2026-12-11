@@ -22,13 +22,13 @@ function createSlidesMethods (sheets, { getJoin, getPictures }) {
 
   return {
     'slides:create': async ({ title = 'Untitled slides' } = {}, ctx) => {
-      const { groupId } = await ctx.createGroup({ name: title })
+      const { groupId } = await ctx.createGroup({ name: title, derivedWriter: true })
       const base = ctx.bases.get(groupId)
       const e = sheets.entryFor(groupId)
       e.loading = Promise.resolve()
       const doc = e.guarded.doc
       const update = docModel.capture(doc, () => slidesModel.initDeck(doc, { title: String(title) }))
-      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx) })) {
+      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx), linkedDevices: await ctx.engine.linkedDevices(), manifestVersion: ctx.store.manifestVersion })) {
         await ctx.append(groupId, op)
       }
       if (getJoin()) getJoin().addSheet(groupId)
@@ -56,11 +56,11 @@ function createSlidesMethods (sheets, { getJoin, getPictures }) {
         Y.applyUpdate(scratch, bytes)
         if (model.kind(scratch) !== 'slides') throw new Error('not a deck')
       } catch { throw new Error('This file could not be read') } finally { scratch.destroy() }
-      const { groupId } = await ctx.createGroup({ name: String(title) })
+      const { groupId } = await ctx.createGroup({ name: String(title), derivedWriter: true })
       const base = ctx.bases.get(groupId)
       const e = sheets.entryFor(groupId)
       e.loading = Promise.resolve()
-      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx) })) {
+      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx), linkedDevices: await ctx.engine.linkedDevices(), manifestVersion: ctx.store.manifestVersion })) {
         await ctx.append(groupId, op)
       }
       if (getJoin()) getJoin().addSheet(groupId)

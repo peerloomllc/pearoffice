@@ -59,6 +59,7 @@ const NS = {
 }
 const MAX_FILES = 5000
 const MAX_SEEDERS = 32
+const MAX_DEVICES = 32
 const MAX_ADMITS = 200
 const MAX_PROOF_BYTES = 1024
 const DEVICE_PURPOSE = require('./membership').P.device
@@ -79,7 +80,7 @@ function deriveKeys (seed) {
 }
 
 function empty () {
-  return { v: 1, files: {}, seeders: {}, folders: {}, places: {}, tags: {}, tagged: {}, removedDevices: {}, admits: {} }
+  return { v: 1, files: {}, seeders: {}, folders: {}, places: {}, tags: {}, tagged: {}, devices: {}, removedDevices: {}, admits: {} }
 }
 
 function seal (keyring, keys, seq) {
@@ -149,6 +150,38 @@ function capAdmits (admits) {
   return out
 }
 
+function capDevices (devices) {
+  const keys = Object.keys(devices)
+  if (keys.length <= MAX_DEVICES) return devices
+  const out = {}
+  for (const k of keys.sort((x, y) => devices[y].at - devices[x].at || (x < y ? -1 : 1)).slice(0, MAX_DEVICES)) out[k] = devices[k]
+  return out
+}
+
+function cleanDevices (raw, removedDevices = {}) {
+  if (!raw || typeof raw !== 'object') return {}
+  const out = {}
+  for (const [key, item] of Object.entries(raw)) {
+    if (!KEY.test(key)) continue
+    if (removedDevices[key] && removedDevices[key].removed) continue
+    if (!item || typeof item !== 'object' || !Number.isSafeInteger(item.at) || item.at < 0) continue
+    out[key] = { at: item.at, v: 1 }
+  }
+  return capDevices(out)
+}
+
+function mergeDevices (a, b, removedDevices = {}) {
+  const out = {}
+  for (const src of [a || {}, b || {}]) {
+    for (const [k, v] of Object.entries(src)) {
+      if (!KEY.test(k) || (removedDevices[k] && removedDevices[k].removed)) continue
+      if (!v || typeof v !== 'object' || !Number.isSafeInteger(v.at) || v.at < 0) continue
+      if (!out[k] || v.at > out[k].at) out[k] = { at: v.at, v: 1 }
+    }
+  }
+  return capDevices(out)
+}
+
 const ADMIT_KEY = /^[A-Za-z0-9_-]{43}:[0-9a-f]{64}$/
 
 // Drops anything malformed, so a damaged or hostile keyring cannot carry
@@ -173,6 +206,7 @@ function clean (k) {
   out.tags = cleanTags(k.tags)
   out.tagged = cleanTaggedAll(k.tagged)
   out.removedDevices = cleanRemovedDevices(k.removedDevices)
+  out.devices = cleanDevices(k.devices, out.removedDevices)
   for (const [key, item] of Object.entries(k.admits && typeof k.admits === 'object' ? k.admits : {})) {
     if (!ADMIT_KEY.test(key)) continue
     const c = cleanAdmit(key, item)
@@ -215,6 +249,7 @@ function merge (a, b, now = Date.now()) {
   out.tagged = mergeTagged(a.tagged, b.tagged, now)
   for (const key of Object.keys(out.tagged)) if (!out.files[key.split(':')[0]]) delete out.tagged[key]
   out.removedDevices = mergeRemovedDevices(a.removedDevices, b.removedDevices, now)
+  out.devices = mergeDevices(a.devices, b.devices, out.removedDevices)
   out.admits = mergeSection(a.admits, b.admits, now)
   for (const [key, item] of Object.entries(out.admits)) {
     const file = out.files[key.split(':')[0]]
@@ -241,4 +276,8 @@ function seeders (k) {
   return Object.entries(clean(k).seeders).filter(([, i]) => !i.removed).map(([key]) => key)
 }
 
-module.exports = { deriveKeys, topicOf, signClaim, empty, seal, checkSealed, open, clean, merge, files, seeders, admits, MAX_BYTES, MAX_ADMITS, TOMBSTONE_MS }
+function devices (k) {
+  return Object.keys(clean(k).devices)
+}
+
+module.exports = { deriveKeys, topicOf, signClaim, empty, seal, checkSealed, open, clean, merge, files, seeders, devices, admits, cleanDevices, mergeDevices, MAX_BYTES, MAX_DEVICES, MAX_ADMITS, TOMBSTONE_MS }

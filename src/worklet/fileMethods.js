@@ -247,7 +247,7 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
         const missing = await pictures.ensureAll(sheetId, doc)
         if (missing.length) throw new Error((missing.length === 1 ? 'A picture in this template is' : missing.length + ' pictures in this template are') + ' not on this device yet. Try again once ' + (missing.length === 1 ? 'it has' : 'they have') + ' arrived.')
       }
-      const { groupId } = await ctx.createGroup({ name: title })
+      const { groupId } = await ctx.createGroup({ name: title, derivedWriter: true })
       const base = ctx.bases.get(groupId)
       const e = sheets.entryFor(groupId)
       e.loading = Promise.resolve()
@@ -259,7 +259,7 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
           if (await pictures.rehome(sheetId, groupId, scratch)) state = model.encodeState(scratch)
         } finally { scratch.destroy() }
       }
-      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx) })) {
+      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx), linkedDevices: await ctx.engine.linkedDevices(), manifestVersion: ctx.store.manifestVersion })) {
         await ctx.append(groupId, op)
       }
       if (getJoin()) getJoin().addSheet(groupId)

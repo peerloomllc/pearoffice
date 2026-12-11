@@ -10,7 +10,10 @@
 
 const b4a = require('b4a')
 const sodium = require('sodium-universal')
+const Hypercore = require('hypercore')
 const { signValue, verifyValueWithSigner } = require('@peerloom/core/records')
+
+const WRITER_KEY_NS = 'pearoffice/writer-key/1'
 
 const ROLES = ['owner', 'editor', 'viewer']
 const INVITE_ROLES = ['editor', 'viewer']
@@ -58,15 +61,47 @@ function inviteKeyPair (seed) {
   return { publicKey, secretKey }
 }
 
+// Deterministic per-file writer keypair derived from the shared identity seed,
+// a device's swarm public key and the sheetId (proposals/2026-12-11-pre-admit-linked-devices.md).
+function deriveWriterKeyPair (identitySeed, deviceKey, sheetId) {
+  if (!b4a.isBuffer(identitySeed) || identitySeed.length !== 32) throw new Error('identitySeed must be 32 bytes')
+  const dev = typeof deviceKey === 'string' ? b4a.from(deviceKey, 'hex') : deviceKey
+  if (!b4a.isBuffer(dev) || dev.length !== 32) throw new Error('deviceKey must be 32 bytes')
+  if (typeof sheetId !== 'string' || !sheetId) throw new Error('sheetId required')
+  const seed = b4a.alloc(32)
+  sodium.crypto_generichash(seed, b4a.concat([b4a.from(WRITER_KEY_NS), dev, b4a.from(sheetId)]), identitySeed)
+  const publicKey = b4a.alloc(32)
+  const secretKey = b4a.alloc(64)
+  sodium.crypto_sign_seed_keypair(publicKey, secretKey, seed)
+  return { publicKey, secretKey }
+}
+
+function derivedWriterKey (identitySeed, deviceKey, sheetId, manifestVersion = 1) {
+  const kp = deriveWriterKeyPair(identitySeed, deviceKey, sheetId)
+  return hex(Hypercore.key({ version: manifestVersion, signers: [{ publicKey: kp.publicKey }] }))
+}
+
 // --- append side -----------------------------------------------------------
 
-function foundingOps ({ sheetId, identity, writerKey, name }) {
+function foundingOps ({ sheetId, identity, writerKey, name, linkedDevices = [], manifestVersion = 1 }) {
   const me = hex(identity.publicKey)
-  return [
+  const ops = [
     { type: 'sheet', version: 1, owner: me },
     { type: 'device', device: deviceProof({ sheetId, identity, writerKey }) },
     { type: 'member', member: signValue({ purpose: P.member, sheetId, identity: me, role: 'owner', name: cleanName(name), v: 1, by: me }, identity.secretKey) }
   ]
+  if (linkedDevices && linkedDevices.length) {
+    const seed = identity.secretKey.subarray(0, 32)
+    const seen = new Set([writerKey])
+    for (const dk of linkedDevices) {
+      if (!HEX64.test(dk)) continue
+      const wk = derivedWriterKey(seed, dk, sheetId, manifestVersion)
+      if (seen.has(wk)) continue
+      seen.add(wk)
+      ops.push({ type: 'admit', device: deviceProof({ sheetId, identity, writerKey: wk }) })
+    }
+  }
+  return ops
 }
 
 function deviceProof ({ sheetId, identity, writerKey }) {
@@ -499,6 +534,8 @@ module.exports = {
   ROLES,
   P,
   foundingOps,
+  deriveWriterKeyPair,
+  derivedWriterKey,
   inviteOp,
   cancelOp,
   roleOp,
