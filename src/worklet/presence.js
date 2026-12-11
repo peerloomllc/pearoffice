@@ -259,10 +259,11 @@ function createPresence ({ engine, emit, onSeen = () => {}, log = () => {}, now 
   if (timer.unref) timer.unref()
 
   function close () {
-    closed = true
+    if (closed) return
     clearInterval(timer)
     for (const t of pending.values()) clearTimeout(t)
     for (const sheetId of [...mine.keys()]) set(sheetId, { open: false })
+    closed = true
   }
 
   return { onConnection, set, list, online, recheck, close, _checkHello: checkHello }

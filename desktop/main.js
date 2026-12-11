@@ -475,7 +475,6 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
     dataFolder.writePointer(POINTER, { path: to, moveFrom: here })
     log('data folder: moving to', to, 'on restart')
     // Close the stores properly, then start again to move.
-    quitting = true
     setTimeout(() => { app.relaunch(); app.quit() }, 300)
     return { ok: true }
   }
@@ -726,9 +725,10 @@ app.on('window-all-closed', () => { if (!MOVING) app.quit() })
 app.on('activate', showWindow) // macOS: clicking the dock icon
 
 app.on('before-quit', async (e) => {
-  if (quitting || !worklet) return
-  e.preventDefault()
+  if (quitting) return
   quitting = true
+  if (!worklet) return
+  e.preventDefault()
   await Promise.all([worklet.stop(), stopSeeder()])
   app.quit()
 })
