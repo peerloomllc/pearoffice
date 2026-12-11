@@ -570,6 +570,7 @@ function createSheetMethods (sheets, { getJoin }) {
     },
 
     'sheet:addTab': async ({ sheetId, name }, ctx) => {
+      await requireEdit(ctx, sheetId)
       const { doc } = await docFor(sheetId)
       const { id, update } = model.addTab(doc, String(name || 'Sheet' + (model.tabIds(doc).length + 1)))
       await commit(ctx, sheetId, update)
@@ -582,6 +583,7 @@ function createSheetMethods (sheets, { getJoin }) {
   return methods
 
   async function undoRedo (sheetId, ctx, which) {
+    await requireEdit(ctx, sheetId)
     const { e, doc } = await docFor(sheetId)
     if (!e.undo) return { changed: false }
     let update = null

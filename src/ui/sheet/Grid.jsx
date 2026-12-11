@@ -473,6 +473,8 @@ export const Grid = forwardRef(function Grid (props, ref) {
           {(range.r1 !== range.r2 || range.c1 !== range.c2) && <div className='range' style={{ top: rowY[range.r1], left: colX[range.c1], width: colX[Math.min(range.c2, view.cols) + 1] - colX[range.c1], height: span(range.r1, range.r2) }} />}
           {inPane(sel.row, sel.col) && <div className='selection' style={{ top: rowY[sel.row], left: colX[sel.col], width: widths[sel.col], height: rowH[sel.row], zIndex: 2 }} />}
           {isEditingHere && inPane(editing.row, editing.col) && editorAt()}
+          {dateAt && !editing && inPane(dateAt.row, dateAt.col) && rowH[dateAt.row] > 0 && dateButton()}
+          {dropdownAt && !editing && inPane(dropdownAt.row, dropdownAt.col) && rowH[dropdownAt.row] > 0 && dropdownButton()}
         </>
       )
     }
@@ -501,7 +503,37 @@ export const Grid = forwardRef(function Grid (props, ref) {
   }
 
   // The formula bar edits too; only draw the in-cell editor for grid edits.
-  const isEditingHere = editing && editing.source !== 'bar' && editing.row >= firstRow && editing.row <= lastRow
+  const isEditingHere = editing && editing.source !== 'bar' && ((editing.row >= firstRow && editing.row <= lastRow) || editing.row <= fr)
+
+  function dateButton () {
+    return (
+      <button
+        className='list-button'
+        aria-label='Pick a date'
+        style={{ top: rowY[dateAt.row] + (rowH[dateAt.row] - 22) / 2, left: colX[dateAt.col] + widths[dateAt.col] - 26 }}
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchEnd={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); onDatePick() }}
+      >
+        <CalendarBlank size={13} />
+      </button>
+    )
+  }
+
+  function dropdownButton () {
+    return (
+      <button
+        className='list-button'
+        aria-label='Pick from the list'
+        style={{ top: rowY[dropdownAt.row] + (rowH[dropdownAt.row] - 22) / 2, left: colX[dropdownAt.col] + widths[dropdownAt.col] - 26 }}
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchEnd={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(); onDropdown(b.right, b.bottom) }}
+      >
+        <CaretDown size={12} weight='bold' />
+      </button>
+    )
+  }
 
   return (
     <div className='grid' style={{ '--row-h': ROW_H + 'px', '--head-h': HEAD_H + 'px', '--rowhead-w': ROWHEAD_W + 'px', '--cell-font': Math.round(BASE_FONT_PX * zoom * 10) / 10 + 'px' }}>
@@ -625,30 +657,8 @@ export const Grid = forwardRef(function Grid (props, ref) {
             </>
           )}
           {isEditingHere && !inFrozen(editing.row, editing.col) && editorAt()}
-          {dateAt && !editing && !inFrozen(dateAt.row, dateAt.col) && rowH[dateAt.row] > 0 && (
-            <button
-              className='list-button'
-              aria-label='Pick a date'
-              style={{ top: rowY[dateAt.row] + (rowH[dateAt.row] - 22) / 2, left: colX[dateAt.col] + widths[dateAt.col] - 26 }}
-              onMouseDown={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); onDatePick() }}
-            >
-              <CalendarBlank size={13} />
-            </button>
-          )}
-          {dropdownAt && !editing && !inFrozen(dropdownAt.row, dropdownAt.col) && rowH[dropdownAt.row] > 0 && (
-            <button
-              className='list-button'
-              aria-label='Pick from the list'
-              style={{ top: rowY[dropdownAt.row] + (rowH[dropdownAt.row] - 22) / 2, left: colX[dropdownAt.col] + widths[dropdownAt.col] - 26 }}
-              onMouseDown={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(); onDropdown(b.right, b.bottom) }}
-            >
-              <CaretDown size={12} weight='bold' />
-            </button>
-          )}
+          {dateAt && !editing && !inFrozen(dateAt.row, dateAt.col) && rowH[dateAt.row] > 0 && dateButton()}
+          {dropdownAt && !editing && !inFrozen(dropdownAt.row, dropdownAt.col) && rowH[dropdownAt.row] > 0 && dropdownButton()}
         </div>
       </div>
     </div>

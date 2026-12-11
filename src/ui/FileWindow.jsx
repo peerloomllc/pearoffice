@@ -8,11 +8,12 @@ import { applyTheme } from './theme.js'
 import { SheetView } from './sheet/SheetView.jsx'
 import { DocView } from './doc/DocView.jsx'
 import { SlidesView } from './slides/SlidesView.jsx'
+import { MediaView } from './media/MediaView.jsx'
 import { useFolders } from './Folders.jsx'
 import { untitled } from './Files.jsx'
 import { AppMissing } from './AppMissing.jsx'
 
-const EDITORS = { sheet: SheetView, doc: DocView, slides: SlidesView }
+const EDITORS = { sheet: SheetView, doc: DocView, slides: SlidesView, pdf: MediaView, picture: MediaView }
 
 export function FileWindow ({ fileId }) {
   const [sheetId, setSheetId] = useState(fileId)
@@ -72,6 +73,7 @@ export function FileWindow ({ fileId }) {
                 <Editor
                   key={sheetId}
                   sheetId={sheetId}
+                  kind={f.kind}
                   files={files}
                   folders={folders}
                   onOpenFile={(id) => call('app:openInMain', { sheetId: id }).catch(() => {})}
