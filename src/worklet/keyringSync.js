@@ -23,7 +23,7 @@
 //     pearoffice #334).
 
 const b4a = require('b4a')
-const { deriveKeys, empty, seal, open, clean, merge, files: filesOf, admits: admitsOf } = require('./keyring')
+const { deriveKeys, empty, seal, open, clean, merge, files: filesOf, admits: admitsOf, mergeDevices } = require('./keyring')
 const { deviceProof } = require('./membership')
 const { mergeRecords } = require('./folders')
 const { mergeTags, mergeTagged } = require('./tags')
@@ -124,6 +124,7 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     k.tags = mergeTags(k.tags, folders.tags, at)
     k.tagged = mergeTagged(k.tagged, folders.tagged, at)
     k.removedDevices = mergeRemovedDevices(k.removedDevices, folders.removedDevices, at)
+    k.devices = mergeDevices(k.devices, folders.devices, k.removedDevices)
     for (const w of waits) {
       const key = w.sheetId + ':' + w.writerKey
       const item = k.admits[key]
@@ -197,15 +198,18 @@ function createKeyringSync ({ engine, getSeeding, getOwnDevices, getFolders = ()
     const seederKeys = (await seeding.list()).map((s) => s.seederKey)
     if (!seederKeys.length) return { written: false }
     const files = await own.entries()
-    // Folders, tags and removed devices go in together.
+    // Folders, tags, active devices and removed devices go in together.
+    const activeDevices = getDevices() ? await getDevices().allActive() : {}
     const folders = {
       ...(getFolders() ? await getFolders().all() : { folders: {}, places: {} }),
       ...(getTags() ? await getTags().all() : { tags: {}, tagged: {} }),
-      removedDevices: getDevices() ? await getDevices().allRemoved() : {}
+      removedDevices: getDevices() ? await getDevices().allRemoved() : {},
+      devices: activeDevices
     }
+    const fingerprintFolders = { ...folders, devices: Object.keys(activeDevices).sort() }
     const waits = await waiting()
     const last = await local()
-    const fingerprint = fingerprintOf(files, seederKeys, folders, waits)
+    const fingerprint = fingerprintOf(files, seederKeys, fingerprintFolders, waits)
     if (!force && fingerprint === last.fingerprint && seederKeys.every((s) => last.held.includes(s))) {
       await pull(seederKeys, last)
       return { written: false }

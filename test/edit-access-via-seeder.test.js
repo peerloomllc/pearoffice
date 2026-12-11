@@ -65,19 +65,12 @@ test('a linked device gets edit access through the seeder', async (t) => {
   }
   await waitFor('the laptop\'s file list is on the seeder', async () => !!(await onSeeder(A))?.files[first], { timeout: 20000 })
   const { phrase } = await call(A, 'link:phrase')
-  let B = await mk(dirB)
-  assert.equal((await call(B, 'app:restorePhrase', { phrase })).restart, true)
-  await B.close()
-  B = await mk(dirB)
-  await waitFor('the phone\'s restore is done', async () => (await call(B, 'app:restoreStatus'))?.state === 'done', { timeout: 60000 })
-  await waitFor('the phone has First', async () => (await listed(B)).includes(first), { timeout: 30000 })
-  await call(B, 'seeder:pair', { link: seeder.openPairing().link })
-  await B.close()
 
   let made
   let writerB
+  let B
   const forgedKey = 'f'.repeat(64)
-  await t.test('made on the laptop while the phone is off', async () => {
+  await t.test('made on the laptop before the phone is linked', async () => {
     made = (await call(A, 'sheet:create', { title: 'Made on the laptop' })).sheetId
     await call(A, 'sheet:setCell', { sheetId: made, row: 1, col: 1, input: 'from the laptop' })
     await waitFor('the seeder\'s file list has it', async () => !!(await onSeeder(A))?.files[made], { timeout: 20000 })
@@ -98,7 +91,12 @@ test('a linked device gets edit access through the seeder', async (t) => {
 
   await t.test('the phone opens it read only and leaves a request', async () => {
     B = await mk(dirB)
+    assert.equal((await call(B, 'app:restorePhrase', { phrase })).restart, true)
+    await B.close()
+    B = await mk(dirB)
+    await waitFor('the phone\'s restore is done', async () => (await call(B, 'app:restoreStatus'))?.state === 'done', { timeout: 60000 })
     await waitFor('the phone has its content', async () => (await listed(B)).includes(made) && (await grid(B, made))['1,1'] === 'from the laptop', { timeout: 30000 })
+    await call(B, 'seeder:pair', { link: seeder.openPairing().link })
     const base = B.bases.get(made)
     assert.equal(base.writable, false, 'not editable yet')
     writerB = hex(base.local.key)

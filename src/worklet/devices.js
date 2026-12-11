@@ -396,9 +396,52 @@ function createDevices ({ engine, getJoin, getPresence = () => null, getOwnDevic
     engine.localDb.put('deviceSeen:' + deviceKey, { at: Date.now() }).then(() => emit('devices:changed', {}), () => {})
   }
 
+  // Remember an active linked device key (e.g. just linked or seen in keyring).
+  // Kept under `deviceKnown:` so it never interferes with `devices:` name records.
+  async function remember (deviceKey) {
+    if (!KEY.test(deviceKey || '')) return
+    await engine.localDb.put('deviceKnown:' + deviceKey, { at: now() })
+  }
+
+  // Active linked devices known locally (localDb deviceKnown:* + devices:* +
+  // keyring.devices + this device), excluding any marked removed.
+  async function allActive () {
+    const removed = await allRemoved()
+    const out = {}
+    const at = now()
+    const mine = myKey()
+    if (KEY.test(mine) && !(removed[mine] && removed[mine].removed)) out[mine] = { at, v: 1 }
+    for await (const { key, value } of engine.localDb.createReadStream({ gt: 'deviceKnown:', lt: 'deviceKnown:~' })) {
+      const dk = key.slice('deviceKnown:'.length)
+      if (!KEY.test(dk) || (removed[dk] && removed[dk].removed)) continue
+      const ts = value && Number.isSafeInteger(value.at) && value.at > 0 ? value.at : at
+      if (!out[dk] || ts > out[dk].at) out[dk] = { at: ts, v: 1 }
+    }
+    for await (const { key, value } of engine.localDb.createReadStream({ gt: 'devices:', lt: 'devices:~' })) {
+      const dk = key.slice('devices:'.length)
+      if (!KEY.test(dk) || (removed[dk] && removed[dk].removed)) continue
+      const ts = value && Number.isSafeInteger(value.at) && value.at > 0 ? value.at : at
+      if (!out[dk]) out[dk] = { at: ts, v: 1 }
+    }
+    const kr = (await engine.localDb.get('keyring:local'))?.value?.keyring
+    if (kr && kr.devices && typeof kr.devices === 'object') {
+      for (const [dk, rec] of Object.entries(kr.devices)) {
+        if (!KEY.test(dk) || (removed[dk] && removed[dk].removed)) continue
+        const ts = rec && Number.isSafeInteger(rec.at) && rec.at >= 0 ? rec.at : at
+        if (!out[dk] || ts > out[dk].at) out[dk] = { at: ts, v: 1 }
+      }
+    }
+    return out
+  }
+
+  async function linkedKeys () {
+    const mine = myKey()
+    return Object.keys(await allActive()).filter((k) => k !== mine)
+  }
+
   function close () { if (timer) clearInterval(timer); timer = null }
 
-  return { self, list, rename, remove, unremove, allRemoved, isRemoved, takeRemoved, pruneRemoved, reconcile, reconcileAll, take, seen, close }
+  return { self, list, rename, remove, unremove, remember, allActive, linkedKeys, allRemoved, isRemoved, takeRemoved, pruneRemoved, reconcile, reconcileAll, take, seen, close }
 }
 
 module.exports = { createDevices, defaultName, cleanRemovedDevices, mergeRemovedDevices, MAX_REMOVED_DEVICES }

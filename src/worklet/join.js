@@ -275,7 +275,7 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
     if (!engine.bases.get(sheetId)) {
       const w = j.welcome
       const inviteKey = defaultEncodeInvite({ groupId: sheetId, groupKey: w.groupKey, encryptionKey: w.encryptionKey, bootstrap: w.bootstrap, name: w.name })
-      await engine.joinGroup({ inviteKey })
+      await engine.joinGroup({ inviteKey, derivedWriter: true })
     }
     addSheet(sheetId)
     startClaiming(sheetId, j)

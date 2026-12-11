@@ -126,8 +126,9 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
         for await (const { value } of engine.localDb.createReadStream({ gt: 'seeders:', lt: 'seeders:~' })) seeders.push(value.seederKey)
         const remoteKey = hex(conn.remotePublicKey)
         const removedDevices = getDevices() ? await getDevices().unremove(remoteKey) : {}
+        if (getDevices()) await getDevices().remember(remoteKey)
         log('linking a device ' + remoteKey.slice(0, 8))
-        msg.send({ t: 'welcome', root: hex(root), name: profile ? profile.name : '', profile: profile || null, sheets: await memberships(), seeders, removedDevices })
+        msg.send({ t: 'welcome', root: hex(root), name: profile ? profile.name : '', profile: profile || null, sheets: await memberships(), seeders, removedDevices, senderDeviceKey: hex(engine.swarm.keyPair.publicKey) })
         engine.emit('link:done', { deviceKey: remoteKey })
         const used = active
         setTimeout(() => close(used), 2000)
@@ -230,6 +231,9 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
     for (const [k, rec] of Object.entries(cleanRemovedDevices(welcome.removedDevices))) {
       await engine.localDb.put('deviceRemoved:' + k, rec)
     }
+    if (typeof welcome.senderDeviceKey === 'string' && /^[0-9a-f]{64}$/.test(welcome.senderDeviceKey)) {
+      await engine.localDb.put('deviceKnown:' + welcome.senderDeviceKey, { at: now() })
+    }
     await engine.localDb.put('link:pending', { sheets: welcome.sheets || [] })
   }
 
@@ -237,10 +241,13 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
     const id = identityFromRoot(root)
     await engine.localDb.put('phrase:root', { root: hex(root) })
     await engine.localDb.put('identity', { publicKey: hex(id.publicKey), secretKey: hex(id.secretKey), createdAt: Date.now() })
-    // Clear old identity's removed-device records before adopting or restoring.
+    // Clear old identity's removed-device and linked-device records before adopting or restoring.
     const oldRemoved = []
     for await (const { key } of engine.localDb.createReadStream({ gt: 'deviceRemoved:', lt: 'deviceRemoved:~' })) oldRemoved.push(key)
     for (const key of oldRemoved) await engine.localDb.del(key)
+    const oldDevs = []
+    for await (const { key } of engine.localDb.createReadStream({ gt: 'deviceKnown:', lt: 'deviceKnown:~' })) oldDevs.push(key)
+    for (const key of oldDevs) await engine.localDb.del(key)
     // The last keyring this device wrote belongs to the old identity: never
     // merge its files or seeders into the new one's (keyringSync.js).
     await engine.localDb.del('keyring:local')
@@ -265,7 +272,7 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
     for (const s of pending.sheets) {
       if (engine.bases.get(s.sheetId)) continue
       try {
-        await engine.joinGroup({ inviteKey: defaultEncodeInvite({ groupId: s.sheetId, groupKey: s.groupKey, encryptionKey: s.encryptionKey, bootstrap: s.bootstrap, name: s.name }) })
+        await engine.joinGroup({ inviteKey: defaultEncodeInvite({ groupId: s.sheetId, groupKey: s.groupKey, encryptionKey: s.encryptionKey, bootstrap: s.bootstrap, name: s.name }), derivedWriter: true })
         // The UI loaded before this ran; tell it the sheet is here.
         engine.emit('sheet:joined', { sheetId: s.sheetId })
       } catch (e) { log('link: could not open ' + s.sheetId.slice(0, 8) + ': ' + e.message) }

@@ -301,7 +301,7 @@ function createOwnDevices ({ engine, getJoin = () => null, getMoves = () => null
     // A connection can come before the engine has finished starting.
     for (let i = 0; ; i++) {
       try {
-        await engine.joinGroup({ inviteKey })
+        await engine.joinGroup({ inviteKey, derivedWriter: true })
         break
       } catch (err) {
         if (closed || i >= 60 || !/not initialized/.test(err.message)) throw err

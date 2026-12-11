@@ -36,12 +36,12 @@ function createDocMethods (sheets, { getJoin, getPictures }) {
 
   const methods = {
     'doc:create': async ({ title = 'Untitled document' } = {}, ctx) => {
-      const { groupId } = await ctx.createGroup({ name: title })
+      const { groupId } = await ctx.createGroup({ name: title, derivedWriter: true })
       const base = ctx.bases.get(groupId)
       const e = sheets.entryFor(groupId)
       e.loading = Promise.resolve()
       const update = docModel.initDoc(e.guarded.doc, { title })
-      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx) })) {
+      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx), linkedDevices: await ctx.engine.linkedDevices(), manifestVersion: ctx.store.manifestVersion })) {
         await ctx.append(groupId, op)
       }
       if (getJoin()) getJoin().addSheet(groupId)

@@ -204,12 +204,12 @@ function createSheetMethods (sheets, { getJoin }) {
 
   methods = {
     'sheet:create': async ({ title = 'Untitled sheet' } = {}, ctx) => {
-      const { groupId } = await ctx.createGroup({ name: title })
+      const { groupId } = await ctx.createGroup({ name: title, derivedWriter: true })
       const base = ctx.bases.get(groupId)
       const e = sheets.entryFor(groupId)
       e.loading = Promise.resolve()
       const update = model.initSheet(e.guarded.doc, { title })
-      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx) })) {
+      for (const op of m.foundingOps({ sheetId: groupId, identity: ctx.identity, writerKey: hex(base.local.key), name: await profileName(ctx), linkedDevices: await ctx.engine.linkedDevices(), manifestVersion: ctx.store.manifestVersion })) {
         await ctx.append(groupId, op)
       }
       if (getJoin()) getJoin().addSheet(groupId)

@@ -129,7 +129,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
     let state = model.encodeState(old.guarded.doc)
 
     // 1. The new sheet, founded by this device.
-    const created = await engine.createGroup({ name: title })
+    const created = await engine.createGroup({ name: title, derivedWriter: true })
     const newId = created.groupId
     const base = engine.bases.get(newId)
     const entry = sheets.entryFor(newId)
@@ -143,7 +143,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
       } finally { scratch.destroy() }
     }
     const ownerRec = remaining.find((x) => x.identity === me)
-    for (const op of m.foundingOps({ sheetId: newId, identity: engine.identity, writerKey: hex(base.local.key), name: ownerRec ? ownerRec.name : '' })) {
+    for (const op of m.foundingOps({ sheetId: newId, identity: engine.identity, writerKey: hex(base.local.key), name: ownerRec ? ownerRec.name : '', linkedDevices: await engine.linkedDevices(), manifestVersion: engine.store.manifestVersion })) {
       await engine.append(newId, op)
     }
     // 2. Everyone else who stays, with their role and name.
@@ -214,7 +214,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
       return true
     }
     if (!engine.bases.get(target.sheetId)) {
-      await engine.joinGroup({ inviteKey: defaultEncodeInvite({ groupId: target.sheetId, groupKey: target.groupKey, encryptionKey: target.encryptionKey, bootstrap: target.bootstrap, name: target.name }) })
+      await engine.joinGroup({ inviteKey: defaultEncodeInvite({ groupId: target.sheetId, groupKey: target.groupKey, encryptionKey: target.encryptionKey, bootstrap: target.bootstrap, name: target.name }), derivedWriter: true })
     }
     const reason = moved.reason === 'compact' ? 'compact' : 'remove'
     await engine.localDb.put('moves:' + oldId, { to: target.sheetId, removed: false, reason, carried: false, at: Date.now() })
