@@ -2,6 +2,14 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-11 - Pre-admit linked devices as writers on file creation
+Tier: T3
+Context: Follows PR #336 (`proposals/2026-12-08-edit-access-via-seeder.md`). PR #336 let linked devices get edit access through a seeder without being online together, but still needed the creator device to come back online once to append `admit`. Proposal `proposals/2026-12-11-pre-admit-linked-devices.md` (PR #350, approved by Tim with Option B).
+Decision: Derive each device's per-file Ed25519 writer keypair deterministically from `(identitySeed, deviceKey, sheetId)` using keyed BLAKE2b (`"pearoffice/writer-key/1"`) and compute its Hypercore v1 manifest key via `Hypercore.key`. Add an optional `writerKeyPair` hook and persisted `derivedWriter: true` flag to `@peerloom/core` (`peerloom-core` PR #30), passing the persisted `deviceKey` from `swarmIdentity`. Track active linked device keys in `keyring.devices` (capped at 32, filtered against `removedDevices`) and local `deviceKnown:` records, and append standard `admit` ops (`{ indexer: true }`, Option B) for all active linked devices in `foundingOps` on file creation and key rotation (`move`).
+Alternatives: Option A (`preAdmit` op with `{ indexer: false }` so the creator keeps quorum 1 alone while offline, but requires a wire/version bump so older builds do not fork consensus); leaving PR #336's two-step seeder flow as the only path.
+Compat: Older builds replay the standard `admit` ops identically and ignore `keyring.devices`. Legacy files already in `localDb` lack `derivedWriter: true` and keep using Corestore's default `local` core across upgrades. Devices linked after a file was created still use PR #336's keyring `admits` flow.
+Rollback: Revert PR #351 and `peerloom-core` PR #30; pre-admitted devices remain valid writers and devices without `derivedWriter` fall back to PR #336 re-admission.
+
 ## 2026-12-08 - Columns in documents
 Tier: T2
 Context: Tim asked for columns in documents (proposals/2026-12-08-document-columns.md, PR #342, all recommended answers).
