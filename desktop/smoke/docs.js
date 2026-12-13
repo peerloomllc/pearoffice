@@ -105,6 +105,20 @@ module.exports = async function docs (t) {
   result.docOutline = await js("document.querySelector('.doc-outline .outline-item.level-2').textContent === 'Pasted section'")
   await js("document.querySelector('.doc-tools .outline-button').click()")
   await waitFor('outline closed', "!document.querySelector('.doc-outline')")
+  // Plain text that looks like Markdown (a chat answer) comes in formatted,
+  // then is taken out again so the word count below is unchanged.
+  await js(`(() => {
+    const ed = document.querySelector('.doc-body').editor
+    window.__mdFrom = ed.state.doc.content.size
+    ed.chain().insertContentAt(ed.state.doc.content.size, { type: 'paragraph' }).focus('end').run()
+    const dt = new DataTransfer()
+    dt.setData('text/plain', 'Some **md bold** here\\n\\n- md one\\n- md two')
+    document.querySelector('.doc-body').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  })()`)
+  await waitFor('markdown pasted', "[...document.querySelectorAll('.doc-body li')].some((l) => l.textContent === 'md two')")
+  result.docMarkdownPaste = await js("[...document.querySelectorAll('.doc-body strong')].some((x) => x.textContent === 'md bold') && !document.querySelector('.doc-body').textContent.includes('**')")
+  await js("(() => { const ed = document.querySelector('.doc-body').editor; ed.commands.deleteRange({ from: window.__mdFrom, to: ed.state.doc.content.size }) })()")
+  await waitFor('markdown paste removed', "![...document.querySelectorAll('.doc-body li')].some((l) => /^md /.test(l.textContent))")
   step('document paste and outline')
 
   // A Markdown file imported as a document (src/ui/doc/docFiles.js), then
@@ -342,5 +356,5 @@ module.exports = async function docs (t) {
   result.docToolRow = true
   step('toolbar keeps to one row')
 
-  return result.docToolRow && result.docPrintKey && result.docOdt && result.docPastePicture && result.docPicture && result.docPictureCopy && result.docPictureCut && result.docPaste && result.docOutline && result.docImport && result.docImportNotice && result.docExport && result.docCursors && result.docCard && result.docReopened && result.docWords === '10 words'
+  return result.docToolRow && result.docPrintKey && result.docOdt && result.docPastePicture && result.docPicture && result.docPictureCopy && result.docPictureCut && result.docPaste && result.docMarkdownPaste && result.docOutline && result.docImport && result.docImportNotice && result.docExport && result.docCursors && result.docCard && result.docReopened && result.docWords === '10 words'
 }

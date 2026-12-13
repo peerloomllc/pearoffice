@@ -190,6 +190,18 @@ export function tidyPaste (html) {
   return tidy(html, null, true)
 }
 
+// Plain text that looks like Markdown (a chat answer, a README), as tidied
+// clipboard HTML { html, dropped }, or null for ordinary text. A line must
+// start like a heading, list, quote, code fence or table, or the text must
+// hold **bold**, `code` or a [link](url): a lone * or _ is too common in
+// ordinary text to count.
+const MD_LINE = /^ {0,3}(#{1,6} |[-*+] |\d+[.)] |> |```|~~~|\|.*\|\s*$)/m
+const MD_INLINE = /\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)/
+export function markdownPaste (text) {
+  if (!MD_LINE.test(text) && !MD_INLINE.test(text)) return null
+  return tidyPaste(marked.parse(text, { gfm: true, async: false }))
+}
+
 function renameEl (el, tag) {
   const next = el.ownerDocument.createElement(tag)
   for (const a of el.attributes) next.setAttribute(a.name, a.value)
