@@ -2,6 +2,7 @@
 // (proposals/2026-10-23-multi-select-and-smart-chips.md). @ then a person,
 // whose pill follows a rename; @ then a document; @ then Tomorrow, with the
 // calendar button; Escape leaving a plain @; typing over a person chip.
+// Then the calendar and clock buttons on plain date and time cells.
 
 const gridHelpers = require('./grid')
 
@@ -75,5 +76,31 @@ module.exports = async function sheetChips (t) {
   result.plain = true
   step('escape and typing over')
 
-  return result.person && result.file && result.date && result.plain
+  // A date cell gets the calendar, a cell with a time rule the clock, a
+  // formula neither. Picking keeps the date's time of day.
+  const id = await js("window.pearoffice.call('sheet:create', { title: 'Pickers' }).then((r) => r.sheetId)")
+  const call = (method, args) => js(`window.pearoffice.call(${JSON.stringify(method)}, ${JSON.stringify({ sheetId: id, ...args })})`)
+  await call('sheet:setCell', { row: 1, col: 1, input: '45000.5' })
+  await call('sheet:setFormat', { row: 1, col: 1, patch: { num: 'yyyy-mm-dd hh:mm' } })
+  await call('sheet:setValidation', { range: 'A2', rule: { kind: 'time', op: 'between', a: '00:00', b: '23:59' } })
+  await call('sheet:setCell', { row: 3, col: 1, input: '=A1' })
+  await call('sheet:setFormat', { row: 3, col: 1, patch: { num: 'yyyy-mm-dd' } })
+  await waitFor('pickers in sidebar', "[...document.querySelectorAll('.sheet-link')].some((l) => l.textContent.includes('Pickers'))")
+  await js("[...document.querySelectorAll('.sheet-link')].find((l) => l.textContent.includes('Pickers')).click()")
+  await waitFor('pickers sheet open', "!!document.querySelector('.sheet-link.active') && document.querySelector('.sheet-link.active').textContent.includes('Pickers') && !!document.querySelector('.grid .body')")
+  const pick = (label, value) => js(`(() => { document.querySelector('[aria-label="${label}"]').click(); const el = document.querySelector('input.hidden-date[type="${label === 'Pick a time' ? 'time' : 'date'}"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+  await goTo(1)
+  await waitFor('calendar on a date cell', "!!document.querySelector('[aria-label=\"Pick a date\"]')")
+  await pick('Pick a date', '2026-01-02')
+  await waitFor('date picked, time kept', cellNode(1, 1) + " && " + cellNode(1, 1) + ".textContent === '2026-01-02 12:00'")
+  await goTo(2)
+  await waitFor('clock on a time cell', "!!document.querySelector('[aria-label=\"Pick a time\"]') && !document.querySelector('[aria-label=\"Pick a date\"]')")
+  await pick('Pick a time', '14:30')
+  await waitFor('time picked', cellNode(2, 1) + " && " + cellNode(2, 1) + ".textContent === '14:30'")
+  await goTo(3)
+  await waitFor('no picker on a formula', "!document.querySelector('[aria-label=\"Pick a date\"]') && !document.querySelector('[aria-label=\"Pick a time\"]')")
+  result.pickers = true
+  step('date and time pickers')
+
+  return result.person && result.file && result.date && result.plain && result.pickers
 }

@@ -3,7 +3,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, use
 import { colName } from './a1.js'
 import { linkOf, linkLabel } from './links.jsx'
 import { textStyle, borderCss, hasBorder, neededHeight, inkOn, BASE_FONT_PX } from './cellStyle.js'
-import { Funnel, CaretDown, CalendarBlank } from '@phosphor-icons/react'
+import { Funnel, CaretDown, CalendarBlank, Clock } from '@phosphor-icons/react'
 import { SmartChip } from './chips.jsx'
 import { CfIcon } from './cfIcons.jsx'
 import { haptic } from '../haptic.js'
@@ -376,11 +376,12 @@ export const Grid = forwardRef(function Grid (props, ref) {
         const head = filterHead && r === filterHead.row && c >= filterHead.c1 && c <= filterHead.c2
         const link = linkOf(cell)
         const cls = 'cell' + (link ? ' link' : '') + (cf && cf.icon ? ' has-icon' : '') + (cell ? ' k-' + cell.kind : '') + (fmt.b ? ' b' : '') + (fmt.i ? ' i' : '') + (fmt.wrap ? ' wrap' : '') + (fmt.valign ? ' v-' + fmt.valign : '') + (head ? ' filter-head' : '') + (invalidCells && invalidCells.has(r + ',' + c) ? ' invalid' : '')
+        const hasBtn = !editing && ((dateAt && dateAt.row === r && dateAt.col === c) || (dropdownAt && dropdownAt.row === r && dropdownAt.col === c))
         return (
           <div
             key={r + ',' + c}
             className={cls}
-            style={{ top: rowY[r], height: m ? span(m.r1, m.r2) : rowH[r], left: colX[c], width: m ? colX[Math.min(m.c2, view.cols) + 1] - colX[c] : widths[c], color: fmt.color || (link && !fmt.fill ? 'var(--pear-dark)' : inkOn(fmt.fill)), background: fmt.fill }}
+            style={{ top: rowY[r], height: m ? span(m.r1, m.r2) : rowH[r], left: colX[c], width: m ? colX[Math.min(m.c2, view.cols) + 1] - colX[c] : widths[c], paddingRight: hasBtn ? 36 : undefined, color: fmt.color || (link && !fmt.fill ? 'var(--pear-dark)' : inkOn(fmt.fill)), background: fmt.fill }}
             data-r={r}
             data-c={c}
             // While a formula is typed, the cell goes into it instead and the
@@ -509,13 +510,13 @@ export const Grid = forwardRef(function Grid (props, ref) {
     return (
       <button
         className='list-button'
-        aria-label='Pick a date'
+        aria-label={dateAt.time ? 'Pick a time' : 'Pick a date'}
         style={{ top: rowY[dateAt.row] + (rowH[dateAt.row] - 22) / 2, left: colX[dateAt.col] + widths[dateAt.col] - 26 }}
         onMouseDown={(e) => e.stopPropagation()}
         onTouchEnd={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); onDatePick() }}
       >
-        <CalendarBlank size={13} />
+        {dateAt.time ? <Clock size={13} /> : <CalendarBlank size={13} />}
       </button>
     )
   }
