@@ -16,6 +16,7 @@ import { Avatar, MemberAvatar } from './Avatar.jsx'
 import { SettingsPanel } from './SettingsPanel.jsx'
 import { UpdateBar } from './UpdateBar.jsx'
 import { applyTheme } from './theme.js'
+import { applyToolbar } from './prefs.js'
 import { haptic, hapticTaps } from './haptic.js'
 import { BUILT_IN, makeBuiltIn } from './templates.js'
 import { FileHome, KindIcon, NewPanel, RecoverPanel, dragFile, dropTarget, untitled, isMediaKind, nounOf } from './Files.jsx'
@@ -30,6 +31,7 @@ import { TabBar, TabContext, withTab, withoutTab } from './tabs.jsx'
 import { Menu, menuItems } from './Menu.jsx'
 
 applyTheme()
+applyToolbar()
 
 // Import a file: .xlsx, .ods, .csv, .tsv or .json make a sheet; .docx, .odt, .md, .txt
 // or .html a document; .pptx or .odp a slide deck; a PDF or picture is kept

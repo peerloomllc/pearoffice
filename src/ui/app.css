@@ -488,8 +488,8 @@ button, input, select { font: inherit; color: inherit; }
 .swatch-button .letter { font-weight: 700; border-bottom: 3px solid; line-height: 1.1; padding: 0 2px; }
 .swatch-button .fill-chip { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--line-strong); border-radius: 3px; vertical-align: middle; }
 .palette { position: absolute; top: 34px; left: 0; z-index: 12; display: grid; grid-template-columns: repeat(3, 26px); gap: 6px; padding: 8px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.16); }
-.tools .palette .swatch { width: 26px; height: 26px; min-width: 0; padding: 0; border-radius: 6px; border: 1px solid var(--line-strong); }
-.tools .palette .swatch.none { background: var(--panel); color: var(--muted); }
+.palette .swatch { width: 26px; height: 26px; min-width: 0; padding: 0; border-radius: 6px; border: 1px solid var(--line-strong); cursor: pointer; }
+.palette .swatch.none { background: var(--panel); color: var(--muted); }
 
 .range-handle { display: none; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--pear); border: 3px solid var(--panel); box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); touch-action: none; z-index: 4; }
 @media (pointer: coarse) { .range-handle { display: block; } }
@@ -669,10 +669,10 @@ h1, h2, h3, .brand, .new-sheet, .sheet-link.active, .empty h1, .title, .tab.acti
 
 /* Borders menu (proposals/2026-10-04-cell-formats.md). */
 .palette.borders-menu { grid-template-columns: repeat(4, auto); width: max-content; align-items: center; }
-.tools .palette .border-preset { min-width: 0; padding: 4px 8px; font-size: 12px; height: auto; border-color: var(--line); }
-.palette.borders-menu select { grid-column: 1 / -1; height: 30px; }
+.palette .border-preset { min-width: 0; padding: 4px 8px; font-size: 12px; height: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.palette.borders-menu select { grid-column: 1 / -1; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
 .border-colours { grid-column: 1 / -1; display: flex; gap: 6px; }
-.tools .palette .border-colours .swatch.on { outline: 2px solid var(--pear); }
+.palette .border-colours .swatch.on { outline: 2px solid var(--pear); }
 .tools .size-select { width: 64px; }
 /* Desktop: the formatting tools get their own row under the title, wrapping
    in a narrow window, so Share and the menu stay in view. */
@@ -681,9 +681,9 @@ h1, h2, h3, .brand, .new-sheet, .sheet-link.active, .empty h1, .title, .tab.acti
   .toolbar .tools:not(.phone-row) { order: 3; flex-basis: 100%; flex-wrap: wrap; row-gap: 4px; }
 }
 .palette.align-menu { grid-template-columns: repeat(3, 34px); width: max-content; }
-.tools .palette.align-menu button { min-width: 0; height: 32px; padding: 0; }
-.tools .palette.align-menu button.on { background: var(--pear-soft); border-color: var(--pear); color: var(--pear-dark); }
-.tools .palette .wrap-toggle { grid-column: 1 / -1; gap: 6px; font-size: 12px; padding: 0 8px; }
+.palette.align-menu button { min-width: 0; height: 32px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: var(--panel); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.palette.align-menu button.on { background: var(--pear-soft); border-color: var(--pear); color: var(--pear-dark); }
+.palette .wrap-toggle { grid-column: 1 / -1; gap: 6px; font-size: 12px; padding: 0 8px; }
 
 /* Frozen rows and columns (proposals/2026-10-04-freeze-filter.md). */
 .frozen { position: sticky; z-index: 8; background: var(--panel); clip-path: inset(0 -3px -3px 0); }
@@ -1545,6 +1545,7 @@ body.dpg-dragging .picture-bubble { display: none; }
   -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
   mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
 }
+.tools.phone-row:has(.palette), .doc-tools.phone:has(.doc-pop) { -webkit-mask-image: none; mask-image: none; }
 .doc-tools .tool-hint { flex: none; color: var(--muted); font-size: 13px; padding: 0 6px; white-space: nowrap; }
 
 /* Coloured dropdown chips (proposals/2026-10-22-dropdown-chips.md). The light
@@ -1718,3 +1719,37 @@ body.dpg-dragging .picture-bubble { display: none; }
 .data-folder p { margin: 4px 0; }
 .data-folder-path { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
 .data-folder-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+
+/* Settings > Appearance > Toolbar position: bottom. */
+.sheet-bottom-tools {
+  flex: none;
+  width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding: 6px 14px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.sheet-bottom-tools[hidden] { display: none; }
+.sheet-bottom-tools .palette { top: auto; bottom: 34px; }
+.tools.phone-row.sheet-bottom-tools {
+  flex-wrap: nowrap;
+  margin-left: 0;
+  width: 100%;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+}
+[data-toolbar='bottom'] .tabbar { padding-bottom: 0; }
+[data-toolbar='bottom'] .doc-main > .doc-tools,
+[data-toolbar='bottom'] .slides > .slides-tools {
+  order: 10;
+  border-bottom: 0;
+  border-top: 1px solid var(--line);
+  padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+}
+[data-toolbar='bottom'] .slides-link { top: auto; bottom: 100%; }
+[data-toolbar='bottom'] .present-fab { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+[data-toolbar='bottom'] .toast,
+[data-toolbar='bottom'] .join-pill { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+[data-toolbar='bottom'] .tool-more svg { transform: rotate(180deg); }
+[data-toolbar='bottom'] .tool-more.open svg { transform: none; }

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { popAt } from '../prefs.js'
 import { useEditorState } from '@tiptap/react'
 import {
   TextB, TextItalic, TextUnderline, TextStrikethrough, TextAUnderline, Highlighter,
@@ -50,8 +51,7 @@ export function TextTools ({ editor: given, links, files, folders, openHref, def
   const rich = !off && s.rich
   const openMenu = (kind, button) => {
     if (menu && menu.kind === kind) { setMenu(null); return }
-    const r = button.getBoundingClientRect()
-    setMenu({ kind, top: r.bottom + 4, left: Math.max(4, Math.min(r.left, window.innerWidth - 200)) })
+    setMenu({ kind, style: popAt(button, 200) })
   }
   const run = (fn) => { setMenu(null); fn(editor.chain().focus()).run() }
   const AlignIcon = (ALIGNS.find((a) => a[0] === (s && s.align)) || ALIGNS[0])[2]
@@ -86,7 +86,7 @@ export function TextTools ({ editor: given, links, files, folders, openHref, def
       {btn('Link (Ctrl+K)', LinkSimple, s && s.link, () => setLinking(linking === null ? s.href : null), { disabled: !rich })}
       {menu && <div className='doc-scrim' onMouseDown={() => setMenu(null)} />}
       {menu && (menu.kind === 'color' || menu.kind === 'highlight') && (
-        <span className='palette doc-pop' role='menu' style={{ position: 'fixed', top: menu.top, left: menu.left }}>
+        <span className='palette doc-pop' role='menu' style={menu.style}>
           {(menu.kind === 'color' ? COLOURS : HIGHLIGHTS).map((c) => (
             <button key={c} className='swatch' style={{ background: c }} title={c} aria-label={c} onMouseDown={(e) => e.preventDefault()} onClick={() => run((ch) => (menu.kind === 'color' ? ch.setColor(c) : ch.setHighlight({ color: c })))} />
           ))}
@@ -94,7 +94,7 @@ export function TextTools ({ editor: given, links, files, folders, openHref, def
         </span>
       )}
       {menu && menu.kind === 'align' && (
-        <ul className='menu doc-pop' role='menu' style={{ top: menu.top, left: menu.left }}>
+        <ul className='menu doc-pop' role='menu' style={menu.style}>
           {ALIGNS.map(([v, label, Icon]) => (
             <li key={v} role='menuitemradio' aria-checked={s && s.align === v} className={'align-' + v + (s && s.align === v ? ' on' : '')} onMouseDown={(e) => e.preventDefault()} onClick={() => run((c) => c.setTextAlign(v))}><Icon size={16} /> {label}</li>
           ))}

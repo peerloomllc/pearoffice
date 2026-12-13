@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { call, on } from './bridge.js'
 import { applyTheme } from './theme.js'
+import { applyToolbar } from './prefs.js'
 import { SheetView } from './sheet/SheetView.jsx'
 import { DocView } from './doc/DocView.jsx'
 import { SlidesView } from './slides/SlidesView.jsx'
@@ -35,9 +36,9 @@ export function FileWindow ({ fileId }) {
 
   useEffect(() => {
     refresh()
-    // The theme chosen in the main window (kept in this page's storage).
-    const theme = () => applyTheme()
-    window.addEventListener('storage', theme)
+    // The theme and toolbar position chosen in the main window (kept in this page's storage).
+    const onStorage = () => { applyTheme(); applyToolbar() }
+    window.addEventListener('storage', onStorage)
     const offs = [
       on('sheet:changed', refreshSoon),
       on('sheet:members', refreshSoon),
@@ -52,7 +53,7 @@ export function FileWindow ({ fileId }) {
       on('sheet:gone', ({ sheetId: id }) => { if (id === idRef.current) gone(); else refresh() }),
       on('worklet:exit', () => setError('The sync engine stopped. Restart PearOffice.'))
     ]
-    return () => { window.removeEventListener('storage', theme); offs.forEach((off) => off()) }
+    return () => { window.removeEventListener('storage', onStorage); offs.forEach((off) => off()) }
   }, [refresh, refreshSoon, gone])
 
   const f = files && files.find((x) => x.sheetId === sheetId)
