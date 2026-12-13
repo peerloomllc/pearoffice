@@ -1042,8 +1042,8 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     const el = dateInput.current
     if (!el) return
     const cell = cells.get(row + ',' + col)
-    const serial = cell && typeof cell.num === 'number' ? cell.num : todaySerial()
-    el.value = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000).toISOString().slice(0, 10)
+    // Leave an empty cell blank so tapping SET on today's date still fires change.
+    el.value = cell && typeof cell.num === 'number' ? new Date(Date.UTC(1899, 11, 30) + Math.floor(cell.num) * 86400000).toISOString().slice(0, 10) : ''
     el.dataset.at = row + ',' + col
     try { el.showPicker() } catch { el.click() }
   }
@@ -1065,9 +1065,12 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     const el = timeInput.current
     if (!el) return
     const cell = cells.get(row + ',' + col)
-    const now = new Date()
-    const mins = cell && typeof cell.num === 'number' ? Math.round((cell.num - Math.floor(cell.num)) * 1440) % 1440 : now.getHours() * 60 + now.getMinutes()
-    el.value = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0')
+    if (cell && typeof cell.num === 'number') {
+      const mins = Math.round((cell.num - Math.floor(cell.num)) * 1440) % 1440
+      el.value = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0')
+    } else {
+      el.value = ''
+    }
     el.dataset.at = row + ',' + col
     try { el.showPicker() } catch { el.click() }
   }
