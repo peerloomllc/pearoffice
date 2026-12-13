@@ -9,6 +9,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { CharacterCount } from '@tiptap/extensions'
 import { Extension } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
+import { DOMParser as PMDOMParser } from '@tiptap/pm/model'
 import { yCursorPlugin, ySyncPluginKey, absolutePositionToRelativePosition } from '@tiptap/y-tiptap'
 import { call, on } from '../bridge.js'
 import { useOnScreen } from '../tabs.jsx'
@@ -16,7 +17,7 @@ import { FileBar, useMembers } from '../FileBar.jsx'
 import { colourFor } from '../Avatar.jsx'
 import { readPref, writePref } from '../prefs.js'
 import { isMobile } from '../sheet/xlsx.js'
-import { exportDocument, tidyPaste, docToJson, toHtml } from './docFiles.js'
+import { exportDocument, tidyPaste, markdownPaste, docToJson, toHtml } from './docFiles.js'
 import { LayoutMarks, layoutKey, blockPositions } from './layoutMarks.js'
 import { PAGE_SIZES, okPageSize, defaultPageSize, measurePages } from './pageLayout.js'
 import { usePrintKey } from '../printKey.js'
@@ -446,6 +447,16 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         const t = tidyPaste(html)
         if (t.dropped) showToast.current('Some parts of what you pasted, such as pictures, were left out.')
         return t.html
+      },
+      // Plain text that looks like Markdown comes in formatted. Shift paste
+      // (plain) keeps the text as typed.
+      clipboardTextParser: (text, $context, plain, view) => {
+        const t = plain ? null : markdownPaste(text)
+        if (!t) return null
+        if (t.dropped) showToast.current('Some parts of what you pasted, such as pictures, were left out.')
+        const dom = document.createElement('div')
+        dom.innerHTML = t.html
+        return PMDOMParser.fromSchema(view.state.schema).parseSlice(dom, { context: $context })
       },
       // Pictures copied from here say which file they came from.
       clipboardSerializer: pictureClipboard(() => editorRef.current.schema, sheetId),

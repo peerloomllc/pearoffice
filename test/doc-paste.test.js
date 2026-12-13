@@ -265,3 +265,24 @@ test('page breaks from Word, LibreOffice and Google Docs come in as page breaks'
   const list = await paste("<ul><li>a<br style='page-break-before:always'>b</li></ul>")
   assert.equal(outline(list.json).includes('pageBreak'), false)
 })
+
+// Plain text pasted with no HTML beside it (src/ui/doc/docFiles.js
+// markdownPaste): Markdown comes in formatted, ordinary text is left alone.
+test('plain text that looks like Markdown comes in formatted', async () => {
+  const f = await load()
+  const md = '# Plan\n\nSome **bold** and `code`.\n\n- one\n- two\n\n1. first\n\n- [x] done\n- [ ] open\n\n> quoted\n\n| A | B |\n| --- | --- |\n| 1 | 2 |'
+  const t = f.markdownPaste(md)
+  const json = f.htmlToJson(t.html)
+  assert.equal(outline(json), 'h1=Plan\np=Some bold and code.\n-* one\n-* two\n-1 first\n-x done\n-o open\nquote\np=quoted\ntable=A/B|1/2')
+  assert.equal(t.dropped, false)
+})
+
+test('ordinary text is not taken for Markdown', async () => {
+  const f = await load()
+  for (const s of ['Just a sentence.', '2*3*4 = 24', 'snake_case_name and a_b', 'https://example.com/a_b', 'Line one\nLine two']) {
+    assert.equal(f.markdownPaste(s), null, s)
+  }
+  // One clue is enough: a link or bold in a sentence.
+  assert.notEqual(f.markdownPaste('See [the site](https://example.com).'), null)
+  assert.notEqual(f.markdownPaste('This is **important**.'), null)
+})
