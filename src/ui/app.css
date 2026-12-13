@@ -194,8 +194,10 @@ button, input, select { font: inherit; color: inherit; }
 .formula-bar button.fx { border: 0; background: none; padding: 2px 6px; border-radius: 5px; font-size: 14px; line-height: 1.2; cursor: pointer; }
 .formula-bar button.fx:hover:not(:disabled), .formula-bar button.fx.on { background: var(--head); color: var(--ink); }
 .formula-bar button.fx:disabled { opacity: 0.4; cursor: default; }
-.formula-bar input { flex: 1; border: 1px solid transparent; background: none; padding: 4px 6px; border-radius: 4px; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 13px; }
+.formula-bar input { flex: 1; min-width: 0; border: 1px solid transparent; background: none; padding: 4px 6px; border-radius: 4px; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 13px; }
 .formula-bar input:focus { outline: none; border-color: var(--pear); background: var(--paper); }
+.formula-bar .numpad-button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.formula-bar .numpad-button.on { background: var(--pear-soft); border-color: var(--pear); color: var(--pear-dark); }
 
 .grid {
   flex: 1;
