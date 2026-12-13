@@ -1415,19 +1415,6 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
           <button aria-label='Cut' onClick={() => phoneCopy(true).catch((err) => onError(err.message))}><Scissors size={ICON} /></button>
           <button aria-label='Paste' onClick={() => phonePaste().catch((err) => onError(err.message))}><ClipboardText size={ICON} /></button>
           <button aria-label='Clear' onClick={() => run('sheet:clearRange', range)}><Eraser size={ICON} /></button>
-          <button
-            className={numPad ? 'on' : ''}
-            aria-pressed={numPad}
-            // Android WebView does not report aria-pressed, so the name
-            // carries the state.
-            aria-label={'Number keypad, ' + (numPad ? 'on' : 'off')}
-            title='Type with the number keypad'
-            // Keep the cell editor focused, so the keyboard switches now.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setNumPad(!numPad)}
-          >
-            <Numpad size={ICON} />
-          </button>
         </>
       )}
       {toolRow.moreButton}
@@ -1516,6 +1503,31 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
           onKeyDown={onEditKey}
           onBlur={() => { if (editing && !pickingFnRef.current) commit(null) }}
         />
+        {phone && canEdit && (
+          <button
+            type='button'
+            className={'numpad-button' + (numPad ? ' on' : '')}
+            aria-pressed={numPad}
+            // Android WebView does not report aria-pressed, so the name
+            // carries the state.
+            aria-label={'Number keypad, ' + (numPad ? 'on' : 'off')}
+            title='Type with the number keypad'
+            // Keep the cell editor focused, so the keyboard switches now.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const next = !numPad
+              setNumPad(next)
+              if (next && !editing && !spilled && formulaInput.current) {
+                // Set inputMode before focus so Android opens the number keypad right away.
+                formulaInput.current.inputMode = 'decimal'
+                setEditing({ ...sel, value: selected ? selected.input : '', source: 'bar' })
+                formulaInput.current.focus()
+              }
+            }}
+          >
+            <Numpad size={ICON} />
+          </button>
+        )}
       </div>
       {linking && (
         <LinkBar

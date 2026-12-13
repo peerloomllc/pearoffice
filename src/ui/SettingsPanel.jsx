@@ -142,7 +142,7 @@ export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnl
             {!desktop && (
               <label className='check num-pad'>
                 <input type='checkbox' checked={numPad} onChange={(e) => { setNumPad(e.target.checked); writePref('pearoffice:numpad', e.target.checked ? '1' : '0') }} />
-                <span>Number keypad for cells<br /><span className='small muted'>Also switches with the keypad button in the toolbar.</span></span>
+                <span>Number keypad for cells<br /><span className='small muted'>Also switches with the keypad button in the formula bar.</span></span>
               </label>
             )}
 
