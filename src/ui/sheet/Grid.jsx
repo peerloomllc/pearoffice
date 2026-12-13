@@ -3,7 +3,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, use
 import { colName } from './a1.js'
 import { linkOf, linkLabel } from './links.jsx'
 import { textStyle, borderCss, hasBorder, neededHeight, inkOn, BASE_FONT_PX } from './cellStyle.js'
-import { Funnel, CaretDown, CalendarBlank } from '@phosphor-icons/react'
+import { Funnel, CaretDown, CalendarBlank, Clock } from '@phosphor-icons/react'
 import { SmartChip } from './chips.jsx'
 import { CfIcon } from './cfIcons.jsx'
 import { haptic } from '../haptic.js'
@@ -509,13 +509,13 @@ export const Grid = forwardRef(function Grid (props, ref) {
     return (
       <button
         className='list-button'
-        aria-label='Pick a date'
+        aria-label={dateAt.time ? 'Pick a time' : 'Pick a date'}
         style={{ top: rowY[dateAt.row] + (rowH[dateAt.row] - 22) / 2, left: colX[dateAt.col] + widths[dateAt.col] - 26 }}
         onMouseDown={(e) => e.stopPropagation()}
         onTouchEnd={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); onDatePick() }}
       >
-        <CalendarBlank size={13} />
+        {dateAt.time ? <Clock size={13} /> : <CalendarBlank size={13} />}
       </button>
     )
   }

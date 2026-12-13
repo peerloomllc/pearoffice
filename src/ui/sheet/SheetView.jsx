@@ -72,8 +72,19 @@ const NUMBER_FORMATS = [
   ['0%', '12%'],
   ['0.00%', '12.34%'],
   ['yyyy-mm-dd', '2024-02-29'],
-  ['d mmm yyyy', '29 Feb 2024']
+  ['d mmm yyyy', '29 Feb 2024'],
+  ['hh:mm', '14:30']
 ]
+
+// What a number format shows: 'time' for a time alone, 'date' for a date
+// (with or without a time), null for the rest. Quoted text and [colour]
+// parts do not count.
+function dateFormatKind (code) {
+  const c = String(code || '').replace(/"[^"]*"|\[[^\]]*\]/g, '')
+  if (/[dy]/i.test(c)) return 'date'
+  if (/[hs]/i.test(c)) return 'time'
+  return /m/i.test(c) ? 'date' : null
+}
 
 // Why a formula shows #SPILL!, in words.
 function spillReason (b) {
@@ -135,6 +146,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   const pickingFnRef = useRef(null)
   const formulaInput = useRef(null)
   const dateInput = useRef(null) // the hidden date field the calendar button opens
+  const timeInput = useRef(null) // the hidden time field the clock button opens
   const nextCaret = useRef(null)
   // Text offered by AutoComplete, to select after the caret once drawn.
   const nextSelect = useRef(null)
@@ -1024,14 +1036,14 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     }
     focusGrid()
   }
-  // The calendar button on a date chip: the system date picker, then the
-  // date as a serial, keeping the chip.
+  // The calendar button on a date chip or a date cell: the system date
+  // picker, then the date as a serial, keeping the chip and any time of day.
   function pickDate (row, col) {
     const el = dateInput.current
     if (!el) return
     const cell = cells.get(row + ',' + col)
     const serial = cell && typeof cell.num === 'number' ? cell.num : todaySerial()
-    el.value = new Date(Date.UTC(1899, 11, 30) + Math.round(serial) * 86400000).toISOString().slice(0, 10)
+    el.value = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000).toISOString().slice(0, 10)
     el.dataset.at = row + ',' + col
     try { el.showPicker() } catch { el.click() }
   }
@@ -1039,8 +1051,37 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.target.value || '')
     const [row, col] = String(e.target.dataset.at || '').split(',').map(Number)
     if (!m || !row) return
-    const serial = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000)
+    const cell = cells.get(row + ',' + col)
+    const was = cell && typeof cell.num === 'number' ? cell.num : 0
+    const serial = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000) + (was - Math.floor(was))
+    const rule = ruleFor(validations, row, col)
+    if (rule && !allows(rule, typed(String(serial)))) { setBadEntry({ row, col, value: String(serial), move: null, rule }); return }
     run('sheet:setCell', { row, col, input: String(serial) })
+    if (!(cell && cell.fmt && cell.fmt.num)) run('sheet:setFormat', { row, col, patch: { num: 'yyyy-mm-dd' } })
+  }
+  // The clock button on a time cell: the system time picker, then the time
+  // as a fraction of a day, keeping any date.
+  function pickTime (row, col) {
+    const el = timeInput.current
+    if (!el) return
+    const cell = cells.get(row + ',' + col)
+    const now = new Date()
+    const mins = cell && typeof cell.num === 'number' ? Math.round((cell.num - Math.floor(cell.num)) * 1440) % 1440 : now.getHours() * 60 + now.getMinutes()
+    el.value = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0')
+    el.dataset.at = row + ',' + col
+    try { el.showPicker() } catch { el.click() }
+  }
+  function timePicked (e) {
+    const m = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(e.target.value || '')
+    const [row, col] = String(e.target.dataset.at || '').split(',').map(Number)
+    if (!m || !row) return
+    const cell = cells.get(row + ',' + col)
+    const was = cell && typeof cell.num === 'number' ? cell.num : 0
+    const serial = Math.floor(was) + (+m[1] * 3600 + +m[2] * 60 + +(m[3] || 0)) / 86400
+    const rule = ruleFor(validations, row, col)
+    if (rule && !allows(rule, typed(String(serial)))) { setBadEntry({ row, col, value: String(serial), move: null, rule }); return }
+    run('sheet:setCell', { row, col, input: String(serial) })
+    if (!(cell && cell.fmt && cell.fmt.num)) run('sheet:setFormat', { row, col, patch: { num: 'hh:mm' } })
   }
   // Select the rest AutoComplete offered, so typing on replaces it.
   useLayoutEffect(() => {
@@ -1239,6 +1280,15 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   const note = frozenNote || (view.newer ? 'This sheet was made with a newer version of PearOffice. Update PearOffice to edit it.' : null)
 
   const fmt = (selected && selected.fmt) || {}
+  // The picker button on the selected cell, a calendar or a clock: for a
+  // date chip, a date or time rule or a date or time format. Not on a formula.
+  const pickKind = !canEdit || spilled || range.r1 !== range.r2 || range.c1 !== range.c2 || (selected && String(selected.input || '')[0] === '=')
+    ? null
+    : fmt.datechip
+      ? 'date'
+      : selRule && (selRule.kind === 'date' || selRule.kind === 'time')
+        ? selRule.kind
+        : selected && (typeof selected.num === 'number' || !selected.input) ? dateFormatKind(fmt.num) : null
   const barValue = editing && editing.row === sel.row && editing.col === sel.col ? editing.value : spilled ? (anchor ? anchor.input : '') : (selected ? selected.input : '')
 
   return (
@@ -1529,8 +1579,8 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         chipCells={chipCells}
         smartChips={smartChips}
         sheetId={sheetId}
-        dateAt={canEdit && selected && selected.fmt && selected.fmt.datechip && range.r1 === range.r2 && range.c1 === range.c2 ? sel : null}
-        onDatePick={() => pickDate(sel.row, sel.col)}
+        dateAt={pickKind ? { ...sel, time: pickKind === 'time' } : null}
+        onDatePick={() => (pickKind === 'time' ? pickTime : pickDate)(sel.row, sel.col)}
         cfStyles={cfStyles}
         dropdownAt={canEdit && selRule && selRule.kind === 'list' && selRule.dropdown !== false && (selRule.items || []).length ? sel : null}
         onDropdown={(x, y) => setPicking({ row: sel.row, col: sel.col, x, y })}
@@ -1791,6 +1841,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
       )}
       {atList.length > 0 && <AtMenu items={atList} selected={atSel} sheetId={sheetId} onPick={pickAt} anchor={document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null} />}
       <input ref={dateInput} type='date' className='hidden-date' tabIndex={-1} aria-hidden='true' onChange={datePicked} />
+      <input ref={timeInput} type='time' className='hidden-date' tabIndex={-1} aria-hidden='true' onChange={timePicked} />
       {shownHelp && !pickingFn && <FormulaHelp help={shownHelp} selected={helpSel} onPick={pickFunction} anchor={document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null} />}
       {pickingFn && <FunctionPicker onPick={insertPickedFunction} onClose={closeFunctionPicker} />}
 
