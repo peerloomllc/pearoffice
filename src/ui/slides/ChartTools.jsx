@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { popAt } from '../prefs.js'
 import { X, Plus, Minus, ChartBar, ChartBarHorizontal, ChartLine, ChartLineUp, ChartPie, ChartDonut, ChartScatter, Pentagon, Table, Stack, Tag, TextAa, WaveSine } from '@phosphor-icons/react'
 import { ColourPalette, SwatchButton, colourOf, popBelow } from './ShapeTools.jsx'
 
@@ -23,10 +24,7 @@ const SEND_MS = 400
 const MAX_SERIES = 10
 const MAX_ROWS = 1000
 
-const pop = (button) => {
-  const r = button.getBoundingClientRect()
-  return { top: r.bottom + 4, left: Math.max(4, Math.min(r.left, window.innerWidth - 220)) }
-}
+const pop = (button) => popAt(button, 220)
 
 // A title saved when the field is left or on Enter (each once: a page
 // without focus, as in the smoke test, gets no blur event).
@@ -73,7 +71,7 @@ export function ChartTools ({ value, theme, btn, phone, setChart, onEditData }) 
       {btn('Chart type: ' + type[1], type[2], undefined, (e) => setMenu(menu ? null : pop(e.currentTarget)), { className: 'chart-type', 'aria-haspopup': 'menu' })}
       {menu && <div className='doc-scrim' onMouseDown={() => setMenu(null)} />}
       {menu && (
-        <span className='shape-menu chart-type-menu doc-pop' role='menu' style={{ position: 'fixed', top: menu.top, left: menu.left }}>
+        <span className='shape-menu chart-type-menu doc-pop' role='menu' style={menu}>
           {CHART_TYPES.map(([id, label, Icon]) => (
             <button key={id} role='menuitemradio' aria-checked={id === c.type} className={'chart-type-' + id + (id === c.type ? ' on' : '')} title={label} aria-label={label} onMouseDown={(e) => e.preventDefault()} onClick={() => { setMenu(null); setChart({ type: id }) }}>
               <Icon size={22} />

@@ -4,6 +4,7 @@ import { App } from './App.jsx'
 import { Audience } from './slides/Present.jsx'
 import { FileWindow } from './FileWindow.jsx'
 import { applyTheme } from './theme.js'
+import { applyToolbar } from './prefs.js'
 import { followSpellcheck } from './spellcheck.js'
 import { FONT_CSS } from './fonts.js'
 
@@ -20,7 +21,7 @@ const audience = query.get('audience')
 // A file in a window of its own loads it with ?file=<id>
 // (proposals/2026-10-26-file-windows.md).
 const fileId = query.get('file')
-if (fileId) applyTheme()
+if (fileId) { applyTheme(); applyToolbar() }
 
 followSpellcheck()
 createRoot(document.getElementById('root')).render(audience ? <Audience sheetId={audience} startId={query.get('slide') || null} /> : fileId ? <FileWindow fileId={fileId} /> : <App />)

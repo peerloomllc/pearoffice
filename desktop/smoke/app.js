@@ -79,15 +79,26 @@ module.exports = async function app (t) {
   result.nudgeShown = true
   step('phrase reminder dot')
 
-  // The theme setting.
+  // The theme and toolbar position settings.
   await openSettings()
   await js("[...document.querySelectorAll('.theme-choice button')].find((b) => b.textContent.trim() === 'Dark').click()")
   await waitFor('dark theme', "document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() === '#171a17'")
   await js("[...document.querySelectorAll('.theme-choice button')].find((b) => b.textContent.trim() === 'System').click()")
   await waitFor('system theme', '!document.documentElement.dataset.theme')
+  await js("[...document.querySelectorAll('.toolbar-choice button')].find((b) => b.textContent.trim() === 'Bottom').click()")
+  await waitFor('bottom toolbar', "document.documentElement.dataset.toolbar === 'bottom'")
+  await js("document.querySelector('.panel .close').click()")
+  await waitFor('sheet bottom toolbar', "!!document.querySelector('.sheet-bottom-tools')")
+  await js("document.querySelector('.sheet-bottom-tools [aria-label=\"Text colour\"]').click()")
+  await waitFor('palette open upward', "!!document.querySelector('.sheet-bottom-tools .palette')")
+  await js("document.querySelector('.sheet-bottom-tools [aria-label=\"Text colour\"]').click()")
+  await openSettings()
+  await js("[...document.querySelectorAll('.toolbar-choice button')].find((b) => b.textContent.trim() === 'Top').click()")
+  await waitFor('top toolbar', '!document.documentElement.dataset.toolbar')
   await js("document.querySelector('.panel .close').click()")
   result.theme = true
-  step('theme')
+  result.toolbarPosition = true
+  step('theme and toolbar position')
 
   // Connect anywhere (the relay fallback): on by default, off kept after
   // reopening Settings, then on again.
@@ -344,7 +355,7 @@ module.exports = async function app (t) {
   await waitFor('opened from the list', "!!document.querySelector('.grid .body')")
   step('file list')
 
-  return Math.abs(result.aboutLevel) <= 0.5 && result.startButtonsEqual && result.nudgeShown && result.nudgeGone && result.relaySwitch && result.spelling && result.replaceScreen && result.unlinkedNotice && result.about && result.donation && result.kinds === 'Spreadsheet, Document, Slides' && result.fileIcons === result.sheetsAfter && result.keepOnline && result.avatar && result.autostart && result.backups && result.sheetsAfter === result.sheetsBefore - 1 && result.sheetCounts === result.sheetsBefore + ' ' + result.sheetsAfter && result.inviteLink.startsWith('pearoffice://join?s=')
+  return Math.abs(result.aboutLevel) <= 0.5 && result.startButtonsEqual && result.nudgeShown && result.nudgeGone && result.toolbarPosition && result.relaySwitch && result.spelling && result.replaceScreen && result.unlinkedNotice && result.about && result.donation && result.kinds === 'Spreadsheet, Document, Slides' && result.fileIcons === result.sheetsAfter && result.keepOnline && result.avatar && result.autostart && result.backups && result.sheetsAfter === result.sheetsBefore - 1 && result.sheetCounts === result.sheetsBefore + ' ' + result.sheetsAfter && result.inviteLink.startsWith('pearoffice://join?s=')
 }
 
 // Screenshots and smoke checks of the Linked devices list with a second device,

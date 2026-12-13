@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { popAt } from '../prefs.js'
 import { PaintBucket, PencilSimpleLine, AlignTopSimple, AlignCenterVerticalSimple, AlignBottomSimple } from '@phosphor-icons/react'
 import { ShapeIcon, SHAPE_LABELS, INSERT_SHAPES } from './objects.jsx'
 
@@ -26,10 +27,7 @@ export function colourOf (theme, c) {
   return /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : null
 }
 
-const pop = (button) => {
-  const r = button.getBoundingClientRect()
-  return { top: r.bottom + 4, left: Math.max(4, Math.min(r.left, window.innerWidth - 260)) }
-}
+const pop = (button) => popAt(button, 260)
 
 // The colour menu: the theme's colours, fixed colours and none. `kind`
 // names it (fill-palette, line-palette, chart-text-palette); `children`
@@ -39,7 +37,7 @@ export function ColourPalette ({ theme, kind, at, onPick, onClose, noneLabel = '
   return (
     <>
       <div className='doc-scrim' onMouseDown={onClose} />
-      <span className={'palette shape-palette doc-pop ' + kind + '-palette'} role='menu' style={{ position: 'fixed', top: at.top, left: at.left }}>
+      <span className={'palette shape-palette doc-pop ' + kind + '-palette'} role='menu' style={at}>
         <span className='palette-row'>
           {SLOTS.map(([c, label]) => (
             <button key={c} className={'swatch slot-' + c} style={{ background: colourOf(theme, c) }} title={label} aria-label={label} onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(c)} />
@@ -84,7 +82,7 @@ export function InsertShape ({ btn, Icon, disabled, onPick }) {
       {btn('Insert a shape', Icon, undefined, (e) => setAt(at ? null : pop(e.currentTarget)), { disabled, className: 'add-shape', 'aria-haspopup': 'menu' })}
       {at && <div className='doc-scrim' onMouseDown={() => setAt(null)} />}
       {at && (
-        <span className='shape-menu doc-pop' role='menu' style={{ position: 'fixed', top: at.top, left: at.left }}>
+        <span className='shape-menu doc-pop' role='menu' style={at}>
           {INSERT_SHAPES.map((shape) => (
             <button key={shape} role='menuitem' className={'shape-' + shape} title={SHAPE_LABELS[shape]} aria-label={SHAPE_LABELS[shape]} onMouseDown={(e) => e.preventDefault()} onClick={() => { setAt(null); onPick(shape) }}>
               <ShapeIcon shape={shape} size={22} />

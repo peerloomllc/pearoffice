@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { popAt } from '../prefs.js'
 import { clipboardPictureFile, looksLikePicture, pastedPictures } from '../clipboardPicture.js'
 import * as Y from 'yjs'
 import { useEditor, useEditorState, EditorContent } from '@tiptap/react'
@@ -691,8 +692,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
   useEffect(() => { if (atFile) links.follow(atFile) }, [atFile]) // eslint-disable-line react-hooks/exhaustive-deps
   function openMenu (kind, button) {
     if (menu && menu.kind === kind) { setMenu(null); return }
-    const r = button.getBoundingClientRect()
-    setMenu({ kind, top: r.bottom + 4, left: Math.max(4, Math.min(r.left, window.innerWidth - 200)) })
+    setMenu({ kind, style: popAt(button, 200) })
   }
   const run = (fn) => { setMenu(null); fn(editor.chain().focus()).run() }
 
@@ -871,7 +871,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       </div>
       {menu && <div className='doc-scrim' onMouseDown={() => setMenu(null)} />}
       {menu && (menu.kind === 'color' || menu.kind === 'highlight') && (
-        <span className='palette doc-pop' role='menu' style={{ position: 'fixed', top: menu.top, left: menu.left }}>
+        <span className='palette doc-pop' role='menu' style={menu.style}>
           {(menu.kind === 'color' ? COLOURS : HIGHLIGHTS).map((c) => (
             <button key={c} className='swatch' style={{ background: c }} title={c} aria-label={c} onClick={() => run((ch) => (menu.kind === 'color' ? ch.setColor(c) : ch.setHighlight({ color: c })))} />
           ))}
@@ -879,20 +879,20 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         </span>
       )}
       {menu && menu.kind === 'picture' && (
-        <ul className='menu doc-pop' role='menu' style={{ top: menu.top, left: menu.left }}>
+        <ul className='menu doc-pop' role='menu' style={menu.style}>
           <li role='menuitem' className='picture-photo' onClick={() => pickFrom('photos')}><Images size={16} /> Choose a photo</li>
           <li role='menuitem' className='picture-file' onClick={() => pickFrom('files')}><FileImage size={16} /> Choose a file</li>
         </ul>
       )}
       {menu && menu.kind === 'align' && (
-        <ul className='menu doc-pop' role='menu' style={{ top: menu.top, left: menu.left }}>
+        <ul className='menu doc-pop' role='menu' style={menu.style}>
           {ALIGNS.map(([v, label, Icon]) => (
             <li key={v} role='menuitemradio' aria-checked={s.align === v} className={'align-' + v + (s.align === v ? ' on' : '')} onClick={() => run((c) => c.setTextAlign(v))}><Icon size={16} /> {label}</li>
           ))}
         </ul>
       )}
       {menu && menu.kind === 'spacing' && (
-        <ul className='menu doc-pop' role='menu' style={{ top: menu.top, left: menu.left }}>
+        <ul className='menu doc-pop' role='menu' style={menu.style}>
           {LINE_HEIGHTS.map((v) => (
             <li key={v} role='menuitemradio' aria-checked={s.lineHeight === v} className={s.lineHeight === v ? 'on' : ''} onClick={() => run((c) => c.setLineHeight(v))}>{s.lineHeight === v ? <Check size={14} /> : <span className='menu-gap' />} {v === '1' ? 'Single' : v === '2' ? 'Double' : v}</li>
           ))}
@@ -900,7 +900,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         </ul>
       )}
       {menu && menu.kind === 'columns' && (
-        <ul className='menu doc-pop columns-menu' role='menu' style={{ top: menu.top, left: menu.left }}>
+        <ul className='menu doc-pop columns-menu' role='menu' style={menu.style}>
           {[1, 2, 3].map((n) => {
             const on = (s.columns ? s.columns.count : 1) === n
             return <li key={n} role='menuitemradio' aria-checked={on} className={on ? 'on' : ''} onClick={() => setColumns(editor, n, showToast.current, () => setMenu(null))}>{on ? <Check size={14} /> : <span className='menu-gap' />} {['One column', 'Two columns', 'Three columns'][n - 1]}</li>
@@ -909,7 +909,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         </ul>
       )}
       {menu && menu.kind === 'table' && (
-        <ul className='menu doc-pop' role='menu' style={{ top: menu.top, left: menu.left }}>
+        <ul className='menu doc-pop' role='menu' style={menu.style}>
           <li role='menuitem' onClick={() => run((c) => c.addRowBefore())}>Add a row above</li>
           <li role='menuitem' onClick={() => run((c) => c.addRowAfter())}>Add a row below</li>
           <li role='menuitem' onClick={() => run((c) => c.addColumnBefore())}>Add a column to the left</li>
@@ -920,7 +920,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         </ul>
       )}
       {menu && menu.kind === 'dropdown' && (
-        <ul className='menu doc-pop dropdown-menu' role='menu' style={{ top: menu.top, left: menu.left }}>
+        <ul className='menu doc-pop dropdown-menu' role='menu' style={menu.style}>
           {lists.map((l) => (
             <li key={l.id} role='menuitem' className='dropdown-list' onClick={() => addDropdown(l.id)}>
               <span className='dropdown-list-name'>{l.name}</span>
@@ -931,7 +931,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         </ul>
       )}
       {menu && menu.kind === 'case' && (
-        <ul className='menu doc-pop' role='menu' style={{ top: menu.top, left: menu.left }}>
+        <ul className='menu doc-pop' role='menu' style={menu.style}>
           <li role='menuitem' onClick={() => run((c) => c.command(changeCaseCommand('upper')))}>UPPERCASE</li>
           <li role='menuitem' onClick={() => run((c) => c.command(changeCaseCommand('lower')))}>lowercase</li>
           <li role='menuitem' onClick={() => run((c) => c.command(changeCaseCommand('sentence')))}>Sentence case</li>

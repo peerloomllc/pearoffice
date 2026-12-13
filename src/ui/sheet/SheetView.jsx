@@ -27,7 +27,7 @@ import { filterRows, columnValues, isActive } from '../../sheet/filter.js'
 import { ChartPanel } from './ChartPanel.jsx'
 import { ChartView, downloadChart, chartSvg } from './Chart.jsx'
 import { guessChart } from '../../sheet/charts.js'
-import { readPref, writePref } from '../prefs.js'
+import { readPref, writePref, useToolbarBottom, popAt } from '../prefs.js'
 import { Minus, ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextAUnderline, PaintBucket, Copy, Scissors, ClipboardText, Eraser, Numpad, FileXls, Plus, MagnifyingGlass, X, ChartBar, PencilSimple, DownloadSimple, Trash, TextUnderline, TextStrikethrough, TextAlignLeft, TextAlignCenter, TextAlignRight, ArrowUDownLeft, FrameCorners, AlignTop, AlignCenterVertical, AlignBottom, ArrowsOutLineHorizontal, LinkSimple, Check, Sigma } from '@phosphor-icons/react'
 import { FormulaHelp, FunctionPicker, analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText } from './FormulaHelp.jsx'
 import { exportSheet, exportOds, exportCsv, exportJson, printTab, isMobile } from './xlsx.js'
@@ -112,13 +112,12 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   const [paletteAt, setPaletteAt] = useState(null)
   const [borderLine, setBorderLine] = useState('thin') // style[:#colour] for the next borders
   const phone = isMobile()
+  const toolbarBottom = useToolbarBottom()
   const ICON = phone ? 20 : 18 // toolbar icon size
   function openPalette (kind, button) {
     if (palette === kind) { setPalette(null); return }
-    if (phone) {
-      const r = button.getBoundingClientRect()
-      setPaletteAt({ position: 'fixed', top: r.bottom + 4, left: Math.max(4, Math.min(r.left, window.innerWidth - 130)) })
-    } else setPaletteAt(null)
+    if (phone) setPaletteAt(popAt(button, kind === 'borders' ? 240 : 130))
+    else setPaletteAt(null)
     setPalette(kind)
   }
   const [editing, setEditingState] = useState(null) // { row, col, value, source } | null
@@ -1294,6 +1293,147 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         : selected && (typeof selected.num === 'number' || !selected.input) ? dateFormatKind(fmt.num) : null
   const barValue = editing && editing.row === sel.row && editing.col === sel.col ? editing.value : spilled ? (anchor ? anchor.input : '') : (selected ? selected.input : '')
 
+  const palettePop = (palette === 'color' || palette === 'fill')
+    ? (
+      <span className='palette' role='menu' style={paletteAt || undefined}>
+        {(palette === 'color' ? COLOURS : FILLS).map((c) => (
+          <button key={c} className='swatch' style={{ background: c }} title={c} onClick={() => { formatRange({ [palette]: c }); setPalette(null) }} />
+        ))}
+        <button className='swatch none' title='None' onClick={() => { formatRange({ [palette]: null }); setPalette(null) }}>×</button>
+      </span>
+      )
+    : palette === 'align'
+      ? (
+        <span className='palette align-menu' role='menu' style={paletteAt || undefined}>
+          {[['left', TextAlignLeft, 'Align left'], ['center', TextAlignCenter, 'Centre'], ['right', TextAlignRight, 'Align right']].map(([v, Icon, label]) => (
+            <button key={v} title={label} aria-label={label} className={fmt.align === v ? 'on' : ''} onClick={() => formatRange({ align: fmt.align === v ? null : v })}><Icon size={18} /></button>
+          ))}
+          {[['top', AlignTop, 'Top'], ['middle', AlignCenterVertical, 'Middle'], ['bottom', AlignBottom, 'Bottom']].map(([v, Icon, label]) => (
+            <button key={v} title={label} aria-label={'Align ' + label.toLowerCase()} className={(fmt.valign || 'bottom') === v ? 'on' : ''} onClick={() => formatRange({ valign: v === 'bottom' ? null : v })}><Icon size={18} /></button>
+          ))}
+          <button className={'wrap-toggle' + (fmt.wrap ? ' on' : '')} aria-label='Wrap text' onClick={() => toggle('wrap')}><ArrowUDownLeft size={18} /> Wrap text</button>
+        </span>
+        )
+      : palette === 'borders'
+        ? (
+          <span className='palette borders-menu' role='menu' style={paletteAt || undefined}>
+            {[['all', 'All'], ['outside', 'Outside'], ['inside', 'Inside'], ['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right'], ['none', 'None']].map(([preset, label]) => (
+              <button key={preset} className='border-preset' onClick={() => { run('sheet:setBorders', { ...range, preset, line: borderLine }); setPalette(null) }}>{label}</button>
+            ))}
+            <select aria-label='Border line' value={borderLine.split(':')[0]} onChange={(e) => setBorderLine(e.target.value + (borderLine.includes(':') ? ':' + borderLine.split(':')[1] : ''))}>
+              {['thin', 'medium', 'thick', 'dashed', 'double'].map((k) => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)}</option>)}
+            </select>
+            <span className='border-colours'>
+              {['', '#1f2420', '#b3261e', '#5b8c3a', '#2f7d8c', '#6b716b'].map((c) => (
+                <button key={c || 'auto'} className={'swatch' + ((borderLine.split(':')[1] || '') === c ? ' on' : '')} title={c || 'Text colour'} aria-label={'Border colour ' + (c || 'automatic')} style={{ background: c || 'transparent', borderTop: borderCss('thin') }} onClick={() => setBorderLine(borderLine.split(':')[0] + (c ? ':' + c : ''))} />
+              ))}
+            </span>
+          </span>
+          )
+        : null
+
+  const formatBar = (
+    <div ref={toolRow.ref} className={'tools' + (phone ? ' phone-row' : '') + (toolbarBottom ? ' sheet-bottom-tools' : '')} role='toolbar' aria-label='Formatting' hidden={!canEdit}>
+      <button title='Undo (Ctrl+Z)' aria-label='Undo' disabled={!view.canUndo} onClick={() => run('sheet:undo')}><ArrowCounterClockwise size={ICON} /></button>
+      <button title='Redo (Ctrl+Y)' aria-label='Redo' disabled={!view.canRedo} onClick={() => run('sheet:redo')}><ArrowClockwise size={ICON} /></button>
+      <span className='sep' />
+      <button title='Bold (Ctrl+B)' aria-label='Bold' className={'fmt-b' + (fmt.b ? ' on' : '')} onClick={() => toggle('b')}><TextB size={ICON} weight='bold' /></button>
+      <button title='Italic (Ctrl+I)' aria-label='Italic' className={'fmt-i' + (fmt.i ? ' on' : '')} onClick={() => toggle('i')}><TextItalic size={ICON} /></button>
+      <button title='Underline (Ctrl+U)' aria-label='Underline' className={fmt.u ? 'on' : ''} onClick={() => toggle('u')}><TextUnderline size={ICON} /></button>
+      <button title='Strikethrough (Ctrl+5)' aria-label='Strikethrough' className={fmt.s ? 'on' : ''} onClick={() => toggle('s')}><TextStrikethrough size={ICON} /></button>
+      <span className='picker'>
+        <button title='Text colour' aria-label='Text colour' className='swatch-button' onClick={(e) => openPalette('color', e.currentTarget)}>
+          <span className='icon-swatch'><TextAUnderline size={ICON} /><span className='swatch-bar' style={{ background: fmt.color || 'currentColor' }} /></span>
+        </button>
+        <button title='Fill colour' aria-label='Fill colour' className='swatch-button' onClick={(e) => openPalette('fill', e.currentTarget)}>
+          <span className='icon-swatch'><PaintBucket size={ICON} /><span className='swatch-bar' style={{ background: fmt.fill || 'transparent' }} /></span>
+        </button>
+        {(palette === 'color' || palette === 'fill') && !phone && palettePop}
+      </span>
+      <select title='Font size' aria-label='Font size' className='size-select' value={fmt.size && fmt.size !== DEFAULT_SIZE ? fmt.size : ''} onChange={(e) => formatRange({ size: e.target.value ? Number(e.target.value) : null })}>
+        {/* The default size has no value: picking it clears the cell's size. */}
+        {SIZES.map((n) => <option key={n} value={n === DEFAULT_SIZE ? '' : n}>{n}</option>)}
+      </select>
+      <select title='Font' aria-label='Font' value={fmt.font || ''} onChange={(e) => formatRange({ font: e.target.value || null })}>
+        <option value=''>Sans</option>
+        <option value='serif'>Serif</option>
+        <option value='mono'>Mono</option>
+      </select>
+      <select
+        title='Number format'
+        aria-label='Number format'
+        value={fmt.num || ''}
+        onChange={(e) => formatRange({ num: e.target.value || null })}
+      >
+        {NUMBER_FORMATS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+      </select>
+      <button
+        className='decimals'
+        title='Fewer decimal places'
+        aria-label='Fewer decimal places'
+        onClick={() => formatRange({ num: changeDecimals(fmt.num, -1, selected && selected.display) })}
+      >.0<span aria-hidden='true'>←</span>
+      </button>
+      <button
+        className='decimals'
+        title='More decimal places'
+        aria-label='More decimal places'
+        onClick={() => formatRange({ num: changeDecimals(fmt.num, 1, selected && selected.display) })}
+      >.00<span aria-hidden='true'>→</span>
+      </button>
+      <span className='sep' />
+      <span className='picker'>
+        <button title='Alignment and wrap' aria-label='Alignment' className={fmt.align || fmt.valign || fmt.wrap ? 'on' : ''} onClick={(e) => openPalette('align', e.currentTarget)}>
+          {fmt.align === 'center' ? <TextAlignCenter size={ICON} /> : fmt.align === 'right' ? <TextAlignRight size={ICON} /> : <TextAlignLeft size={ICON} />}
+        </button>
+        {palette === 'align' && !phone && palettePop}
+      </span>
+      <span className='picker'>
+        <button title='Borders' aria-label='Borders' onClick={(e) => openPalette('borders', e.currentTarget)}><FrameCorners size={ICON} /></button>
+        {palette === 'borders' && !phone && palettePop}
+      </span>
+      <button
+        title={mergeSelected ? 'Unmerge cells' : 'Merge cells'}
+        aria-label={mergeSelected ? 'Unmerge cells' : 'Merge cells'}
+        className={mergeSelected ? 'on' : ''}
+        disabled={!mergeSelected && range.r1 === range.r2 && range.c1 === range.c2}
+        onClick={() => {
+          if (mergeSelected) { run('sheet:unmerge', range); return }
+          const lost = view.cells.some((x) => x.input && !(x.row === range.r1 && x.col === range.c1) && x.row >= range.r1 && x.row <= range.r2 && x.col >= range.c1 && x.col <= range.c2)
+          if (lost) setConfirmMerge({ ...range })
+          else run('sheet:merge', range)
+        }}
+      ><ArrowsOutLineHorizontal size={ICON} />
+      </button>
+      <button title='Insert function' aria-label='Insert function' className={'insert-function' + (pickingFn ? ' on' : '')} disabled={spilled} onMouseDown={(e) => e.preventDefault()} onClick={openFunctionPicker}><Sigma size={ICON} /></button>
+      <button title='Insert a chart of the selection' aria-label='Insert chart' className='insert-chart' onClick={() => insertChart().catch((err) => onError(err.message))}><ChartBar size={ICON} /></button>
+      <button title='Link (Ctrl+K)' aria-label='Link' className={ownLink(selLink) ? 'on' : ''} onClick={startLink}><LinkSimple size={ICON} /></button>
+      {phone && (
+        <>
+          <span className='sep' />
+          <button aria-label='Copy' onClick={() => phoneCopy(false).catch((err) => onError(err.message))}><Copy size={ICON} /></button>
+          <button aria-label='Cut' onClick={() => phoneCopy(true).catch((err) => onError(err.message))}><Scissors size={ICON} /></button>
+          <button aria-label='Paste' onClick={() => phonePaste().catch((err) => onError(err.message))}><ClipboardText size={ICON} /></button>
+          <button aria-label='Clear' onClick={() => run('sheet:clearRange', range)}><Eraser size={ICON} /></button>
+          <button
+            className={numPad ? 'on' : ''}
+            aria-pressed={numPad}
+            // Android WebView does not report aria-pressed, so the name
+            // carries the state.
+            aria-label={'Number keypad, ' + (numPad ? 'on' : 'off')}
+            title='Type with the number keypad'
+            // Keep the cell editor focused, so the keyboard switches now.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setNumPad(!numPad)}
+          >
+            <Numpad size={ICON} />
+          </button>
+        </>
+      )}
+      {toolRow.moreButton}
+    </div>
+  )
+
   return (
     <div className={'sheet' + (history ? ' with-history' : '')} onClick={() => { if (menu) setMenu(null); if (picking && !phone) setPicking(null) }}>
       {history && <History kind='sheet' sheetId={sheetId} members={members} canEdit={canEdit} phone={phone} onError={onError} onClose={(msg) => { setHistory(false); if (msg) { setRestored(msg); setTimeout(() => setRestored(null), 4000) } }} />}
@@ -1347,136 +1487,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
           !phone && { label: 'Print this tab...', onSelect: () => printTab(view, 'print', printCharts()).catch((err) => onError(err.message)) }
         ]}
       >
-        <div ref={toolRow.ref} className={'tools' + (phone ? ' phone-row' : '')} role='toolbar' aria-label='Formatting' hidden={!canEdit}>
-          <button title='Undo (Ctrl+Z)' aria-label='Undo' disabled={!view.canUndo} onClick={() => run('sheet:undo')}><ArrowCounterClockwise size={ICON} /></button>
-          <button title='Redo (Ctrl+Y)' aria-label='Redo' disabled={!view.canRedo} onClick={() => run('sheet:redo')}><ArrowClockwise size={ICON} /></button>
-          <span className='sep' />
-          <button title='Bold (Ctrl+B)' aria-label='Bold' className={'fmt-b' + (fmt.b ? ' on' : '')} onClick={() => toggle('b')}><TextB size={ICON} weight='bold' /></button>
-          <button title='Italic (Ctrl+I)' aria-label='Italic' className={'fmt-i' + (fmt.i ? ' on' : '')} onClick={() => toggle('i')}><TextItalic size={ICON} /></button>
-          <button title='Underline (Ctrl+U)' aria-label='Underline' className={fmt.u ? 'on' : ''} onClick={() => toggle('u')}><TextUnderline size={ICON} /></button>
-          <button title='Strikethrough (Ctrl+5)' aria-label='Strikethrough' className={fmt.s ? 'on' : ''} onClick={() => toggle('s')}><TextStrikethrough size={ICON} /></button>
-          <span className='picker'>
-            <button title='Text colour' aria-label='Text colour' className='swatch-button' onClick={(e) => openPalette('color', e.currentTarget)}>
-              <span className='icon-swatch'><TextAUnderline size={ICON} /><span className='swatch-bar' style={{ background: fmt.color || 'currentColor' }} /></span>
-            </button>
-            <button title='Fill colour' aria-label='Fill colour' className='swatch-button' onClick={(e) => openPalette('fill', e.currentTarget)}>
-              <span className='icon-swatch'><PaintBucket size={ICON} /><span className='swatch-bar' style={{ background: fmt.fill || 'transparent' }} /></span>
-            </button>
-            {(palette === 'color' || palette === 'fill') && (
-              <span className='palette' role='menu' style={paletteAt || undefined}>
-                {(palette === 'color' ? COLOURS : FILLS).map((c) => (
-                  <button key={c} className='swatch' style={{ background: c }} title={c} onClick={() => { formatRange({ [palette]: c }); setPalette(null) }} />
-                ))}
-                <button className='swatch none' title='None' onClick={() => { formatRange({ [palette]: null }); setPalette(null) }}>×</button>
-              </span>
-            )}
-          </span>
-          <select title='Font size' aria-label='Font size' className='size-select' value={fmt.size && fmt.size !== DEFAULT_SIZE ? fmt.size : ''} onChange={(e) => formatRange({ size: e.target.value ? Number(e.target.value) : null })}>
-            {/* The default size has no value: picking it clears the cell's size. */}
-            {SIZES.map((n) => <option key={n} value={n === DEFAULT_SIZE ? '' : n}>{n}</option>)}
-          </select>
-          <select title='Font' aria-label='Font' value={fmt.font || ''} onChange={(e) => formatRange({ font: e.target.value || null })}>
-            <option value=''>Sans</option>
-            <option value='serif'>Serif</option>
-            <option value='mono'>Mono</option>
-          </select>
-          <select
-            title='Number format'
-            aria-label='Number format'
-            value={fmt.num || ''}
-            onChange={(e) => formatRange({ num: e.target.value || null })}
-          >
-            {NUMBER_FORMATS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-          </select>
-          <button
-            className='decimals'
-            title='Fewer decimal places'
-            aria-label='Fewer decimal places'
-            onClick={() => formatRange({ num: changeDecimals(fmt.num, -1, selected && selected.display) })}
-          >.0<span aria-hidden='true'>←</span>
-          </button>
-          <button
-            className='decimals'
-            title='More decimal places'
-            aria-label='More decimal places'
-            onClick={() => formatRange({ num: changeDecimals(fmt.num, 1, selected && selected.display) })}
-          >.00<span aria-hidden='true'>→</span>
-          </button>
-          <span className='sep' />
-          <span className='picker'>
-            <button title='Alignment and wrap' aria-label='Alignment' className={fmt.align || fmt.valign || fmt.wrap ? 'on' : ''} onClick={(e) => openPalette('align', e.currentTarget)}>
-              {fmt.align === 'center' ? <TextAlignCenter size={ICON} /> : fmt.align === 'right' ? <TextAlignRight size={ICON} /> : <TextAlignLeft size={ICON} />}
-            </button>
-            {palette === 'align' && (
-              <span className='palette align-menu' role='menu' style={paletteAt || undefined}>
-                {[['left', TextAlignLeft, 'Align left'], ['center', TextAlignCenter, 'Centre'], ['right', TextAlignRight, 'Align right']].map(([v, Icon, label]) => (
-                  <button key={v} title={label} aria-label={label} className={fmt.align === v ? 'on' : ''} onClick={() => formatRange({ align: fmt.align === v ? null : v })}><Icon size={18} /></button>
-                ))}
-                {[['top', AlignTop, 'Top'], ['middle', AlignCenterVertical, 'Middle'], ['bottom', AlignBottom, 'Bottom']].map(([v, Icon, label]) => (
-                  <button key={v} title={label} aria-label={'Align ' + label.toLowerCase()} className={(fmt.valign || 'bottom') === v ? 'on' : ''} onClick={() => formatRange({ valign: v === 'bottom' ? null : v })}><Icon size={18} /></button>
-                ))}
-                <button className={'wrap-toggle' + (fmt.wrap ? ' on' : '')} aria-label='Wrap text' onClick={() => toggle('wrap')}><ArrowUDownLeft size={18} /> Wrap text</button>
-              </span>
-            )}
-          </span>
-          <span className='picker'>
-            <button title='Borders' aria-label='Borders' onClick={(e) => openPalette('borders', e.currentTarget)}><FrameCorners size={ICON} /></button>
-            {palette === 'borders' && (
-              <span className='palette borders-menu' role='menu' style={paletteAt || undefined}>
-                {[['all', 'All'], ['outside', 'Outside'], ['inside', 'Inside'], ['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right'], ['none', 'None']].map(([preset, label]) => (
-                  <button key={preset} className='border-preset' onClick={() => { run('sheet:setBorders', { ...range, preset, line: borderLine }); setPalette(null) }}>{label}</button>
-                ))}
-                <select aria-label='Border line' value={borderLine.split(':')[0]} onChange={(e) => setBorderLine(e.target.value + (borderLine.includes(':') ? ':' + borderLine.split(':')[1] : ''))}>
-                  {['thin', 'medium', 'thick', 'dashed', 'double'].map((k) => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)}</option>)}
-                </select>
-                <span className='border-colours'>
-                  {['', '#1f2420', '#b3261e', '#5b8c3a', '#2f7d8c', '#6b716b'].map((c) => (
-                    <button key={c || 'auto'} className={'swatch' + ((borderLine.split(':')[1] || '') === c ? ' on' : '')} title={c || 'Text colour'} aria-label={'Border colour ' + (c || 'automatic')} style={{ background: c || 'transparent', borderTop: borderCss('thin') }} onClick={() => setBorderLine(borderLine.split(':')[0] + (c ? ':' + c : ''))} />
-                  ))}
-                </span>
-              </span>
-            )}
-          </span>
-          <button
-            title={mergeSelected ? 'Unmerge cells' : 'Merge cells'}
-            aria-label={mergeSelected ? 'Unmerge cells' : 'Merge cells'}
-            className={mergeSelected ? 'on' : ''}
-            disabled={!mergeSelected && range.r1 === range.r2 && range.c1 === range.c2}
-            onClick={() => {
-              if (mergeSelected) { run('sheet:unmerge', range); return }
-              const lost = view.cells.some((x) => x.input && !(x.row === range.r1 && x.col === range.c1) && x.row >= range.r1 && x.row <= range.r2 && x.col >= range.c1 && x.col <= range.c2)
-              if (lost) setConfirmMerge({ ...range })
-              else run('sheet:merge', range)
-            }}
-          ><ArrowsOutLineHorizontal size={ICON} />
-          </button>
-          <button title='Insert function' aria-label='Insert function' className={'insert-function' + (pickingFn ? ' on' : '')} disabled={spilled} onMouseDown={(e) => e.preventDefault()} onClick={openFunctionPicker}><Sigma size={ICON} /></button>
-          <button title='Insert a chart of the selection' aria-label='Insert chart' className='insert-chart' onClick={() => insertChart().catch((err) => onError(err.message))}><ChartBar size={ICON} /></button>
-          <button title='Link (Ctrl+K)' aria-label='Link' className={ownLink(selLink) ? 'on' : ''} onClick={startLink}><LinkSimple size={ICON} /></button>
-          {phone && (
-            <>
-              <span className='sep' />
-              <button aria-label='Copy' onClick={() => phoneCopy(false).catch((err) => onError(err.message))}><Copy size={ICON} /></button>
-              <button aria-label='Cut' onClick={() => phoneCopy(true).catch((err) => onError(err.message))}><Scissors size={ICON} /></button>
-              <button aria-label='Paste' onClick={() => phonePaste().catch((err) => onError(err.message))}><ClipboardText size={ICON} /></button>
-              <button aria-label='Clear' onClick={() => run('sheet:clearRange', range)}><Eraser size={ICON} /></button>
-              <button
-                className={numPad ? 'on' : ''}
-                aria-pressed={numPad}
-                // Android WebView does not report aria-pressed, so the name
-                // carries the state.
-                aria-label={'Number keypad, ' + (numPad ? 'on' : 'off')}
-                title='Type with the number keypad'
-                // Keep the cell editor focused, so the keyboard switches now.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setNumPad(!numPad)}
-              >
-                <Numpad size={ICON} />
-              </button>
-            </>
-          )}
-          {toolRow.moreButton}
-        </div>
+        {!toolbarBottom && formatBar}
         {/* Export is in More, as in every editor. Phones keep the title
             readable: Find moves into More too, and the people (or a share
             icon when alone) open Share. */}
@@ -1897,6 +1908,8 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
           <button aria-label='Zoom in' title='Zoom in (Ctrl +)' disabled={zoom >= MAX_ZOOM - 0.001} onClick={() => zoomStep(1)}><Plus size={14} /></button>
         </span>
       </footer>
+      {toolbarBottom && formatBar}
+      {phone && palettePop && <><div className='doc-scrim' onMouseDown={() => setPalette(null)} />{palettePop}</>}
     </div>
   )
 }

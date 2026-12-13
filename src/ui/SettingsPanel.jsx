@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Camera, CaretLeft, Compass, Desktop, Devices, HardDrives, Moon, Sun, Trash, X } from '@phosphor-icons/react'
+import { ArrowLineDown, ArrowLineUp, Camera, CaretLeft, Compass, Desktop, Devices, HardDrives, Moon, Sun, Trash, X } from '@phosphor-icons/react'
 import { call } from './bridge.js'
 import { Avatar, shrinkPicture } from './Avatar.jsx'
-import { readPref, writePref } from './prefs.js'
+import { readPref, writePref, toolbarPref, setToolbarPref } from './prefs.js'
 import { spellcheckOn, SPELLCHECK_KEY } from './spellcheck.js'
 import { themePref, setThemePref } from './theme.js'
 
@@ -29,6 +29,7 @@ export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnl
   const [numPad, setNumPad] = useState(() => readPref('pearoffice:numpad') === '1')
   const [spelling, setSpelling] = useState(spellcheckOn)
   const [theme, setTheme] = useState(themePref)
+  const [toolbarPos, setToolbarPos] = useState(toolbarPref)
   const [showMe, setShowMe] = useState(() => readPref('pearoffice:presence') !== '0')
   // "Connect anywhere": the PeerLoom relay fallback (worklet relay.js). On
   // until the worklet says otherwise, so an unanswered read does not flicker.
@@ -159,6 +160,12 @@ export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnl
             <div className='row theme-choice' role='group' aria-label='Appearance'>
               {[['system', 'System', Desktop], ['light', 'Light', Sun], ['dark', 'Dark', Moon]].map(([v, label, Icon]) => (
                 <button key={v} className={theme === v ? 'on' : ''} aria-pressed={theme === v} onClick={() => { setTheme(v); setThemePref(v) }}><Icon size={16} /> {label}</button>
+              ))}
+            </div>
+            <p className='small muted' style={{ marginTop: 10, textAlign: 'center' }}>Toolbar position</p>
+            <div className='row theme-choice toolbar-choice' role='group' aria-label='Toolbar position'>
+              {[['top', 'Top', ArrowLineUp], ['bottom', 'Bottom', ArrowLineDown]].map(([v, label, Icon]) => (
+                <button key={v} className={toolbarPos === v ? 'on' : ''} aria-pressed={toolbarPos === v} onClick={() => { setToolbarPos(v); setToolbarPref(v) }}><Icon size={16} /> {label}</button>
               ))}
             </div>
 
