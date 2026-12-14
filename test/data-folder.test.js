@@ -176,3 +176,33 @@ test('a move lock left by a crashed start is taken over, and unlock lets go', as
   r.unlock()
   assert.equal(fs.existsSync(lock), false)
 })
+
+test('a moved Corestore folder drops the copied CORESTORE device file and reopens cleanly', async (t) => {
+  const Corestore = require('corestore')
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'po-datafolder-cs-'))
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }))
+  const from = path.join(base, 'old')
+  const to = path.join(base, 'new')
+  const storeDir = path.join(from, 'data', 'store')
+  fs.mkdirSync(storeDir, { recursive: true })
+
+  // Create a real Corestore and write a block so CORESTORE exists.
+  const s1 = new Corestore(storeDir)
+  const core1 = s1.get({ name: 'check' })
+  await core1.ready()
+  await core1.append(Buffer.from('hello'))
+  const key = core1.key
+  await s1.close()
+  assert.equal(fs.existsSync(path.join(storeDir, 'CORESTORE')), true)
+
+  const res = await df.moveData({ from, to })
+  assert.deepEqual(res, { ok: true })
+  assert.equal(fs.existsSync(path.join(to, 'data', 'store', 'CORESTORE')), false)
+
+  // Reopen on the moved folder: Corestore writes a fresh device file and reads the block.
+  const s2 = new Corestore(path.join(to, 'data', 'store'))
+  const core2 = s2.get({ key })
+  await core2.ready()
+  assert.equal((await core2.get(0)).toString(), 'hello')
+  await s2.close()
+})
