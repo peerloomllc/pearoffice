@@ -8,6 +8,7 @@ import { colName } from './a1.js'
 import { changeDecimals, jumpTarget, todaySerial, serialDay } from './cellTools.js'
 import { SIZES, DEFAULT_SIZE, borderCss, fitWidth } from './cellStyle.js'
 import { shiftA1 } from '../../sheet/refs.js'
+import { parseUserInput } from '../../sheet/parseInput.js'
 import { colourFor } from '../Avatar.jsx'
 import { FileBar, useMembers } from '../FileBar.jsx'
 import { FindPanel } from './FindPanel.jsx'
@@ -66,15 +67,33 @@ function fromTsv (text) {
 
 const NUMBER_FORMATS = [
   ['', 'Automatic'],
+  ['@', 'Plain text'],
+  ['0', '1235'],
   ['0.00', '1234.50'],
+  ['#,##0', '1,235'],
   ['#,##0.00', '1,234.50'],
+  ['$#,##0', '$1,235'],
   ['$#,##0.00', '$1,234.50'],
   ['0%', '12%'],
   ['0.00%', '12.34%'],
+  ['0.00E+00', '1.23E+03'],
   ['yyyy-mm-dd', '2024-02-29'],
+  ['mm/dd/yyyy', '02/29/2024'],
+  ['dd/mm/yyyy', '29/02/2024'],
+  ['mm-dd-yyyy', '02-29-2024'],
+  ['dd-mm-yyyy', '29-02-2024'],
+  ['d-mmm-yyyy', '29-Feb-2024'],
   ['d mmm yyyy', '29 Feb 2024'],
-  ['hh:mm', '14:30']
+  ['mmm d, yyyy', 'Feb 29, 2024'],
+  ['mmmm d, yyyy', 'February 29, 2024'],
+  ['d mmm', '29 Feb'],
+  ['yyyy-mm-dd hh:mm', '2024-02-29 14:30'],
+  ['hh:mm', '14:30'],
+  ['hh:mm:ss', '14:30:00'],
+  ['h:mm AM/PM', '2:30 PM']
 ]
+
+const KNOWN_NUMBER_FORMATS = new Set(NUMBER_FORMATS.map(([code]) => code))
 
 // What a number format shows: 'time' for a time alone, 'date' for a date
 // (with or without a time), null for the rest. Quoted text and [colour]
@@ -84,6 +103,22 @@ function dateFormatKind (code) {
   if (/[dy]/i.test(c)) return 'date'
   if (/[hs]/i.test(c)) return 'time'
   return /m/i.test(c) ? 'date' : null
+}
+
+// What the formula bar and editor show for a cell. Date and time cells show
+// their formatted date/time (or ISO date when the format omits the year)
+// instead of the raw serial number.
+function cellEditValue (cell) {
+  if (!cell) return ''
+  const raw = cell.input || ''
+  if (!raw || raw[0] === '=' || typeof cell.num !== 'number') return raw
+  const code = cell.fmt && cell.fmt.num
+  const kind = dateFormatKind(code)
+  if (!kind) return raw
+  if (kind === 'date' && !/y/i.test(String(code).replace(/"[^"]*"|\[[^\]]*\]/g, ''))) {
+    return serialDay(cell.num)
+  }
+  return cell.display || raw
 }
 
 // Why a formula shows #SPILL!, in words.
@@ -465,24 +500,39 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     const kept = current.suggest && current.value.toLowerCase() === current.suggest.toLowerCase()
     const value = kept ? current.suggest : closeParens(current.value)
     setEditing(null)
+    if (current.initial !== undefined && value === current.initial) {
+      if (move) moveAfterEntry(row, col, move)
+      focusGrid()
+      return
+    }
+    const before = cells.get(row + ',' + col)
+    const fmtNum = before && before.fmt && before.fmt.num
+    const parsed = fmtNum === '@' ? null : parseUserInput(value)
+    const effective = parsed
+      ? parsed.input
+      : (fmtNum === '@' && value && value[0] !== '=' && value[0] !== "'" && /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(value.trim()) ? "'" + value : value)
     // A typed value (not a formula) a validation rule does not allow.
-    const rule = value[0] !== '=' && ruleFor(validations, row, col)
-    if (rule && !allows(rule, typed(value))) { setBadEntry({ row, col, value, move, rule }); return }
-    await writeEntry(row, col, value, move)
+    const rule = effective[0] !== '=' && ruleFor(validations, row, col)
+    if (rule && !allows(rule, typed(effective))) { setBadEntry({ row, col, value, effective, numFmt: parsed && parsed.numFmt, move, rule }); return }
+    await writeEntry(row, col, effective, move, parsed && parsed.numFmt, value)
   }
 
-  async function writeEntry (row, col, value, move) {
+  async function writeEntry (row, col, value, move, autoNumFmt = null, shown = value) {
     const before = cells.get(row + ',' + col)
-    if ((before ? before.input : '') !== value) {
+    const f = (before && before.fmt) || {}
+    const needNumFmt = autoNumFmt && (!f.num || (dateFormatKind(autoNumFmt) && dateFormatKind(f.num) !== dateFormatKind(autoNumFmt)))
+    if ((before ? before.input : '') !== value || needNumFmt) {
       // Typing over a person or date chip makes it plain text again.
-      const f = (before && before.fmt) || {}
-      if (f.person || f.datechip) run('sheet:setFormat', { row, col, patch: { person: null, datechip: null } })
+      const patch = {}
+      if (f.person || f.datechip) { patch.person = null; patch.datechip = null }
+      if (needNumFmt) patch.num = autoNumFmt
+      if (Object.keys(patch).length) run('sheet:setFormat', { row, col, patch })
       // Show what was typed until the worklet sends the computed value.
       setView((v) => v && {
         ...v,
-        cells: [...v.cells.filter((c) => c.row !== row || c.col !== col), { row, col, input: value, display: value, kind: 'text', fmt: before ? before.fmt : {} }]
+        cells: [...v.cells.filter((c) => c.row !== row || c.col !== col), { row, col, input: value, display: shown, kind: 'text', fmt: { ...f, ...patch } }]
       })
-      await run('sheet:setCell', { row, col, input: value })
+      if ((before ? before.input : '') !== value) await run('sheet:setCell', { row, col, input: value })
     }
     if (move) moveAfterEntry(row, col, move)
     focusGrid()
@@ -548,6 +598,23 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
 
   function formatRange (patch) {
     return run('sheet:setFormatRange', { ...range, patch })
+  }
+
+  async function setNumberFormat (code) {
+    const num = code || null
+    if (dateFormatKind(num)) {
+      const updates = []
+      for (let r = range.r1; r <= range.r2; r++) {
+        for (let c = range.c1; c <= range.c2; c++) {
+          const cell = cells.get(r + ',' + c)
+          if (!cell || cell.kind !== 'text' || !cell.input || cell.input[0] === '=' || cell.input[0] === "'") continue
+          const parsed = parseUserInput(cell.input)
+          if (parsed && dateFormatKind(parsed.numFmt)) updates.push({ row: r, col: c, input: parsed.input })
+        }
+      }
+      for (const u of updates) await run('sheet:setCell', u)
+    }
+    await formatRange({ num })
   }
 
   function toggle (attr) {
@@ -640,9 +707,24 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
       const dc = range.c1 - ours.col + (single ? c : 0) + (mode === 'transpose' ? c - r : 0)
       return '=' + shiftA1(input.slice(1), dr, dc)
     }
-    const grid = source.slice(0, targets.length).map((line, r) => line.map((input, c) => at(r, c, input)))
+    const autoFmts = []
+    const grid = source.slice(0, targets.length).map((line, r) => line.map((input, c) => {
+      const shifted = at(r, c, input)
+      if (ours || typeof shifted !== 'string') return shifted
+      const row = targets[r]
+      const col = range.c1 + c
+      const before = cells.get(row + ',' + col)
+      const fmtNum = before && before.fmt && before.fmt.num
+      if (fmtNum === '@') return shifted
+      const parsed = parseUserInput(shifted)
+      if (!parsed) return shifted
+      const needFmt = !fmtNum || (dateFormatKind(parsed.numFmt) && dateFormatKind(fmtNum) !== dateFormatKind(parsed.numFmt))
+      if (needFmt) autoFmts.push({ row, col, num: parsed.numFmt })
+      return parsed.input
+    }))
     if (targets.length === h && targets[h - 1] === range.r1 + h - 1) run('sheet:setCells', { row: range.r1, col: range.c1, grid })
     else grid.forEach((line, r) => run('sheet:setCells', { row: targets[r], col: range.c1, grid: [line] }))
+    for (const f of autoFmts) run('sheet:setFormat', { row: f.row, col: f.col, patch: { num: f.num } })
     setSel({ row: range.r1, col: range.c1 })
     setExt({ row: targets[targets.length - 1] || range.r1, col: range.c1 + w - 1 })
   }
@@ -980,7 +1062,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     const moves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }
     if (moves[k]) { e.preventDefault(); moveBy(...moves[k], e.shiftKey); return }
     if (k === 'Tab') { e.preventDefault(); moveAfterEntry(sel.row, sel.col, [0, e.shiftKey ? -1 : 1]); return }
-    if (k === 'Enter' || k === 'F2') { e.preventDefault(); setEditing({ ...sel, value: selected ? selected.input : '' }); return }
+    if (k === 'Enter' || k === 'F2') { e.preventDefault(); const v = cellEditValue(selected); setEditing({ ...sel, value: v, initial: v }); return }
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); run('sheet:clearRange', range); return }
     if (k.length === 1) { e.preventDefault(); setEditing(suggestEdit({ ...sel, source: 'grid' }, k)) }
   }
@@ -1291,7 +1373,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
       : selRule && (selRule.kind === 'date' || selRule.kind === 'time')
         ? selRule.kind
         : selected && (typeof selected.num === 'number' || !selected.input) ? dateFormatKind(fmt.num) : null
-  const barValue = editing && editing.row === sel.row && editing.col === sel.col ? editing.value : spilled ? (anchor ? anchor.input : '') : (selected ? selected.input : '')
+  const barValue = editing && editing.row === sel.row && editing.col === sel.col ? editing.value : spilled ? (anchor ? anchor.input : '') : cellEditValue(selected)
 
   const palettePop = (palette === 'color' || palette === 'fill')
     ? (
@@ -1363,9 +1445,10 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         title='Number format'
         aria-label='Number format'
         value={fmt.num || ''}
-        onChange={(e) => formatRange({ num: e.target.value || null })}
+        onChange={(e) => setNumberFormat(e.target.value)}
       >
         {NUMBER_FORMATS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+        {fmt.num && !KNOWN_NUMBER_FORMATS.has(fmt.num) && <option value={fmt.num}>{fmt.num}</option>}
       </select>
       <button
         className='decimals'
@@ -1497,7 +1580,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
           title={spilled && !editing ? 'This value comes from the formula in ' + colName(anchor.col) + anchor.row : undefined}
           readOnly={!canEdit || (spilled && !editing)}
           value={barValue}
-          onFocus={() => { if (canEdit && !editing && !spilled) setEditing({ ...sel, value: selected ? selected.input : '', source: 'bar' }) }}
+          onFocus={() => { if (canEdit && !editing && !spilled) { const v = cellEditValue(selected); setEditing({ ...sel, value: v, initial: v, source: 'bar' }) } }}
           onChange={(e) => { pointRef.current = null; setEditing({ ...sel, value: e.target.value, source: 'bar' }); setCaret(e.target.selectionStart) }}
           onSelect={(e) => setCaret(e.target.selectionStart)}
           onKeyDown={onEditKey}
@@ -1520,7 +1603,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
               if (next && !editing && !spilled && formulaInput.current) {
                 // Set inputMode before focus so Android opens the number keypad right away.
                 formulaInput.current.inputMode = 'decimal'
-                setEditing({ ...sel, value: selected ? selected.input : '', source: 'bar' })
+                const v = cellEditValue(selected); setEditing({ ...sel, value: v, initial: v, source: 'bar' })
                 formulaInput.current.focus()
               }
             }}
@@ -1580,7 +1663,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         onSelect={(row, col, extend) => { if (editing) commit(null); setSelectedChart(null); select(row, col, extend) }}
         onCopy={onCopy}
         onPaste={onPaste}
-        onEdit={(row, col) => { select(row, col); if (canEdit) setEditing({ row, col, value: (cells.get(row + ',' + col) || {}).input || '' }) }}
+        onEdit={(row, col) => { select(row, col); if (canEdit) { const v = cellEditValue(cells.get(row + ',' + col)); setEditing({ row, col, value: v, initial: v }) } }}
         onEditChange={(value, inputType) => { pointRef.current = null; setEditing((ed) => suggestEdit(ed, value, /^delete/.test(inputType || ''))) }}
         onPoint={point}
         pointBox={pointBox}
@@ -1783,7 +1866,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
             <p>{explain(badEntry.rule)}</p>
             <div className='row end'>
               {badEntry.rule.onBad === 'warn'
-                ? <button onClick={() => { const b = badEntry; setBadEntry(null); writeEntry(b.row, b.col, b.value, b.move) }}>Keep it</button>
+                ? <button onClick={() => { const b = badEntry; setBadEntry(null); writeEntry(b.row, b.col, b.effective !== undefined ? b.effective : b.value, b.move, b.numFmt, b.value) }}>Keep it</button>
                 : <button onClick={() => { setBadEntry(null); focusGrid() }}>Cancel</button>}
               <button className='primary' onClick={() => { const b = badEntry; setBadEntry(null); setEditing({ row: b.row, col: b.col, value: b.value, source: 'grid' }) }}>Change it</button>
             </div>
