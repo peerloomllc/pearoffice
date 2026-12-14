@@ -105,6 +105,13 @@ async function moveData ({ from, to, keep = [], onProgress = () => {} }) {
     for (const [rel, size] of want) {
       if (got.get(rel) !== size) throw new Error('Copying ' + rel + ' did not work')
     }
+    // Corestore's device file (store/CORESTORE) records where the store was
+    // made, and a copy fails to open with "was moved unsafely". The old
+    // folder goes next, so the copy is the only one: drop the file and
+    // Corestore writes a new one on open.
+    for (const rel of got.keys()) {
+      if (path.basename(rel) === 'CORESTORE') await fs.promises.rm(path.join(to, rel), { force: true })
+    }
   } catch (err) {
     // Take away only what this move put there.
     try {
