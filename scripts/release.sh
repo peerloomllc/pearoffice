@@ -572,6 +572,13 @@ if ! $SKIP_DESKTOP; then
       || DESKTOP_MISSING+=("macOS Apple silicon (/tmp/pearoffice-build-mac-arm64.log)")
     [ -e "$_MAC_DONE/x64" ] && DESKTOP_ARTIFACTS+=("$_DD/PearOffice-$_DV-mac-x64.dmg" "$_DD/PearOffice-$_DV-mac-x64.zip") \
       || DESKTOP_MISSING+=("macOS Intel (/tmp/pearoffice-build-mac-x64.log)")
+    # Both failing would ship a release with no Mac files (1.1.12, 1.1.15).
+    # Nothing is published yet, so stopping here is clean.
+    if [ ! -e "$_MAC_DONE/arm64" ] && [ ! -e "$_MAC_DONE/x64" ]; then
+      echo "    !!! Both Mac builds failed (logs: /tmp/pearoffice-build-mac-arm64.log, /tmp/pearoffice-build-mac-x64.log)."
+      _ask "Release anyway, with no Mac files?" n \
+        || { echo "Stopped before anything was published. Fix the Mac builds and run the release again."; exit 1; }
+    fi
   fi
   _have=()
   for _f in "${DESKTOP_ARTIFACTS[@]}"; do
