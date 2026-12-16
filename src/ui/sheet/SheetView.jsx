@@ -29,7 +29,7 @@ import { ChartPanel } from './ChartPanel.jsx'
 import { ChartView, downloadChart, chartSvg } from './Chart.jsx'
 import { guessChart } from '../../sheet/charts.js'
 import { readPref, writePref, useToolbarBottom, popAt } from '../prefs.js'
-import { Minus, ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextAUnderline, PaintBucket, Copy, Scissors, ClipboardText, Eraser, Numpad, CalendarBlank, Clock, FileXls, Plus, MagnifyingGlass, X, ChartBar, PencilSimple, DownloadSimple, Trash, TextUnderline, TextStrikethrough, TextAlignLeft, TextAlignCenter, TextAlignRight, ArrowUDownLeft, FrameCorners, AlignTop, AlignCenterVertical, AlignBottom, ArrowsOutLineHorizontal, LinkSimple, Check, Sigma } from '@phosphor-icons/react'
+import { Minus, ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextAUnderline, PaintBucket, Copy, Scissors, ClipboardText, Eraser, CalendarBlank, Clock, FileXls, Plus, MagnifyingGlass, X, ChartBar, PencilSimple, DownloadSimple, Trash, TextUnderline, TextStrikethrough, TextAlignLeft, TextAlignCenter, TextAlignRight, ArrowUDownLeft, FrameCorners, AlignTop, AlignCenterVertical, AlignBottom, ArrowsOutLineHorizontal, LinkSimple, Check, Sigma } from '@phosphor-icons/react'
 import { FormulaHelp, FunctionPicker, analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText } from './FormulaHelp.jsx'
 import { exportSheet, exportOds, exportCsv, exportJson, printTab, isMobile } from './xlsx.js'
 import { usePrintKey } from '../printKey.js'
@@ -1722,7 +1722,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
             )}
             <button
               type='button'
-              className={'corner-button' + (numPad ? ' on' : '')}
+              className='corner-button keypad'
               aria-pressed={numPad}
               // Android WebView does not report aria-pressed, so the name
               // carries the state.
@@ -1741,7 +1741,8 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
                 }
               }}
             >
-              <Numpad size={ICON} />
+              {/* Like Google Sheets: 123 to switch to numbers, ABC to switch back. */}
+              {numPad ? 'ABC' : '123'}
             </button>
           </div>
         )}
