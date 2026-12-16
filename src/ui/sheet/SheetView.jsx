@@ -29,7 +29,7 @@ import { ChartPanel } from './ChartPanel.jsx'
 import { ChartView, downloadChart, chartSvg } from './Chart.jsx'
 import { guessChart } from '../../sheet/charts.js'
 import { readPref, writePref, useToolbarBottom, popAt } from '../prefs.js'
-import { Minus, ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextAUnderline, PaintBucket, Copy, Scissors, ClipboardText, Eraser, Numpad, FileXls, Plus, MagnifyingGlass, X, ChartBar, PencilSimple, DownloadSimple, Trash, TextUnderline, TextStrikethrough, TextAlignLeft, TextAlignCenter, TextAlignRight, ArrowUDownLeft, FrameCorners, AlignTop, AlignCenterVertical, AlignBottom, ArrowsOutLineHorizontal, LinkSimple, Check, Sigma } from '@phosphor-icons/react'
+import { Minus, ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextAUnderline, PaintBucket, Copy, Scissors, ClipboardText, Eraser, Numpad, CalendarBlank, Clock, FileXls, Plus, MagnifyingGlass, X, ChartBar, PencilSimple, DownloadSimple, Trash, TextUnderline, TextStrikethrough, TextAlignLeft, TextAlignCenter, TextAlignRight, ArrowUDownLeft, FrameCorners, AlignTop, AlignCenterVertical, AlignBottom, ArrowsOutLineHorizontal, LinkSimple, Check, Sigma } from '@phosphor-icons/react'
 import { FormulaHelp, FunctionPicker, analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText } from './FormulaHelp.jsx'
 import { exportSheet, exportOds, exportCsv, exportJson, printTab, isMobile } from './xlsx.js'
 import { usePrintKey } from '../printKey.js'
@@ -200,6 +200,32 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   // Phone settings, remembered on this device only.
   const [zoom, setZoomState] = useState(() => Number(readPref('pearoffice:zoom')) || 1)
   const [numPad, setNumPadState] = useState(() => readPref('pearoffice:numpad') === '1')
+  // Phones: how far the keyboard reaches up over the grid, so the corner
+  // buttons sit above it. Android reports the keyboard as --kb (mobile/App.js);
+  // iOS shrinks the visual viewport.
+  const [cornerLift, setCornerLift] = useState(0)
+  useEffect(() => {
+    if (!phone) return
+    const update = () => {
+      const grid = document.querySelector('.sheet .grid')
+      if (!grid) return
+      const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0
+      const vv = window.visualViewport
+      const covered = Math.max(kb, vv ? window.innerHeight - vv.height - vv.offsetTop : 0)
+      setCornerLift(Math.max(0, Math.round(covered - (window.innerHeight - grid.getBoundingClientRect().bottom))))
+    }
+    const watch = new MutationObserver(update)
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+    const vv = window.visualViewport
+    if (vv) { vv.addEventListener('resize', update); vv.addEventListener('scroll', update) }
+    window.addEventListener('resize', update)
+    update()
+    return () => {
+      watch.disconnect()
+      if (vv) { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update) }
+      window.removeEventListener('resize', update)
+    }
+  }, [phone])
   const setZoom = (z) => { setZoomState(z); writePref('pearoffice:zoom', String(Math.round(z * 100) / 100)) }
   const setNumPad = (on) => { setNumPadState(on); writePref('pearoffice:numpad', on ? '1' : '0') }
   // The zoom buttons and Ctrl +, - and 0 step through these.
@@ -1117,6 +1143,10 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     }
     focusGrid()
   }
+  // A cell already holding a date or time (a number with a date or time
+  // format, or a date chip); the pickers keep its other half. Phones offer
+  // the pickers on any cell, so a plain number is not read as a date.
+  const timed = (cell) => !!cell && typeof cell.num === 'number' && !!(cell.fmt && (cell.fmt.datechip || dateFormatKind(cell.fmt.num)))
   // The calendar button on a date chip or a date cell: the system date
   // picker, then the date as a serial, keeping the chip and any time of day.
   function pickDate (row, col) {
@@ -1124,21 +1154,23 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     if (!el) return
     const cell = cells.get(row + ',' + col)
     // Leave an empty cell blank so tapping SET on today's date still fires change.
-    el.value = cell && typeof cell.num === 'number' ? new Date(Date.UTC(1899, 11, 30) + Math.floor(cell.num) * 86400000).toISOString().slice(0, 10) : ''
+    el.value = timed(cell) ? new Date(Date.UTC(1899, 11, 30) + Math.floor(cell.num) * 86400000).toISOString().slice(0, 10) : ''
     el.dataset.at = row + ',' + col
-    try { el.showPicker() } catch { el.click() }
+    // iOS's WebView does nothing on showPicker for this hidden field; focusing it opens the picker.
+    if (window.pearoffice && window.pearoffice.os === 'ios') el.focus()
+    else try { el.showPicker() } catch { el.click() }
   }
   function datePicked (e) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.target.value || '')
     const [row, col] = String(e.target.dataset.at || '').split(',').map(Number)
     if (!m || !row) return
     const cell = cells.get(row + ',' + col)
-    const was = cell && typeof cell.num === 'number' ? cell.num : 0
+    const was = timed(cell) ? cell.num : 0
     const serial = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000) + (was - Math.floor(was))
     const rule = ruleFor(validations, row, col)
     if (rule && !allows(rule, typed(String(serial)))) { setBadEntry({ row, col, value: String(serial), move: null, rule }); return }
     run('sheet:setCell', { row, col, input: String(serial) })
-    if (!(cell && cell.fmt && cell.fmt.num)) run('sheet:setFormat', { row, col, patch: { num: 'yyyy-mm-dd' } })
+    if (!timed(cell)) run('sheet:setFormat', { row, col, patch: { num: 'yyyy-mm-dd' } })
   }
   // The clock button on a time cell: the system time picker, then the time
   // as a fraction of a day, keeping any date.
@@ -1146,26 +1178,28 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     const el = timeInput.current
     if (!el) return
     const cell = cells.get(row + ',' + col)
-    if (cell && typeof cell.num === 'number') {
+    if (timed(cell)) {
       const mins = Math.round((cell.num - Math.floor(cell.num)) * 1440) % 1440
       el.value = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0')
     } else {
       el.value = ''
     }
     el.dataset.at = row + ',' + col
-    try { el.showPicker() } catch { el.click() }
+    // iOS's WebView does nothing on showPicker for this hidden field; focusing it opens the picker.
+    if (window.pearoffice && window.pearoffice.os === 'ios') el.focus()
+    else try { el.showPicker() } catch { el.click() }
   }
   function timePicked (e) {
     const m = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(e.target.value || '')
     const [row, col] = String(e.target.dataset.at || '').split(',').map(Number)
     if (!m || !row) return
     const cell = cells.get(row + ',' + col)
-    const was = cell && typeof cell.num === 'number' ? cell.num : 0
+    const was = timed(cell) ? cell.num : 0
     const serial = Math.floor(was) + (+m[1] * 3600 + +m[2] * 60 + +(m[3] || 0)) / 86400
     const rule = ruleFor(validations, row, col)
     if (rule && !allows(rule, typed(String(serial)))) { setBadEntry({ row, col, value: String(serial), move: null, rule }); return }
     run('sheet:setCell', { row, col, input: String(serial) })
-    if (!(cell && cell.fmt && cell.fmt.num)) run('sheet:setFormat', { row, col, patch: { num: 'hh:mm' } })
+    if (!timed(cell)) run('sheet:setFormat', { row, col, patch: { num: 'hh:mm' } })
   }
   // Select the rest AutoComplete offered, so typing on replaces it.
   useLayoutEffect(() => {
@@ -1586,31 +1620,6 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
           onKeyDown={onEditKey}
           onBlur={() => { if (editing && !pickingFnRef.current) commit(null) }}
         />
-        {phone && canEdit && (
-          <button
-            type='button'
-            className={'numpad-button' + (numPad ? ' on' : '')}
-            aria-pressed={numPad}
-            // Android WebView does not report aria-pressed, so the name
-            // carries the state.
-            aria-label={'Number keypad, ' + (numPad ? 'on' : 'off')}
-            title='Type with the number keypad'
-            // Keep the cell editor focused, so the keyboard switches now.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              const next = !numPad
-              setNumPad(next)
-              if (next && !editing && !spilled && formulaInput.current) {
-                // Set inputMode before focus so Android opens the number keypad right away.
-                formulaInput.current.inputMode = 'decimal'
-                const v = cellEditValue(selected); setEditing({ ...sel, value: v, initial: v, source: 'bar' })
-                formulaInput.current.focus()
-              }
-            }}
-          >
-            <Numpad size={ICON} />
-          </button>
-        )}
       </div>
       {linking && (
         <LinkBar
@@ -1688,7 +1697,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         chipCells={chipCells}
         smartChips={smartChips}
         sheetId={sheetId}
-        dateAt={pickKind ? { ...sel, time: pickKind === 'time' } : null}
+        dateAt={pickKind && !phone ? { ...sel, time: pickKind === 'time' } : null}
         onDatePick={() => (pickKind === 'time' ? pickTime : pickDate)(sel.row, sel.col)}
         cfStyles={cfStyles}
         dropdownAt={canEdit && selRule && selRule.kind === 'list' && selRule.dropdown !== false && (selRule.items || []).length ? sel : null}
@@ -1701,6 +1710,41 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         filterHead={filterHead}
         onFilterMenu={(col) => setFiltering(col)}
         onOpenLink={openLink}
+        corner={phone && canEdit && (
+          // Phones: the keypad switch and the date and time pickers, by the
+          // thumb. The pickers work on any one cell, not only date cells.
+          <div className='corner-buttons' style={cornerLift ? { bottom: 10 + cornerLift } : undefined}>
+            {range.r1 === range.r2 && range.c1 === range.c2 && !spilled && (
+              <>
+                <button type='button' className='corner-button' aria-label='Pick a date' title='Pick a date' onMouseDown={(e) => e.preventDefault()} onClick={() => { if (editing) commit(null); pickDate(sel.row, sel.col) }}><CalendarBlank size={ICON} /></button>
+                <button type='button' className='corner-button' aria-label='Pick a time' title='Pick a time' onMouseDown={(e) => e.preventDefault()} onClick={() => { if (editing) commit(null); pickTime(sel.row, sel.col) }}><Clock size={ICON} /></button>
+              </>
+            )}
+            <button
+              type='button'
+              className={'corner-button' + (numPad ? ' on' : '')}
+              aria-pressed={numPad}
+              // Android WebView does not report aria-pressed, so the name
+              // carries the state.
+              aria-label={'Number keypad, ' + (numPad ? 'on' : 'off')}
+              title='Type with the number keypad'
+              // Keep the cell editor focused, so the keyboard switches now.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const next = !numPad
+                setNumPad(next)
+                if (next && !editing && !spilled && formulaInput.current) {
+                  // Set inputMode before focus so Android opens the number keypad right away.
+                  formulaInput.current.inputMode = 'decimal'
+                  const v = cellEditValue(selected); setEditing({ ...sel, value: v, initial: v, source: 'bar' })
+                  formulaInput.current.focus()
+                }
+              }}
+            >
+              <Numpad size={ICON} />
+            </button>
+          </div>
+        )}
       />
       {(selLink || selDay) && !editing && !linking && !menu && range.r1 === range.r2 && range.c1 === range.c2 && (
         <LinkCard
