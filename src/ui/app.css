@@ -196,8 +196,11 @@ button, input, select { font: inherit; color: inherit; }
 .formula-bar button.fx:disabled { opacity: 0.4; cursor: default; }
 .formula-bar input { flex: 1; min-width: 0; border: 1px solid transparent; background: none; padding: 4px 6px; border-radius: 4px; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 13px; }
 .formula-bar input:focus { outline: none; border-color: var(--pear); background: var(--paper); }
-.formula-bar .numpad-button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }
-.formula-bar .numpad-button.on { background: var(--pear-soft); border-color: var(--pear); color: var(--pear-dark); }
+/* Phones: the keypad switch and the date and time pickers, bottom right
+   of the grid. */
+.corner-buttons { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; z-index: 5; }
+.corner-button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); cursor: pointer; }
+.corner-button.keypad { font-size: 12px; font-weight: 700; }
 
 .grid {
   flex: 1;
@@ -250,6 +253,12 @@ button, input, select { font: inherit; color: inherit; }
 .cell-borders { position: absolute; inset: -1px; pointer-events: none; }
 .row-head { position: absolute; }
 .row-head .row-resize { position: absolute; left: 0; right: 0; bottom: -3px; height: 6px; cursor: row-resize; z-index: 1; }
+/* Phones: a round handle on the selected column's right edge or row's
+   bottom edge, big enough for a finger. */
+.touch-resize { position: absolute; width: 32px; height: 32px; z-index: 2; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.touch-resize::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--pear); border: 2px solid var(--panel); box-sizing: border-box; }
+.touch-resize.col { right: -16px; top: 50%; margin-top: -16px; }
+.touch-resize.row { bottom: -16px; left: 50%; margin-left: -16px; }
 .cell.k-number .cell-text { text-align: right; font-variant-numeric: tabular-nums; }
 .cell.k-bool .cell-text { text-align: center; }
 .cell.k-error { color: var(--error); }

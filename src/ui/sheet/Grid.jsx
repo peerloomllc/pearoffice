@@ -7,6 +7,7 @@ import { Funnel, CaretDown, CalendarBlank, Clock } from '@phosphor-icons/react'
 import { SmartChip } from './chips.jsx'
 import { CfIcon } from './cfIcons.jsx'
 import { haptic } from '../haptic.js'
+import { isMobile } from '../save.js'
 
 const BASE_ROW_H = 24
 const HEAD_H = 26
@@ -20,7 +21,7 @@ export const MAX_ZOOM = 2.5
 // sheets stay fast. Headers are drawn outside the scroll area and moved with
 // the scroll position.
 export const Grid = forwardRef(function Grid (props, ref) {
-  const { view, cells, sel, ext = sel, range, spillBox, editing, onSelect, onEdit, onEditChange, onEditKey, onEditBlur, onEditCaret = () => {}, onKeyDown, onHeaderMenu, onCellMenu = () => {}, onFill = null, charts = [], selectedChart = null, chartActions = null, onResize, onRowResize = () => {}, onCopy, onPaste, zoom = 1, onZoom, inputMode, hiddenRows = null, hiddenCols = null, unhideMarks = null, onUnhide = () => {}, onAutoFit = () => {}, filterHead = null, onFilterMenu = () => {}, commentMarks = null, onComment = () => {}, invalidCells = null, chipCells = null, smartChips = null, sheetId = null, dateAt = null, onDatePick = () => {}, cfStyles = null, dropdownAt = null, onDropdown = () => {}, others = [], onPoint = () => false, pointBox = null, onOpenLink = () => {} } = props
+  const { view, cells, sel, ext = sel, range, spillBox, editing, onSelect, onEdit, onEditChange, onEditKey, onEditBlur, onEditCaret = () => {}, onKeyDown, onHeaderMenu, onCellMenu = () => {}, onFill = null, charts = [], selectedChart = null, chartActions = null, onResize, onRowResize = () => {}, onCopy, onPaste, zoom = 1, onZoom, inputMode, hiddenRows = null, hiddenCols = null, unhideMarks = null, onUnhide = () => {}, onAutoFit = () => {}, filterHead = null, onFilterMenu = () => {}, commentMarks = null, onComment = () => {}, invalidCells = null, chipCells = null, smartChips = null, sheetId = null, dateAt = null, onDatePick = () => {}, cfStyles = null, dropdownAt = null, onDropdown = () => {}, others = [], onPoint = () => false, pointBox = null, onOpenLink = () => {}, corner = null } = props
   // Row height and column widths scale with the zoom (pinch on a phone);
   // stored widths stay unzoomed.
   const ROW_H = Math.round(BASE_ROW_H * zoom)
@@ -36,6 +37,7 @@ export const Grid = forwardRef(function Grid (props, ref) {
   }
   const [scroll, setScroll] = useState({ top: 0, left: 0, width: 800, height: 600 })
   const [drag, setDrag] = useState(null) // { col, startX, startW, w }
+  const phone = isMobile() // touch handles for resizing a selected column or row
   const [rowDrag, setRowDrag] = useState(null) // { row, h } while a row is resized
 
   useImperativeHandle(ref, () => ({ focus: () => bodyRef.current && bodyRef.current.focus() }))
@@ -311,6 +313,41 @@ export const Grid = forwardRef(function Grid (props, ref) {
     window.addEventListener('mouseup', up)
   }
 
+  // On a phone the mouse-only edge strips are left out (a tap near a row's
+  // edge landed on them and selected nothing); instead, the round handle on
+  // a selected column's or row's edge. A
+  // finger drags it, and the grid does not scroll meanwhile.
+  function startTouchResize (e, kind, at) {
+    e.stopPropagation()
+    if (e.touches.length !== 1) return
+    haptic('light')
+    const col = kind === 'col'
+    const start = col ? e.touches[0].clientX : e.touches[0].clientY
+    const startSize = col ? widths[at] : rowH[at]
+    const min = col ? 24 : 12
+    const size = (t) => Math.max(min, startSize + (col ? t.clientX : t.clientY) - start)
+    if (col) setDrag({ col: at, startX: start, startW: startSize, w: startSize })
+    else setRowDrag({ row: at, h: startSize })
+    const move = (ev) => {
+      ev.preventDefault()
+      const v = size(ev.touches[0])
+      if (col) setDrag({ col: at, startX: start, startW: startSize, w: v })
+      else setRowDrag({ row: at, h: v })
+    }
+    const end = (ev) => {
+      window.removeEventListener('touchmove', move)
+      window.removeEventListener('touchend', end)
+      window.removeEventListener('touchcancel', end)
+      const v = size(ev.changedTouches[0])
+      if (col) { setDrag(null); if (v !== startSize) onResize(at, Math.round(v / zoom)) } else { setRowDrag(null); if (v !== startSize) onRowResize(at, Math.round(v / zoom)) }
+    }
+    window.addEventListener('touchmove', move, { passive: false })
+    window.addEventListener('touchend', end)
+    window.addEventListener('touchcancel', end)
+  }
+  const wholeCol = phone && range.r1 === 1 && range.r2 === view.rows
+  const wholeRow = phone && range.c1 === 1 && range.c2 === view.cols
+
   function startRowResize (e, row) {
     e.preventDefault()
     e.stopPropagation()
@@ -341,7 +378,8 @@ export const Grid = forwardRef(function Grid (props, ref) {
         onTouchEnd={(e) => { if (endPress()) e.preventDefault() }}
       >
         {colName(c)}
-        <span className='resize' title='Drag to resize; double-click to fit' onMouseDown={(e) => startResize(e, c)} onDoubleClick={(e) => { e.stopPropagation(); onAutoFit(c) }} onClick={(e) => e.stopPropagation()} />
+        {!phone && <span className='resize' title='Drag to resize; double-click to fit' onMouseDown={(e) => startResize(e, c)} onDoubleClick={(e) => { e.stopPropagation(); onAutoFit(c) }} onClick={(e) => e.stopPropagation()} />}
+        {wholeCol && c === range.c2 && <span className='touch-resize col' aria-hidden='true' onTouchStart={(e) => startTouchResize(e, 'col', c)} onClick={(e) => e.stopPropagation()} />}
         {unhideMarks && unhideMarks.cols.has(c) && <button className='unhide-mark col' title='Show hidden columns' aria-label={'Show columns hidden before ' + colName(c)} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onUnhide('col', unhideMarks.cols.get(c)) }} />}
       </div>
     )
@@ -360,7 +398,8 @@ export const Grid = forwardRef(function Grid (props, ref) {
       >
         {r}
         {unhideMarks && unhideMarks.rows.has(r) && <button className='unhide-mark row' title='Show hidden rows' aria-label={'Show rows hidden above ' + r} onMouseDown={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onUnhide('row', unhideMarks.rows.get(r)) }} />}
-        <span className='row-resize' title='Drag to resize; double-click to fit' onMouseDown={(e) => startRowResize(e, r)} onDoubleClick={(e) => { e.stopPropagation(); onRowResize(r, null) }} onClick={(e) => e.stopPropagation()} />
+        {wholeRow && r === range.r2 && <span className='touch-resize row' aria-hidden='true' onTouchStart={(e) => startTouchResize(e, 'row', r)} onClick={(e) => e.stopPropagation()} />}
+        {!phone && <span className='row-resize' title='Drag to resize; double-click to fit' onMouseDown={(e) => startRowResize(e, r)} onDoubleClick={(e) => { e.stopPropagation(); onRowResize(r, null) }} onClick={(e) => e.stopPropagation()} />}
       </div>
     )
   }
@@ -662,6 +701,7 @@ export const Grid = forwardRef(function Grid (props, ref) {
           {dropdownAt && !editing && !inFrozen(dropdownAt.row, dropdownAt.col) && rowH[dropdownAt.row] > 0 && dropdownButton()}
         </div>
       </div>
+      {corner}
     </div>
   )
 })
