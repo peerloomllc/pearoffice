@@ -26,7 +26,7 @@ const b4a = require('b4a')
 const { defaultEncodeInvite } = require('@peerloom/core/engine')
 const model = require('../sheet/sheetModel')
 const m = require('./membership')
-const { yOps } = require('./yOps')
+const { fileOps } = require('./yOps')
 const { parseRef, hasPictures, missingLabel } = require('./pictures')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
@@ -96,7 +96,26 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
     return n
   }
 
+  // While a new copy is being written, the file list does not load files it
+  // finds: that would put the half-written copy in memory beside the old one.
+  let writing = 0
+  const busy = () => writing > 0
+  // Files this device is moving or has moved: an open editor is not told to
+  // read one again (engine.js), since sheet:moved takes it to the new copy.
+  const leaving = new Set()
+
   async function moveSheet (oldId, remaining, reason) {
+    let newId
+    writing++
+    leaving.add(oldId)
+    try { newId = await move(oldId, remaining, reason) } catch (err) { leaving.delete(oldId); throw err } finally { writing-- }
+    emit('sheet:moved', { from: oldId, to: newId, reason })
+    log((reason === 'compact' ? 'tidied up ' : 'moved ') + oldId.slice(0, 8) + ' to ' + newId.slice(0, 8))
+    if (getDeleting()) getDeleting().afterMove(oldId).catch(() => {})
+    return { sheetId: newId }
+  }
+
+  async function move (oldId, remaining, reason) {
     const old = await sheets.load(oldId)
     const title = model.title(old.guarded.doc)
     const { newId, created } = await foundCopy(oldId, old, remaining, reason)
@@ -106,10 +125,9 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
     await engine.append(oldId, m.moveOp({ sheetId: oldId, owner: engine.identity, target, recipients: remaining.map((x) => x.identity), reason }))
     // Everything this device had is in the new sheet already.
     await engine.localDb.put('moves:' + oldId, { to: newId, removed: false, reason, carried: true, at: Date.now() })
-    emit('sheet:moved', { from: oldId, to: newId, reason })
-    log((reason === 'compact' ? 'tidied up ' : 'moved ') + oldId.slice(0, 8) + ' to ' + newId.slice(0, 8))
-    if (getDeleting()) getDeleting().afterMove(oldId).catch(() => {})
-    return { sheetId: newId }
+    // Frozen now, and everything in it is in the new one.
+    sheets.forget(oldId)
+    return newId
   }
 
   // Steps 1 to 3 of a move: a new file founded by this device with the old
@@ -128,12 +146,15 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
     }
     let state = model.encodeState(old.guarded.doc)
 
+    // A phone may not have the memory for two copies of a big file: the old
+    // one's worked-out values go (they are worked out again if asked for),
+    // and the new one is only written here, and loaded when next used.
+    old.values = null
+
     // 1. The new sheet, founded by this device.
     const created = await engine.createGroup({ name: title, derivedWriter: true })
     const newId = created.groupId
     const base = engine.bases.get(newId)
-    const entry = sheets.entryFor(newId)
-    entry.loading = Promise.resolve()
     // The pictures, copied under the new file's key.
     if (pictures) {
       const scratch = model.createDoc()
@@ -152,16 +173,13 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
       await engine.append(newId, m.memberOp({ sheetId: newId, owner: engine.identity, identity: x.identity, role: x.role, name: x.name }))
     }
     // 3. The current content, then the seeders, re-signed by the owner.
-    model.applyUpdate(entry.guarded.doc, state)
-    sheets.noteLocal(newId, state)
     // `start` marks where version history begins, and why
     // (proposals/2026-10-26-version-history.md).
-    for (const op of yOps(state)) await engine.append(newId, { ...op, start: reason || 'remove' })
+    for (const op of fileOps(state)) await engine.append(newId, { ...op, start: reason || 'remove' })
     for (const seederKey of await seedersOf(oldId)) {
       await engine.append(newId, m.seederOp({ sheetId: newId, identity: engine.identity, seederKey }))
     }
     if (getJoin()) getJoin().addSheet(newId)
-    await sheets.attach(newId)
     return { newId, created }
   }
 
@@ -294,7 +312,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
       if (update) {
         model.applyUpdate(into.guarded.doc, update)
         sheets.noteLocal(newId, update)
-        for (const op of yOps(update)) await engine.append(newId, op)
+        for (const op of fileOps(update)) await engine.append(newId, op)
         log('carried ' + update.byteLength + ' bytes from ' + oldId.slice(0, 8) + ' to ' + newId.slice(0, 8))
       }
     }
@@ -328,7 +346,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
     for (const f of following.values()) clearInterval(f.timer)
   }
 
-  return { removeMember, compact, recoverCopy, membersOf, openInvites, onMoved, resume, followDevice, status, close }
+  return { removeMember, compact, recoverCopy, membersOf, openInvites, onMoved, resume, followDevice, status, busy, leaving: (sheetId) => leaving.has(sheetId), close }
 }
 
 module.exports = { createMoves }

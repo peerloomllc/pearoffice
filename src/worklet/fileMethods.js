@@ -6,7 +6,7 @@
 const b4a = require('b4a')
 const model = require('../sheet/sheetModel')
 const m = require('./membership')
-const { yOps } = require('./yOps')
+const { yOps, fileOps } = require('./yOps')
 const { hasPictures, missingLabel } = require('./pictures')
 const { cleanShared } = require('./tags')
 const mediaModel = require('../media/mediaModel')
@@ -89,11 +89,12 @@ function createFileHelpers (sheets) {
     if (!base.writable) throw new Error('Still getting edit access to this file. Try again in a moment.')
   }
 
-  async function commit (ctx, sheetId, update) {
+  // `whole`: a whole file's content, which may be bigger than one change.
+  async function commit (ctx, sheetId, update, { whole = false } = {}) {
     if (!update) return { changed: false }
     let ops
     try {
-      ops = yOps(update)
+      ops = whole ? fileOps(update) : yOps(update)
     } catch (err) {
       // Too big to share: the change is already in this device's copy, so
       // drop the copy; the next load rebuilds it from what was shared.
@@ -170,7 +171,7 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
         const e = sheets.peek(value.groupId)
         // Not loaded yet: load it in the background, so its title (and any
         // later change) reaches the list live through sheet:changed.
-        if (!e && !(moved && moved.removed)) sheets.load(value.groupId).then(() => sheets.changed(value.groupId)).catch(() => {})
+        if (!e && !(moved && moved.removed) && !(getMoves() && getMoves().busy())) sheets.load(value.groupId).then(() => sheets.changed(value.groupId)).catch(() => {})
         // A file back from the phrase (restoring.js): whether this device is
         // let in yet, and its kind from the keyring until its content arrives.
         const { kindHint, ...recovery } = (getRestoring() && await getRestoring().fileState(value.groupId).catch(() => null)) || {}
@@ -264,7 +265,7 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
       }
       if (getJoin()) getJoin().addSheet(groupId)
       model.applyUpdate(e.guarded.doc, state)
-      await commit(ctx, groupId, state)
+      await commit(ctx, groupId, state, { whole: true })
       await sheets.attach(groupId)
       return { sheetId: groupId }
     },

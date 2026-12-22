@@ -539,6 +539,9 @@ const CALL_TIMEOUTS = {
   'seeder:pair': 330000,
   'file:compact': 180000,
   'sheet:compact': 180000,
+  'file:removeMember': 180000,
+  'sheet:removeMember': 180000,
+  'file:fromTemplate': 180000,
   'sheet:import': 120000,
   'doc:import': 120000,
   'slides:import': 120000
