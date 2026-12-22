@@ -413,6 +413,39 @@ if ! npm run verify 2>&1 | tee "$VERIFY_LOG"; then
   exit 1
 fi
 
+fi # end NEEDS_BUILD
+
+# ---------------------------------------------------------------------------
+# 1b. Release notes (step 5 of the pipeline, ahead of the builds)
+#
+# They are built into the app for its What's new pop-up: release_write_notes
+# puts them in whats-new.json.
+#
+# When notes/release-<version>.md exists (plain-language notes written by
+# hand, suite rule 13), it is the starting point instead. Either way the file
+# opens in vi (as in the other apps) and every destination reads release_notes.md afterwards.
+#
+# From git: each merge commit since the previous vX.Y.Z tag is a PR, titled
+# from the GitHub API when a token works, else from its branch name.
+# ---------------------------------------------------------------------------
+release_write_notes
+
+# What the stores show: everything above a "## Downloads" section (which only
+# the GitHub release needs), and for the App Store without emoji.
+MOBILE_NOTES="dist/release/notes-mobile.md"
+mkdir -p dist/release
+awk '/^##[[:space:]]+Downloads/{exit} {print}' release_notes.md \
+  | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > "$MOBILE_NOTES"
+WHATS_NEW=$(python3 -c "
+import re, sys
+t = open(sys.argv[1], encoding='utf-8').read()
+t = re.sub('[\U0001F000-\U0001FAFF☀-➿️]', '', t)
+t = re.sub(r'(?m)^#+[ \t]*', '', t)
+print(re.sub(r'(?m)^[ \t]+$', '', t).strip())
+" "$MOBILE_NOTES")
+
+if $NEEDS_BUILD; then
+
 # ---------------------------------------------------------------------------
 # 2. Native project preparation
 #
@@ -453,35 +486,6 @@ fi
 # ---------------------------------------------------------------------------
 release_write_checksums
 
-fi # end NEEDS_BUILD
-
-# ---------------------------------------------------------------------------
-# 5. Generate release notes from git log / merge commits
-#
-# When notes/release-<version>.md exists (plain-language notes written by
-# hand, suite rule 13), it is the starting point instead. Either way the file
-# opens in vi (as in the other apps) and every destination reads release_notes.md afterwards.
-#
-# From git: each merge commit since the previous vX.Y.Z tag is a PR, titled
-# from the GitHub API when a token works, else from its branch name.
-# ---------------------------------------------------------------------------
-release_write_notes
-
-# What the stores show: everything above a "## Downloads" section (which only
-# the GitHub release needs), and for the App Store without emoji.
-MOBILE_NOTES="dist/release/notes-mobile.md"
-mkdir -p dist/release
-awk '/^##[[:space:]]+Downloads/{exit} {print}' release_notes.md \
-  | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > "$MOBILE_NOTES"
-WHATS_NEW=$(python3 -c "
-import re, sys
-t = open(sys.argv[1], encoding='utf-8').read()
-t = re.sub('[\U0001F000-\U0001FAFF☀-➿️]', '', t)
-t = re.sub(r'(?m)^#+[ \t]*', '', t)
-print(re.sub(r'(?m)^[ \t]+$', '', t).strip())
-" "$MOBILE_NOTES")
-
-if $NEEDS_BUILD; then
 
 # ---------------------------------------------------------------------------
 # 5b. Build the desktop installers
@@ -679,6 +683,7 @@ _bump_paths=(
   desktop/package-lock.json
   app.json
   nixos/pearoffice.nix
+  whats-new.json
   "metadata/ios/version/$APP_VERSION"
   "$HAND_NOTES"
 )

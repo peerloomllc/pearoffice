@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { ArrowSquareOut, CaretDown, CheckCircle, Compass, EnvelopeSimple, Lightning, ShareNetwork, Scroll } from '@phosphor-icons/react'
 import { call } from './bridge.js'
+import { AllNotes } from './WhatsNew.jsx'
 
 /* global __APP_VERSION__ */
 export const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
@@ -74,6 +75,7 @@ function CopyButton ({ text, label, done = 'Copied' }) {
 export function AboutContent ({ startSection = null, onBitcoin, onTour }) {
   const [open, setOpen] = useState(startSection)
   const toggle = (id) => setOpen((s) => (s === id ? null : id))
+  const [notes, setNotes] = useState(false)
   // Every licence text, from the app's own copy (app:licenses).
   const [licences, setLicences] = useState(null)
   const showLicences = () => call('app:licenses').then((r) => setLicences((r && r.text) || 'The full licence list comes with the installed app.'), (err) => setLicences(err.message))
@@ -90,7 +92,7 @@ export function AboutContent ({ startSection = null, onBitcoin, onTour }) {
     <>
       <div className='about-head'>
         <p className='about-lead'>Private. Peer-to-peer. No servers.</p>
-        <p className='small'>Version {VERSION || 'unknown'}</p>
+        <p className='small'>Version {VERSION || 'unknown'} · <button className='link-button about-notes' onClick={() => setNotes(true)}>What's new</button></p>
       </div>
       <Section id='how' title='How it works' open={open === 'how'} onToggle={toggle}>
         <p>Your files live on your devices. When you share one, it syncs straight between the devices of the people in it, encrypted, with no company server in between. A seeder you run can keep a copy online while everyone is offline, and it cannot read it. No accounts, no subscriptions and no data collection.</p>
@@ -134,6 +136,7 @@ export function AboutContent ({ startSection = null, onBitcoin, onTour }) {
           : <pre className='licence-text'>{licences}</pre>}
       </Section>
       <p className='small muted about-foot'>© PeerLoom LLC</p>
+      {notes && <AllNotes onClose={() => setNotes(false)} />}
     </>
   )
 }

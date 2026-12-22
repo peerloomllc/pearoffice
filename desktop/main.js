@@ -453,6 +453,8 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
   }
   // The smoke parts other than onboarding start with the tour already done.
   if (method === 'app:onboarding' && SMOKE && process.env.PEAROFFICE_NO_ONBOARDING === '1') return { done: true }
+  // Nor do they start with the What's new pop-up.
+  if (method === 'app:whatsNewSeen' && SMOKE && process.env.PEAROFFICE_SMOKE_PART !== 'whats-new') return { seen: '999.0.0' }
   // Data folder (desktop/data-folder.js): where it is, picking a new one, moving.
   if (method === 'app:dataFolder') {
     if (!DATA_FOLDER_ON) return { available: false }
