@@ -74,17 +74,24 @@ export function useFileFonts (sheetId, list) {
   return loaded
 }
 
-// A printable page with the fonts its text uses put in as data: URLs. One
-// that cannot be fetched is left out and its text prints in Sans.
+// The fonts a printable page's text uses: [{ font, data }], data in base64.
+// One that cannot be fetched is left out and its text shows in Sans.
+export async function usedFonts (html, sheetId, fonts) {
+  const used = cssIds(html)
+  const out = []
+  for (const font of fonts || []) {
+    if (!used.has(font.familyId)) continue
+    try { out.push({ font, data: await bytesOf(sheetId, font) }) } catch {}
+  }
+  return out
+}
+
+// A printable page with those fonts put in as data: URLs.
 export async function embedFonts (html, sheetId, fonts) {
   if (!fonts || !fonts.length) return html
-  const used = cssIds(html)
   let css = ''
-  for (const f of fonts) {
-    if (!used.has(f.familyId)) continue
-    try {
-      css += '@font-face{font-family:' + cssFamily(fontValue(f.familyId)) + ';font-weight:' + f.weight + ';font-style:' + (f.italic ? 'italic' : 'normal') + ';src:url(data:font/ttf;base64,' + await bytesOf(sheetId, f) + ')}'
-    } catch {}
+  for (const { font: f, data } of await usedFonts(html, sheetId, fonts)) {
+    css += '@font-face{font-family:' + cssFamily(fontValue(f.familyId)) + ';font-weight:' + f.weight + ';font-style:' + (f.italic ? 'italic' : 'normal') + ';src:url(data:font/ttf;base64,' + data + ')}'
   }
   return css ? html.replace('</head>', () => '<style>' + css + '</style></head>') : html
 }

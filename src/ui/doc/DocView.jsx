@@ -330,6 +330,7 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
               items: [
                 { label: 'Word (.docx)', onSelect: () => save('docx') },
                 { label: 'OpenDocument (.odt)', onSelect: () => save('odt') },
+                { label: 'E-book (.epub)', onSelect: () => save('epub') },
                 { label: 'Markdown (.md)', onSelect: () => save('md') },
                 { label: 'Plain text (.txt)', onSelect: () => save('txt') },
                 {

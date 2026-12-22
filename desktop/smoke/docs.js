@@ -209,6 +209,17 @@ module.exports = async function docs (t) {
   if (!result.docPrintKey) throw new Error('Ctrl+P did not print the document')
   step('Ctrl+P prints')
 
+  // An e-book (src/ui/doc/epub.js), with its picture and contents.
+  await more('E-book (.epub)')
+  const epub = await waitFile(path.join(downloads, 'Smoke import.epub'))
+  if (fflate) {
+    const zip = fflate.unzipSync(new Uint8Array(epub))
+    const has = (f, text) => !!zip['OEBPS/' + f] && fflate.strFromU8(zip['OEBPS/' + f]).includes(text)
+    if (!(has('content.xhtml', 'Tent') && has('nav.xhtml', 'Imported heading') && Object.keys(zip).filter((k) => k.startsWith('OEBPS/images/')).length === 1)) throw new Error('epub export: ' + Object.keys(zip).join())
+  }
+  result.docEpub = true
+  step('document as .epub')
+
   // OpenDocument (src/ui/doc/odt.js): saved as .odt with its picture, then
   // that file imported back as a new document.
   await more('OpenDocument (.odt)')

@@ -44,7 +44,8 @@ const UTIS = {
   'application/json': 'public.json',
   'image/png': 'public.png',
   'image/svg+xml': 'public.svg-image',
-  'application/pdf': 'com.adobe.pdf'
+  'application/pdf': 'com.adobe.pdf',
+  'application/epub+zip': 'org.idpf.epub-container'
 }
 
 // Phone features the web UI cannot reach on its own, answered by the shell.
