@@ -27,7 +27,7 @@ const { defaultEncodeInvite } = require('@peerloom/core/engine')
 const model = require('../sheet/sheetModel')
 const m = require('./membership')
 const { yOps } = require('./yOps')
-const { parseRef, hasPictures } = require('./pictures')
+const { parseRef, hasPictures, missingLabel } = require('./pictures')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 const DEVICE_RESEND_MS = 3000
@@ -123,7 +123,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
       if (missing.length) {
         const n = missing.length
         const alts = missing.map((x) => x.alt).filter(Boolean).join(', ')
-        throw new Error((n === 1 ? 'A picture in this file is' : n + ' pictures in this file are') + ' not on this device yet' + (alts ? ' (' + alts + ')' : '') + '. Try again once ' + (n === 1 ? 'it has' : 'they have') + ' arrived.')
+        throw new Error(missingLabel(missing, 'file') + ' not on this device yet' + (alts ? ' (' + alts + ')' : '') + '. Try again once ' + (n === 1 ? 'it has' : 'they have') + ' arrived.')
       }
     }
     let state = model.encodeState(old.guarded.doc)

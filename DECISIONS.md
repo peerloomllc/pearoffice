@@ -2,6 +2,14 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-22 - Your own fonts in documents, sheets and slides
+Tier: T2
+Context: A user asked to add TTF fonts, PDFs included (proposals/2026-12-22-custom-fonts.md, PR #362, all recommended answers).
+Decision: A top-level `fonts` map, `<familyId>-<400|700|var>[i]` -> `{ family, weight, italic, ref, hash, size }`, the bytes in the file's picture cores. Text and cells carry `font:<familyId>`, drawn as the CSS family `po-<familyId>`, so a font's own name never reaches CSS. 5 MB a font file, 12 in a file. The worklet checks size, hash and table list before the UI loads a font. Restricted fonts (`fsType` 2) are refused. The first font moves a document to version 9, a sheet or deck to 2. PDFs and print embed the fonts used; .docx, .odt, .xlsx, .ods, .pptx and .odp get the name only. Added fonts are kept on the device (`myfonts:` and a local core) for other files. A printed page over 2 MB as a URL goes through a temporary file on desktop, since Chromium refuses longer ones.
+Alternatives: name only, with each person installing the font; embedding in Word and PowerPoint files; ready-made fonts in the app; a list synced to linked devices.
+Compat: Older builds open a file with fonts read-only, text in Sans. An older build that tidies up such a file or removes a person does not copy the fonts, so they must be added again. Files without fonts do not change.
+Rollback: Revert the PR. Files with fonts then open read-only on that build.
+
 ## 2026-12-11 - Pre-admit linked devices as writers on file creation
 Tier: T3
 Context: Follows PR #336 (`proposals/2026-12-08-edit-access-via-seeder.md`). PR #336 let linked devices get edit access through a seeder without being online together, but still needed the creator device to come back online once to append `admit`. Proposal `proposals/2026-12-11-pre-admit-linked-devices.md` (PR #350, approved by Tim with Option B).

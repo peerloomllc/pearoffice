@@ -40,7 +40,7 @@ test('columns sit at the top level only and hold no page break', async () => {
   assert.equal(f.okColumnCount(3), 3)
   assert.equal(f.okColumnCount(7), 2)
   assert.equal(docModel.COLUMNS_VERSION, 8)
-  assert.equal(docModel.VERSION, 8)
+  assert.equal(docModel.VERSION >= 8, true) // fonts took 9
 })
 
 test('columns go out to PDF, .docx, .odt, Markdown and text', async () => {

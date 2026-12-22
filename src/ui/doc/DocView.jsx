@@ -17,6 +17,9 @@ import { FileBar, useMembers } from '../FileBar.jsx'
 import { colourFor } from '../Avatar.jsx'
 import { readPref, writePref } from '../prefs.js'
 import { isMobile } from '../sheet/xlsx.js'
+import { fontsIn } from '../../shared/fonts.js'
+import { useDocFonts, useFileFonts, embedFonts } from '../fileFonts.js'
+import { FontSelect, FontPanel } from '../FontSelect.jsx'
 import { exportDocument, tidyPaste, markdownPaste, docToJson, toHtml } from './docFiles.js'
 import { LayoutMarks, layoutKey, blockPositions } from './layoutMarks.js'
 import { PAGE_SIZES, okPageSize, defaultPageSize, measurePages } from './pageLayout.js'
@@ -118,6 +121,8 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
   const [commentsPanel, setCommentsPanel] = useState('auto')
   const [commentsList, setCommentsList] = useState(false)
   const openThreads = threads.filter((t) => !t.resolved).length
+  const fonts = useDocFonts(ydoc)
+  const fontsLoaded = useFileFonts(sheetId, fonts)
   usePrintKey(() => exportDocument(ydoc, title, 'print', sheetId).catch((err) => onError(err.message)))
   // The outline is remembered on desktop; on a phone it is a sheet opened
   // when wanted.
@@ -346,16 +351,17 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
       </FileBar>
       {note && <div className='banner info'>{note}</div>}
       {restored && <div className='toast' role='status'>{restored}</div>}
+      <FontPanel sheetId={sheetId} fonts={fonts} />
       {history && <History sheetId={sheetId} members={members} canEdit={canEdit} editor={editorRef.current} phone={phone} onError={onError} onClose={(msg) => { setHistory(false); if (msg) { setRestored(msg); setTimeout(() => setRestored(null), 4000) } }} />}
       {/* The editor stays while version history is open, hidden. */}
       <div className={'doc-live' + (history ? ' hidden' : '')}>
-      <DocEditor files={files} folders={folders} members={members} onOpenFile={onOpenFile} onOpenFolder={onOpenFolder} sheetId={sheetId} pictures={pictures} ydoc={ydoc} canEdit={canEdit} phone={phone} finding={finding} setFinding={setFinding} outline={outline} toggleOutline={toggleOutline} editorRef={editorRef} onBlur={() => flushRef.current()} cursors={cursors} onCursor={onCursor} showPages={showPages} showMarks={showMarks} toggleMarks={() => setShowMarks(!showMarks)} pageSize={pageSize || defaultPageSize()} threads={threads} commentsPanel={commentsPanel} setCommentsPanel={setCommentsPanel} commentsList={commentsList} setCommentsList={setCommentsList} />
+      <DocEditor files={files} folders={folders} members={members} onOpenFile={onOpenFile} onOpenFolder={onOpenFolder} sheetId={sheetId} pictures={pictures} ydoc={ydoc} canEdit={canEdit} phone={phone} finding={finding} setFinding={setFinding} outline={outline} toggleOutline={toggleOutline} editorRef={editorRef} onBlur={() => flushRef.current()} cursors={cursors} onCursor={onCursor} showPages={showPages} showMarks={showMarks} toggleMarks={() => setShowMarks(!showMarks)} pageSize={pageSize || defaultPageSize()} threads={threads} commentsPanel={commentsPanel} setCommentsPanel={setCommentsPanel} commentsList={commentsList} setCommentsList={setCommentsList} fonts={fonts} fontsLoaded={fontsLoaded} />
       </div>
     </div>
   )
 }
 
-function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder, pictures, ydoc, canEdit, phone, finding, setFinding, outline, toggleOutline, editorRef, onBlur, cursors, onCursor, showPages, showMarks, toggleMarks, pageSize, threads, commentsPanel, setCommentsPanel, commentsList, setCommentsList }) {
+function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder, pictures, ydoc, canEdit, phone, finding, setFinding, outline, toggleOutline, editorRef, onBlur, cursors, onCursor, showPages, showMarks, toggleMarks, pageSize, threads, commentsPanel, setCommentsPanel, commentsList, setCommentsList, fonts, fontsLoaded }) {
   const toolRow = useToolOverflow(!phone)
   const canEditRef = useRef(canEdit)
   canEditRef.current = canEdit
@@ -585,7 +591,9 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
     const measure = async () => {
       const id = ++run
       try {
-        const r = await measurePages(toHtml(docToJson(ydoc), '', new Map(), { pageSize, layout: true }), pageSize)
+        const page = await embedFonts(toHtml(docToJson(ydoc), '', new Map(), { pageSize, layout: true }), sheetId, fontsIn(ydoc))
+        if (!alive || id !== run) return
+        const r = await measurePages(page, pageSize)
         if (!alive || id !== run || editor.isDestroyed) return
         const at = blockPositions(editor.state.doc)
         // Changed meanwhile: the next run puts them right.
@@ -597,7 +605,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
     measure()
     editor.on('update', later)
     return () => { alive = false; clearTimeout(timer); editor.off('update', later); set([]) }
-  }, [editor, showPages, pageSize, ydoc])
+  }, [editor, showPages, pageSize, ydoc, fontsLoaded])
 
   const s = useEditorState({
     editor,
@@ -835,9 +843,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         <select aria-label='Paragraph style' title='Paragraph style' className='style-select' value={s.style} onChange={(e) => run((c) => c.setBlockStyle(e.target.value))}>
           {STYLES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
-        <select aria-label='Font' title='Font' className='font-select' value={s.font} onChange={(e) => run((c) => (e.target.value ? c.setFontFamily(e.target.value) : c.unsetFontFamily()))}>
-          {FONTS.map(([v, label]) => <option key={label} value={v}>{label}</option>)}
-        </select>
+        <FontSelect builtin={FONTS} className='font-select' value={s.font} sheetId={sheetId} fonts={fonts} onPick={(v) => run((c) => (v ? c.setFontFamily(v) : c.unsetFontFamily()))} onError={(m) => showToast.current(m)} />
         <select aria-label='Font size' title='Font size' className='size-select' value={s.size} onChange={(e) => run((c) => (e.target.value === DEFAULT_SIZE ? c.unsetFontSize() : c.setFontSize(e.target.value + 'pt')))}>
           {(SIZES.includes(Number(s.size)) ? SIZES : [...SIZES, Number(s.size)].sort((a, b) => a - b)).map((n) => <option key={n} value={String(n)}>{n}</option>)}
         </select>

@@ -11,6 +11,7 @@ import { NodeRange } from '@tiptap/pm/model'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { TextStyle, Color, FontSize, FontFamily } from '@tiptap/extension-text-style'
+import { cssFamily, valueFromCss } from '../../shared/fonts.js'
 import Highlight from '@tiptap/extension-highlight'
 import { TaskList, TaskItem } from '@tiptap/extension-list'
 import { TableKit } from '@tiptap/extension-table'
@@ -596,6 +597,28 @@ export function notesExtensions () {
 // one of its two exact forms.
 export const linkAllowed = (url, ctx) => (/^\s*pearcal:/i.test(url || '') ? isPearcalLink(url) : ctx.defaultValidate(url))
 
+// A person's own font is stored as 'font:<id>' and drawn with its CSS family,
+// or Sans until it is here (proposals/2026-12-22-custom-fonts.md).
+const SANS = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+const FileFont = FontFamily.extend({
+  addGlobalAttributes () {
+    return [{
+      types: this.options.types,
+      attributes: {
+        fontFamily: {
+          default: null,
+          parseHTML: (el) => valueFromCss(el.style.fontFamily) || el.style.fontFamily,
+          renderHTML: (a) => {
+            if (!a.fontFamily) return {}
+            const own = cssFamily(a.fontFamily)
+            return { style: 'font-family: ' + (own ? own + ', ' + SANS : a.fontFamily) }
+          }
+        }
+      }
+    }]
+  }
+})
+
 // Documents and slides share these, in this order.
 function textExtensions ({ starter = {}, tables = false, pictures = false, chips = false, dropdowns = false, pageBreaks = false, comments = false, columns = false }) {
   return [
@@ -614,7 +637,7 @@ function textExtensions ({ starter = {}, tables = false, pictures = false, chips
     TextStyle,
     Color,
     FontSize,
-    FontFamily,
+    FileFont,
     Highlight.configure({ multicolor: true }),
     TaskList,
     TaskItem.configure({ nested: true }),

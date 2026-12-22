@@ -7,7 +7,7 @@ const b4a = require('b4a')
 const model = require('../sheet/sheetModel')
 const m = require('./membership')
 const { yOps } = require('./yOps')
-const { hasPictures } = require('./pictures')
+const { hasPictures, missingLabel } = require('./pictures')
 const { cleanShared } = require('./tags')
 const mediaModel = require('../media/mediaModel')
 
@@ -245,7 +245,7 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
       const pictures = hasPictures(doc) ? getPictures() : null
       if (pictures) {
         const missing = await pictures.ensureAll(sheetId, doc)
-        if (missing.length) throw new Error((missing.length === 1 ? 'A picture in this template is' : missing.length + ' pictures in this template are') + ' not on this device yet. Try again once ' + (missing.length === 1 ? 'it has' : 'they have') + ' arrived.')
+        if (missing.length) throw new Error(missingLabel(missing, 'template') + ' not on this device yet. Try again once ' + (missing.length === 1 ? 'it has' : 'they have') + ' arrived.')
       }
       const { groupId } = await ctx.createGroup({ name: title, derivedWriter: true })
       const base = ctx.bases.get(groupId)

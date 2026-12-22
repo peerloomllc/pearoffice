@@ -33,10 +33,13 @@ import { Minus, ArrowCounterClockwise, ArrowClockwise, TextB, TextItalic, TextAU
 import { FormulaHelp, FunctionPicker, analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText } from './FormulaHelp.jsx'
 import { exportSheet, exportOds, exportCsv, exportJson, printTab, isMobile } from './xlsx.js'
 import { usePrintKey } from '../printKey.js'
+import { useFileFonts } from '../fileFonts.js'
+import { FontSelect, FontPanel } from '../FontSelect.jsx'
 import { useToolOverflow } from '../toolOverflow.jsx'
 import { columnTexts, suggestion } from './autocomplete.js'
 
 const COLOURS = ['#1f2420', '#b3261e', '#c2410c', '#a16207', '#15803d', '#0e7490', '#1d4ed8', '#7e22ce']
+const FONTS = [['', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']]
 const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5]
 const FILLS = ['#fee2e2', '#ffedd5', '#fef3c7', '#dcfce7', '#cffafe', '#dbeafe', '#ede9fe', '#e5e7eb']
 
@@ -134,6 +137,7 @@ function spillReason (b) {
 
 export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOpenFolder, onTitleChange, onError, onGone }) {
   const [view, setView] = useState(null)
+  const fontsLoaded = useFileFonts(sheetId, view && view.fonts)
   const [tabId, setTabId] = useState(null)
   const [sel, setSel] = useState({ row: 1, col: 1 }) // the active cell
   // The far corner of the selected range. As in Excel, Shift+arrows and
@@ -1470,11 +1474,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         {/* The default size has no value: picking it clears the cell's size. */}
         {SIZES.map((n) => <option key={n} value={n === DEFAULT_SIZE ? '' : n}>{n}</option>)}
       </select>
-      <select title='Font' aria-label='Font' value={fmt.font || ''} onChange={(e) => formatRange({ font: e.target.value || null })}>
-        <option value=''>Sans</option>
-        <option value='serif'>Serif</option>
-        <option value='mono'>Mono</option>
-      </select>
+      <FontSelect builtin={FONTS} value={fmt.font || ''} sheetId={sheetId} fonts={view.fonts} onPick={(v) => formatRange({ font: v || null })} onError={onError} />
       <select
         title='Number format'
         aria-label='Number format'
@@ -1540,6 +1540,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
 
   return (
     <div className={'sheet' + (history ? ' with-history' : '')} onClick={() => { if (menu) setMenu(null); if (picking && !phone) setPicking(null) }}>
+      <FontPanel sheetId={sheetId} fonts={view.fonts} />
       {history && <History kind='sheet' sheetId={sheetId} members={members} canEdit={canEdit} phone={phone} onError={onError} onClose={(msg) => { setHistory(false); if (msg) { setRestored(msg); setTimeout(() => setRestored(null), 4000) } }} />}
       {restored && <div className='toast' role='status'>{restored}</div>}
       <FileBar
@@ -1657,6 +1658,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
       )}
 
       <Grid
+        fontsLoaded={fontsLoaded}
         ref={gridRef}
         view={view}
         others={others}

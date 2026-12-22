@@ -14,6 +14,7 @@
 
 import * as fflate from 'fflate'
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap'
+import { fontsIn, nameFonts } from '../../shared/fonts.js'
 import slidesModel from '../../slides/slidesModel.js'
 import { ROLES } from '../../slides/layouts.js'
 import { themeFor, defaultSize } from './themes.js'
@@ -314,7 +315,7 @@ export function deckToOdp (doc, { title = '', pictures = new Map() } = {}) {
         continue
       }
       const role = type === 'text' && ROLES.includes(e.map.get('role')) ? e.map.get('role') : null
-      const json = fragmentJson(e.map.get('text'))
+      const json = nameFonts(fragmentJson(e.map.get('text')), fontsIn(doc))
       const tl = slidesModel.textLayout(e.map)
       const st = type === 'shape' ? slidesModel.style(e.map) : null
       const base = {

@@ -13,7 +13,8 @@
 // 6 page breaks (pageBreak nodes, proposals/2026-12-04-document-page-layout.md),
 // 7 comments (the `comments` map and the comment mark,
 // proposals/2026-12-04-document-comments.md), 8 columns (columns nodes,
-// proposals/2026-12-08-document-columns.md).
+// proposals/2026-12-08-document-columns.md), 9 a person's own fonts (the
+// `fonts` map, proposals/2026-12-22-custom-fonts.md).
 // VERSION is the newest this build knows.
 //
 // `meta.pageSize` is 'a4' or 'letter', the page PDF, printing and .docx and
@@ -22,7 +23,7 @@
 const Y = require('yjs')
 const comments = require('../shared/comments')
 
-const VERSION = 8
+const VERSION = 9
 const FIRST_VERSION = 1
 const PICTURES_VERSION = 2
 const CHIPS_VERSION = 3
@@ -31,6 +32,7 @@ const PICTURE_GROUPS_VERSION = 5
 const PAGE_BREAKS_VERSION = 6
 const COMMENTS_VERSION = 7
 const COLUMNS_VERSION = 8
+const FONTS_VERSION = 9
 const COMMENTS = 'comments'
 const COMMENT_MARK = 'comment' // stored as comment--<hash> when marks overlap
 const MAX_THREADS = 1000
@@ -199,4 +201,4 @@ function eachText (node, fn) {
   }
 }
 
-module.exports = { VERSION, FIRST_VERSION, PICTURES_VERSION, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, COMMENTS_VERSION, COLUMNS_VERSION, COLUMNS, COMMENTS, COMMENT_MARK, MAX_THREADS, PAGE_BREAK, FIELD, IMAGE, capture, initDoc, body, version, raiseVersion, images, hasNode, plainText, addComment, editComment, deleteComment, resolveComment, getComments, hasComments, commentMarks, dropComments, isCommentKey }
+module.exports = { VERSION, FIRST_VERSION, PICTURES_VERSION, CHIPS_VERSION, DROPDOWNS_VERSION, PICTURE_GROUPS_VERSION, PAGE_BREAKS_VERSION, COMMENTS_VERSION, COLUMNS_VERSION, FONTS_VERSION, COLUMNS, COMMENTS, COMMENT_MARK, MAX_THREADS, PAGE_BREAK, FIELD, IMAGE, capture, initDoc, body, version, raiseVersion, images, hasNode, plainText, addComment, editComment, deleteComment, resolveComment, getComments, hasComments, commentMarks, dropComments, isCommentKey }

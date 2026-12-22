@@ -10,6 +10,7 @@ const { displayNumber } = require('./formula')
 const SSF = require('./formula/vendor/fast-formula-parser/ssf/ssf')
 const m = require('../worklet/membership')
 const { createFileHelpers } = require('../worklet/fileMethods')
+const { fontsIn, familyIdOf, familyName } = require('../shared/fonts')
 const validation = require('./validation')
 const condFormat = require('./condFormat')
 const refs = require('./refs')
@@ -294,6 +295,11 @@ function createSheetMethods (sheets, { getJoin }) {
         const chips = validation.chipRules(valids.map((r) => (r.chips && r.source ? { ...r, items: listFromRange(doc, id, r.source, values) } : r)))
         return { name: t.get('name'), cells, widths, heights: model.getHeights(doc, id), merges: model.getMerges(doc, id), freeze: model.getFreeze(doc, id), hidden: model.getHidden(doc, id), validations: valids, condFormats: [...model.getCondFormats(doc, id), ...chips], comments: model.getComments(doc, id).map((t) => ({ row: t.row, col: t.col, author: nameOf(t.author), text: noteOf(t) })), charts: tabCharts }
       })
+      // A person's own font goes out by its name.
+      const own = fontsIn(doc)
+      for (const x of tabs.flatMap((t) => t.cells)) {
+        if (x.fmt && familyIdOf(x.fmt.font)) x.fmt = { ...x.fmt, font: familyName(own, x.fmt.font) || undefined }
+      }
       return { title: model.title(doc), tabs, names: model.getNames(doc).filter((n) => n.r1).map((n) => ({ name: n.name, tab: n.tab, range: n.range })) }
     },
 
@@ -350,6 +356,7 @@ function createSheetMethods (sheets, { getJoin }) {
         widths,
         myRole: role,
         frozen,
+        fonts: fontsIn(doc),
         newer: model.version(doc) > model.VERSION,
         // An editor's device can lag behind its role for a few seconds after
         // joining or a move, until a writer has added it.

@@ -78,6 +78,7 @@ let pendingLink = linkIn(process.argv)
 const ARGS_FROM = app.isPackaged ? 1 : 2
 let pendingFile = SMOKE ? null : fileIn(process.argv.slice(ARGS_FROM))
 const MAX_OPEN_BYTES = 100 * 1024 * 1024
+const MAX_DATA_URL = 1900000 // Chromium refuses a page address over 2 MB
 
 function sendFile (file) {
   if (!file) return
@@ -395,7 +396,17 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
     const size = ps && [ps.width, ps.height].every((n) => Number.isFinite(n) && n >= 1 && n <= 100) ? { width: ps.width, height: ps.height } : null
     const paper = args && args.paper === 'letter' ? 'Letter' : 'A4'
     try {
-      await page.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String((args && args.html) || '')))
+      const url = 'data:text/html;charset=utf-8,' + encodeURIComponent(String((args && args.html) || ''))
+      if (url.length < MAX_DATA_URL) await page.loadURL(url)
+      else {
+        // Too long for a URL (added fonts, many pictures): a file only this
+        // user can read, gone once the page is loaded.
+        const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'pearoffice-print-'))
+        try {
+          fs.writeFileSync(path.join(dir, 'page.html'), String(args.html), { mode: 0o600 })
+          await page.loadFile(path.join(dir, 'page.html'))
+        } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+      }
       if (method === 'app:print') {
         // The smoke test cannot answer a print dialog: it keeps the page.
         if (SMOKE) { fs.writeFileSync(path.join(dataDir, 'printed.html'), String(args.html)); return { ok: true } }
@@ -515,7 +526,7 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
     if (win && !win.isDestroyed()) win.webContents.reload()
     return { ok: true }
   }
-  if (typeof method !== 'string' || !/^(sheet|file|doc|slides|media|app|seeder|link|donation):[A-Za-z]+$/.test(method)) throw new Error('bad method')
+  if (typeof method !== 'string' || !/^(sheet|file|doc|slides|media|font|app|seeder|link|donation):[A-Za-z]+$/.test(method)) throw new Error('bad method')
   await worklet.ready()
   return worklet.call(method, args || {}, { timeoutMs: CALL_TIMEOUTS[method] || 15000 })
 })

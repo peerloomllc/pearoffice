@@ -43,7 +43,7 @@ function styleBody (f) {
   if (f.s) text.push('style:text-line-through-style="solid"')
   if (f.size) text.push('fo:font-size="' + f.size + 'pt"')
   if (f.color) text.push('fo:color="' + esc(f.color) + '"')
-  if (FONTS[f.font]) text.push('fo:font-family="' + FONTS[f.font] + '"')
+  if (f.font) text.push('fo:font-family="' + (FONTS[f.font] || esc(f.font)) + '"')
   return (cell.length ? '<style:table-cell-properties ' + cell.join(' ') + '/>' : '') +
     (para.length ? '<style:paragraph-properties ' + para.join(' ') + '/>' : '') +
     (text.length ? '<style:text-properties ' + text.join(' ') + '/>' : '')

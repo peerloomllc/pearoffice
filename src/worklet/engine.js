@@ -12,6 +12,7 @@ const { createDocMethods } = require('../doc/docMethods')
 const { createMediaMethods } = require('../media/mediaMethods')
 const { createSlidesMethods } = require('../slides/slidesMethods')
 const { createHistoryMethods } = require('./historyMethods')
+const { createFontMethods } = require('./fontMethods')
 const { createJoinService } = require('./join')
 const { createSeeding } = require('./seeding')
 const { createMoves } = require('./moves')
@@ -128,6 +129,7 @@ function createSheetEngine (opts = {}) {
     ...createDocMethods(sheets, deps),
     ...createMediaMethods(sheets, deps),
     ...createSlidesMethods(sheets, deps),
+    ...createFontMethods(sheets, deps),
     ...createHistoryMethods(sheets),
     // Who has a sheet open (proposals/2026-10-05-presence.md).
     'sheet:presence': async ({ sheetId, ...state }) => { if (presence) presence.set(sheetId, state); return {} },
@@ -278,7 +280,7 @@ function createSheetEngine (opts = {}) {
           await deleting.removeLocal(id, { reason: 'removed' })
           await engine.localDb.del('removed:' + id)
         }
-        const prefixes = ['folder:', 'place:', 'tag:', 'tagged:', 'seeders:', 'devices:', 'deviceSeen:', 'deviceRemoved:', 'recovered:', 'removed:', 'deleted:', 'moves:', 'joins:pending:', 'sharedTags:', 'shareTags:']
+        const prefixes = ['folder:', 'place:', 'tag:', 'tagged:', 'seeders:', 'devices:', 'deviceSeen:', 'deviceRemoved:', 'recovered:', 'removed:', 'deleted:', 'moves:', 'joins:pending:', 'sharedTags:', 'shareTags:', 'myfonts:']
         for (const prefix of prefixes) {
           const keys = []
           for await (const { key } of engine.localDb.createReadStream({ gt: prefix, lt: prefix + '~' })) keys.push(key)

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { popAt } from '../prefs.js'
 import { useEditorState } from '@tiptap/react'
+import { FontSelect } from '../FontSelect.jsx'
 import {
   TextB, TextItalic, TextUnderline, TextStrikethrough, TextAUnderline, Highlighter,
   ListBullets, ListNumbers, LinkSimple
@@ -15,7 +16,7 @@ const FONTS = [['', 'Theme'], ['sans-serif', 'Sans'], ['serif', 'Serif'], ['mono
 export const SLIDE_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 72, 88, 96] // points
 
 // afterAlign: more buttons after Alignment (where text sits in its box).
-export function TextTools ({ editor: given, links, files, folders, openHref, defaultSize, phone, btn, afterAlign }) {
+export function TextTools ({ editor: given, links, files, folders, openHref, defaultSize, phone, btn, afterAlign, sheetId, fonts, onError }) {
   const editor = given && !given.isDestroyed ? given : null
   const s = useEditorState({
     editor,
@@ -65,9 +66,7 @@ export function TextTools ({ editor: given, links, files, folders, openHref, def
 
   return (
     <>
-      <select aria-label='Font' title='Font' className='font-select' disabled={!rich} value={s ? s.font : ''} onChange={(e) => run((c) => (e.target.value ? c.setFontFamily(e.target.value) : c.unsetFontFamily()))}>
-        {FONTS.map(([v, label]) => <option key={label} value={v}>{label}</option>)}
-      </select>
+      <FontSelect builtin={FONTS} className='font-select' disabled={!rich} value={s ? s.font : ''} sheetId={sheetId} fonts={fonts} onPick={(v) => { if (editor && !editor.isDestroyed) run((c) => (v ? c.setFontFamily(v) : c.unsetFontFamily())) }} onError={onError} />
       <select aria-label='Font size' title='Font size' className='size-select' disabled={!rich} value={size} onChange={(e) => run((c) => (Number(e.target.value) === defaultSize ? c.unsetFontSize() : c.setFontSize(e.target.value + 'pt')))}>
         {sizes.map((n) => <option key={n} value={String(n)}>{n}</option>)}
       </select>
