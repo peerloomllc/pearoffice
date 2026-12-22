@@ -1,6 +1,7 @@
 # Your own fonts in documents, sheets and slides
 
-**Status:** proposed.
+**Status:** approved by Tim 2026-12-22 (PR #362), with all the recommended
+answers.
 
 A user asked to add TTF fonts to change how their writing looks, and for the
 fonts to work in PDF and EPUB. Today the font menus offer Sans, Serif and Mono.
