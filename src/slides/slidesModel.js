@@ -27,7 +27,9 @@ const Y = require('yjs')
 const { LAYOUTS, ROLES, boxesFor } = require('./layouts')
 const { okLink } = require('../shared/links')
 
-const VERSION = 1
+const VERSION = 2 // the newest this build knows: 2 adds the `fonts` map (shared/fonts.js)
+const FIRST_VERSION = 1
+const FONTS_VERSION = 2
 const SIZE = [1920, 1080]
 const THEME = 'plain'
 const TYPES = ['text', 'shape', 'picture', 'chart']
@@ -95,7 +97,7 @@ const slidesMap = (doc) => doc.getMap('slides')
 const deckMap = (doc) => doc.getMap('deck')
 
 function version (doc) {
-  return doc.getMap('meta').get('version') || VERSION
+  return doc.getMap('meta').get('version') || FIRST_VERSION
 }
 
 function size (doc) {
@@ -201,7 +203,7 @@ function initDeck (doc, { title = 'Untitled slides' } = {}) {
   const meta = doc.getMap('meta')
   meta.set('title', title)
   meta.set('kind', 'slides')
-  meta.set('version', VERSION)
+  meta.set('version', FIRST_VERSION)
   deckMap(doc).set('theme', THEME)
   deckMap(doc).set('size', SIZE)
   return addSlide(doc, { layout: 'title' })
@@ -667,6 +669,7 @@ function plainText (doc) {
 
 module.exports = {
   VERSION,
+  FONTS_VERSION,
   SIZE,
   THEME,
   TYPES,

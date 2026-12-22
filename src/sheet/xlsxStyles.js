@@ -26,7 +26,7 @@ function table (first) {
 function fontXml (f) {
   return '<font>' + (f.b ? '<b/>' : '') + (f.i ? '<i/>' : '') + (f.s ? '<strike/>' : '') + (f.u ? '<u/>' : '') +
     '<sz val="' + (f.size || 11) + '"/>' + (f.color ? '<color rgb="' + argb(f.color) + '"/>' : '<color theme="1"/>') +
-    '<name val="' + (FONT_NAMES[f.font] || DEFAULT_FONT) + '"/><family val="' + (f.font === 'serif' ? 1 : f.font === 'mono' ? 3 : 2) + '"/></font>'
+    '<name val="' + (FONT_NAMES[f.font] || esc(f.font || DEFAULT_FONT)) + '"/><family val="' + (f.font === 'serif' ? 1 : f.font === 'mono' ? 3 : 2) + '"/></font>'
 }
 function side (tag, v) {
   if (!v) return '<' + tag + '/>'

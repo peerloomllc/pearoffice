@@ -21,7 +21,7 @@ export const MAX_ZOOM = 2.5
 // sheets stay fast. Headers are drawn outside the scroll area and moved with
 // the scroll position.
 export const Grid = forwardRef(function Grid (props, ref) {
-  const { view, cells, sel, ext = sel, range, spillBox, editing, onSelect, onEdit, onEditChange, onEditKey, onEditBlur, onEditCaret = () => {}, onKeyDown, onHeaderMenu, onCellMenu = () => {}, onFill = null, charts = [], selectedChart = null, chartActions = null, onResize, onRowResize = () => {}, onCopy, onPaste, zoom = 1, onZoom, inputMode, hiddenRows = null, hiddenCols = null, unhideMarks = null, onUnhide = () => {}, onAutoFit = () => {}, filterHead = null, onFilterMenu = () => {}, commentMarks = null, onComment = () => {}, invalidCells = null, chipCells = null, smartChips = null, sheetId = null, dateAt = null, onDatePick = () => {}, cfStyles = null, dropdownAt = null, onDropdown = () => {}, others = [], onPoint = () => false, pointBox = null, onOpenLink = () => {}, corner = null } = props
+  const { fontsLoaded, view, cells, sel, ext = sel, range, spillBox, editing, onSelect, onEdit, onEditChange, onEditKey, onEditBlur, onEditCaret = () => {}, onKeyDown, onHeaderMenu, onCellMenu = () => {}, onFill = null, charts = [], selectedChart = null, chartActions = null, onResize, onRowResize = () => {}, onCopy, onPaste, zoom = 1, onZoom, inputMode, hiddenRows = null, hiddenCols = null, unhideMarks = null, onUnhide = () => {}, onAutoFit = () => {}, filterHead = null, onFilterMenu = () => {}, commentMarks = null, onComment = () => {}, invalidCells = null, chipCells = null, smartChips = null, sheetId = null, dateAt = null, onDatePick = () => {}, cfStyles = null, dropdownAt = null, onDropdown = () => {}, others = [], onPoint = () => false, pointBox = null, onOpenLink = () => {}, corner = null } = props
   // Row height and column widths scale with the zoom (pinch on a phone);
   // stored widths stay unzoomed.
   const ROW_H = Math.round(BASE_ROW_H * zoom)
@@ -127,7 +127,7 @@ export const Grid = forwardRef(function Grid (props, ref) {
     // Rows this device's filter hides take no space.
     if (hiddenRows) for (const r of hiddenRows) if (r <= view.rows) h[r] = 0
     return h
-  }, [cells, view.rows, view.heights, view.widths, zoom, rowDrag, hiddenRows])
+  }, [cells, view.rows, view.heights, view.widths, zoom, rowDrag, hiddenRows, fontsLoaded])
   const rowY = useMemo(() => {
     const y = new Array(view.rows + 2)
     y[1] = 0

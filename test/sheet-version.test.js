@@ -26,7 +26,7 @@ test('a sheet from a newer version is read-only', async (t) => {
   await waitFor('the edit shows', async () => (await grid(e, sheetId))['1,1'] === 'one')
 
   const meta = (await e.sheets.load(sheetId)).guarded.doc.getMap('meta')
-  assert.equal(meta.get('version'), model.VERSION)
+  assert.equal(meta.get('version'), 1) // 2 is for a sheet with fonts
   meta.set('version', model.VERSION + 1)
   const view = await call(e, 'sheet:view', { sheetId })
   assert.equal(view.newer, true)

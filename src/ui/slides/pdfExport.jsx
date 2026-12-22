@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { call } from '../bridge.js'
 import { fileName, saveFile, isMobile } from '../save.js'
+import { fontsIn } from '../../shared/fonts.js'
+import { embedFonts } from '../fileFonts.js'
 import { fromB64, wordPicture, pdfPictures } from '../doc/pictures.js'
 import { FONT_CSS } from '../fonts.js'
 import slidesModel from '../../slides/slidesModel.js'
@@ -138,5 +140,5 @@ export async function exportDeck (ydoc, title, format, sheetId, pdfLevel = 'stan
   }
   if (format === 'odp') return saveFile(name + '.odp', ODP, deckToOdp(ydoc, { title, pictures }))
   await pdfPictures(pictures, format === 'print' ? 'high' : pdfLevel)
-  return call(format === 'print' ? 'app:print' : 'app:savePdf', { html: await deckHtml(ydoc, title, pictures), name: name + '.pdf', pageSize: pageSize(ydoc) })
+  return call(format === 'print' ? 'app:print' : 'app:savePdf', { html: await embedFonts(await deckHtml(ydoc, title, pictures), sheetId, fontsIn(ydoc)), name: name + '.pdf', pageSize: pageSize(ydoc) })
 }

@@ -21,6 +21,8 @@ import { Show, Presenter } from './Present.jsx'
 import { PicturesContext, usePictureCache, hasText } from './objects.jsx'
 import { InsertShape, ShapeTools, AnchorButtons } from './ShapeTools.jsx'
 import { exportDeck } from './pdfExport.jsx'
+import { useDocFonts, useFileFonts } from '../fileFonts.js'
+import { FontPanel } from '../FontSelect.jsx'
 import { usePrintKey } from '../printKey.js'
 import { useToolOverflow } from '../toolOverflow.jsx'
 import { ChartTools, ChartDataPanel } from './ChartTools.jsx'
@@ -194,6 +196,8 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
   // --- the deck as drawn ---------------------------------------------------
 
   const { deck, version } = useDeck(ydoc)
+  const fonts = useDocFonts(ydoc)
+  useFileFonts(sheetId, fonts)
 
   // The slide on screen. One deleted by someone else stays, with Restore;
   // one that is gone for good gives way to its neighbour.
@@ -473,6 +477,7 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
   return (
     <PicturesContext.Provider value={pictures}>
       <div className={'slides' + (phone ? ' phone' : '') + (history ? ' with-history' : '')} ref={rootRef} onKeyDown={onKeyDown}>
+        <FontPanel sheetId={sheetId} fonts={fonts} />
         {history && <History kind='slides' sheetId={sheetId} members={members} canEdit={canEdit} phone={phone} onError={onError} onClose={(msg) => { setHistory(false); if (msg) { setRestored(msg); setTimeout(() => setRestored(null), 4000) } }} />}
         {restored && <div className='toast' role='status'>{restored}</div>}
         <FileBar
@@ -549,7 +554,7 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
                 : canEdit && (phone && !toolEditor
                   // Phones: a note in place of text tools that cannot work yet.
                   ? <span className='tool-hint'>Tap text to format it</span>
-                  : <TextTools editor={toolEditor} links={links} files={links.usable.filter((f) => f.sheetId !== sheetId)} folders={folders} openHref={openHref} defaultSize={defaultSize(deck.theme, editingBox ? editingBox.role : 'body')} phone={phone} btn={btn} afterAlign={anchorTools} />)}
+                  : <TextTools editor={toolEditor} links={links} files={links.usable.filter((f) => f.sheetId !== sheetId)} folders={folders} openHref={openHref} defaultSize={defaultSize(deck.theme, editingBox ? editingBox.role : 'body')} phone={phone} btn={btn} afterAlign={anchorTools} sheetId={sheetId} fonts={fonts} onError={onError} />)}
           {toolRow.moreButton}
           {objLinking && selLinkable && <div className='slides-link'><LinkBar editor={null} initial={selLinkable.link || ''} files={links.usable.filter((f) => f.sheetId !== sheetId)} folders={folders} placeOf={links.placeOf} onSet={(href) => change((doc) => slidesModel.setLink(doc, current, selLinkable.id, href || ''))} onClose={() => setObjLinking(null)} /></div>}
         </div>

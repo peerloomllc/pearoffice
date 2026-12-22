@@ -5,6 +5,7 @@ import { call, on } from '../bridge.js'
 import { haptic } from '../haptic.js'
 import { openOutside } from '../pearLinks.js'
 import { fromB64 } from '../doc/pictures.js'
+import { useDocFonts, useFileFonts } from '../fileFonts.js'
 import slidesModel from '../../slides/slidesModel.js'
 import { StaticSlide } from './StaticSlide.jsx'
 import { fragmentDom } from './text.js'
@@ -346,6 +347,7 @@ export function Audience ({ sheetId, startId }) {
     return off
   }, [sheetId, ydoc])
   const { deck } = useDeck(ydoc)
+  useFileFonts(sheetId, useDocFonts(ydoc))
   const show = useShow(deck.slides, startId)
   const showRef = useLatest(show)
   useEffect(() => on('app:presentGo', (d) => {

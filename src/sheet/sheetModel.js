@@ -21,11 +21,14 @@ const { newId } = require('../shared/ids')
 const comments = require('../shared/comments')
 const docModel = require('../doc/docModel')
 const { isPearcalLink } = require('../shared/pearcal')
+const { familyIdOf } = require('../shared/fonts')
 const refs = require('./refs')
 const { numToCol } = require('./a1')
 const { fillLine } = require('./fill')
 
-const VERSION = 1
+const VERSION = 2 // the newest this build knows: 2 adds the `fonts` map (shared/fonts.js)
+const FIRST_VERSION = 1
+const FONTS_VERSION = 2
 const DEFAULT_ROWS = 100
 const DEFAULT_COLS = 26
 // person and datechip: @ chips (proposals/2026-10-23-multi-select-and-smart-chips.md).
@@ -55,7 +58,7 @@ const FORMAT_VALUES = {
   u: (v) => v === true,
   s: (v) => v === true,
   size: (v) => Number.isInteger(v) && v >= 6 && v <= 72,
-  font: (v) => ['serif', 'mono'].includes(v),
+  font: (v) => ['serif', 'mono'].includes(v) || !!familyIdOf(v),
   bt: (v) => BORDER.test(v),
   br: (v) => BORDER.test(v),
   bb: (v) => BORDER.test(v),
@@ -160,7 +163,7 @@ function initSheet (doc, { title = 'Untitled sheet' } = {}) {
     const meta = doc.getMap('meta')
     meta.set('title', title)
     meta.set('kind', 'sheet')
-    meta.set('version', VERSION)
+    meta.set('version', FIRST_VERSION)
     const id = newTab(doc, 'Sheet1')
     doc.getArray('tabs').push([id])
   })
@@ -176,7 +179,7 @@ function tabMap (doc, tabId) {
 // was made by a newer build: it opens read-only, so this build never drops
 // what it does not know.
 function version (doc) {
-  return doc.getMap('meta').get('version') || VERSION
+  return doc.getMap('meta').get('version') || FIRST_VERSION
 }
 
 function title (doc) {
@@ -1513,6 +1516,7 @@ module.exports = {
   setSharedTags,
   templateState,
   VERSION,
+  FONTS_VERSION,
   version,
   KINDS,
   kind,

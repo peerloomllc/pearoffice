@@ -26,6 +26,8 @@ import { call } from '../bridge.js'
 import { fileName, saveFile, isMobile } from '../save.js'
 import { preparePicture, wordPicture, toB64, fromB64, pdfPictures } from './pictures.js'
 import { toOdt, odtToHtml } from './odt.js'
+import { fontsIn, nameFonts } from '../../shared/fonts.js'
+import { embedFonts } from '../fileFonts.js'
 import { commentStart, commentEnd, commentAnchors, withoutComments, authorOf } from './commentMarks.js'
 import { threadsIn } from '../../shared/comments.js'
 import { PAGE_SIZES, MARGIN_MM, pageSizeOf } from './pageLayout.js'
@@ -1788,6 +1790,8 @@ export async function exportDocument (ydoc, title, format, sheetId, pdfLevel = '
   if (format === 'txt') return saveFile(name + '.txt', 'text/plain', toText(json))
   if (format === 'print' && isMobile()) throw new Error('Printing is not available on phones.')
   const pictures = await picturesOf(json, async (a) => fromB64((await call('doc:picture', { sheetId, ref: a.ref, hash: a.hash })).data))
+  const fonts = fontsIn(ydoc)
+  if (format === 'docx' || format === 'odt') nameFonts(json, fonts)
   if (format === 'docx') {
     for (const [ref, p] of pictures) pictures.set(ref, await wordPicture(p.bytes, p.mime).catch(() => p))
     return saveFile(name + '.docx', DOCX, await toDocx(json, title, pictures, { pageSize, comments, nameOf }))
@@ -1795,5 +1799,5 @@ export async function exportDocument (ydoc, title, format, sheetId, pdfLevel = '
   if (format === 'odt') return saveFile(name + '.odt', 'application/vnd.oasis.opendocument.text', toOdt(json, title, pictures, { pageSize, comments, nameOf }))
   if (format === 'md') return saveFile(name + '.md', 'text/markdown', toMarkdown(json, pictures))
   await pdfPictures(pictures, format === 'print' ? 'high' : pdfLevel)
-  return call(format === 'print' ? 'app:print' : 'app:savePdf', { html: toHtml(json, title, pictures, { pageSize }), name: name + '.pdf', paper: pageSize })
+  return call(format === 'print' ? 'app:print' : 'app:savePdf', { html: await embedFonts(toHtml(json, title, pictures, { pageSize }), sheetId, fonts), name: name + '.pdf', paper: pageSize })
 }

@@ -21,7 +21,8 @@ import { isDocFile, importDocument } from '../doc/docFiles.js'
 import { isPptxFile, importPresentation } from '../slides/pptxImport.js'
 import { isOdpFile, readOdp } from '../slides/odp.js'
 import { checkZip } from '../slides/importOoxml.js'
-import { borderCss, fontPx, FONTS, BASE_FONT_PX } from './cellStyle.js'
+import { borderCss, fontPx, fontCss, BASE_FONT_PX } from './cellStyle.js'
+import { embedFonts } from '../fileFonts.js'
 import { linkOf } from './links.jsx'
 import { chipsOf, ruleFor, CHIP_COLORS } from '../../sheet/validation.js'
 
@@ -223,7 +224,7 @@ export function tabHtml (view, chartSvgs = []) {
         'vertical-align:' + (f.valign || 'bottom'),
         f.wrap ? 'white-space:pre-wrap' : '',
         f.size ? 'font-size:' + Math.round(fontPx(f) * PRINT * 10) / 10 + 'px' : '',
-        f.font ? 'font-family:' + FONTS[f.font].replace(/"/g, "'") : '',
+        f.font ? 'font-family:' + fontCss(f.font).replace(/"/g, "'") : '',
         f.u || f.s ? 'text-decoration:' + [f.u && 'underline', f.s && 'line-through'].filter(Boolean).join(' ') : '',
         f.b ? 'font-weight:bold' : '',
         f.i ? 'font-style:italic' : '',
@@ -258,8 +259,8 @@ export function tabHtml (view, chartSvgs = []) {
 }
 
 // Save the tab as a PDF, or open the print dialog (desktop only).
-export function printTab (view, how, chartSvgs = []) {
+export async function printTab (view, how, chartSvgs = []) {
   const tab = (view.tabs.find((t) => t.id === view.tabId) || {}).name
   const name = fileName(view.title + (view.tabs.length > 1 ? ' - ' + tab : '')) + '.pdf'
-  return call(how === 'pdf' ? 'app:savePdf' : 'app:print', { html: tabHtml(view, chartSvgs), name })
+  return call(how === 'pdf' ? 'app:savePdf' : 'app:print', { html: await embedFonts(tabHtml(view, chartSvgs), view.sheetId, view.fonts), name })
 }
