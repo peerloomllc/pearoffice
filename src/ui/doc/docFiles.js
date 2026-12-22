@@ -27,7 +27,8 @@ import { fileName, saveFile, isMobile } from '../save.js'
 import { preparePicture, wordPicture, toB64, fromB64, pdfPictures } from './pictures.js'
 import { toOdt, odtToHtml } from './odt.js'
 import { fontsIn, nameFonts } from '../../shared/fonts.js'
-import { embedFonts } from '../fileFonts.js'
+import { embedFonts, usedFonts } from '../fileFonts.js'
+import { toEpub, EPUB } from './epub.js'
 import { commentStart, commentEnd, commentAnchors, withoutComments, authorOf } from './commentMarks.js'
 import { threadsIn } from '../../shared/comments.js'
 import { PAGE_SIZES, MARGIN_MM, pageSizeOf } from './pageLayout.js'
@@ -1778,7 +1779,7 @@ export async function picturesOf (json, fetchPicture) {
   return out
 }
 
-// Save the document as 'docx', 'odt', 'md', 'txt', 'pdf' or 'print' (print
+// Save the document as 'docx', 'odt', 'epub', 'md', 'txt', 'pdf' or 'print' (print
 // on desktop only, as for sheets). A PDF's pictures follow `pdfLevel`
 // ('small', 'standard' or 'high', pictures.js PDF_LEVELS); printing uses 'high'.
 // .docx and .odt take the comments, their authors named by `nameOf`.
@@ -1792,6 +1793,12 @@ export async function exportDocument (ydoc, title, format, sheetId, pdfLevel = '
   const pictures = await picturesOf(json, async (a) => fromB64((await call('doc:picture', { sheetId, ref: a.ref, hash: a.hash })).data))
   const fonts = fontsIn(ydoc)
   if (format === 'docx' || format === 'odt') nameFonts(json, fonts)
+  if (format === 'epub') {
+    // Older e-readers do not show WebP.
+    for (const [ref, p] of pictures) pictures.set(ref, await wordPicture(p.bytes, p.mime).catch(() => p))
+    const html = toHtml(json, title, pictures)
+    return saveFile(name + '.epub', EPUB, toEpub(html, title, { fonts: await usedFonts(html, sheetId, fonts), lang: window.navigator.language }))
+  }
   if (format === 'docx') {
     for (const [ref, p] of pictures) pictures.set(ref, await wordPicture(p.bytes, p.mime).catch(() => p))
     return saveFile(name + '.docx', DOCX, await toDocx(json, title, pictures, { pageSize, comments, nameOf }))
