@@ -2,8 +2,8 @@
 # Build, sign and install PearOffice on the iPhone SE.
 #
 # The Mac Mini builds and signs (development, automatic signing through the
-# build keychain, the same setup as pearlist/scripts/ios-dev-install.sh); the
-# install runs here, because the iPhone is USB-cabled to this Linux machine.
+# build keychain, the same setup as pearlist/scripts/ios-dev-install.sh) and
+# installs, since the iPhone is plugged into it.
 #
 # Usage: scripts/ios-dev-install.sh        SKIP_BUILD=1 reinstalls the last IPA
 set -euo pipefail
@@ -14,7 +14,7 @@ TEAM_ID="${TEAM_ID:-G79ALD29NA}"
 KEYCHAIN="${KEYCHAIN_PATH:-~/Library/Keychains/buildkey.keychain}"
 ARCHIVE=/tmp/PearOffice.xcarchive
 EXPORT=/tmp/PearOffice-dev
-LOCAL_IPA=/tmp/PearOffice-dev/PearOffice.ipa
+DEVICE_UDID="${DEVICE_UDID:-00008030-0009714C2613402E}" # the iPhone SE
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RSYNC_PATH="/opt/homebrew/bin/rsync"
 
@@ -52,16 +52,9 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
       -exportOptionsPlist /tmp/PearOfficeExportDev.plist OTHER_CODE_SIGN_FLAGS=\"--keychain $KEYCHAIN\" 2>&1 | tail -2
     ls $EXPORT/PearOffice.ipa
   '"
-  mkdir -p "$(dirname "$LOCAL_IPA")"
-  scp -q "$MAC:$EXPORT/PearOffice.ipa" "$LOCAL_IPA"
 fi
 
-echo "==> install on the iPhone over USB"
-if ! idevicepair validate >/dev/null 2>&1; then
-  echo "The iPhone is not paired with this machine: unlock it, tap Trust, then rerun with SKIP_BUILD=1." >&2
-  exit 1
-fi
-ideviceinstaller install "$LOCAL_IPA" | tail -2
-idevicedebug -d run com.pearoffice >/dev/null 2>&1 &
-DBG=$!; sleep 4; kill "$DBG" 2>/dev/null || true; wait "$DBG" 2>/dev/null || true
+echo "==> install on the iPhone ($DEVICE_UDID)"
+ssh -o BatchMode=yes "$MAC" "set -o pipefail; xcrun devicectl device install app --device $DEVICE_UDID $EXPORT/PearOffice.ipa 2>&1 | tail -3"
+ssh -o BatchMode=yes "$MAC" "xcrun devicectl device process launch --device $DEVICE_UDID com.pearoffice 2>&1 | tail -1" || true
 echo "done (tap the PearOffice icon if it did not open)"

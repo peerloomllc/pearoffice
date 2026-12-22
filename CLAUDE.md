@@ -389,8 +389,8 @@ check, and do not type twice. `plugins/with-ios-pod-deployment-target` and
 built with the iOS 27 SDK from being killed at launch.
 
 The iPhone SE: `scripts/ios-dev-install.sh` builds and signs on the Mac (build
-keychain, development signing) and installs over USB from this machine. The
-Mac must be logged in. `modules/local-network` (from PearPetal) plus the
+keychain, development signing) and installs with `devicectl`, since the phone
+is plugged into the Mac. The Mac must be logged in. `modules/local-network` (from PearPetal) plus the
 `NSLocalNetworkUsageDescription` and `NSBonjourServices` entries in `app.json`
 make iOS show the Local Network prompt; without them iOS never asks and can
 block connections to devices on the same Wi-Fi.
