@@ -11,6 +11,7 @@
 
 const b4a = require('b4a')
 const sodium = require('sodium-universal')
+const { splitUpdate } = require('./splitUpdate')
 
 const PART_CHARS = 512 * 1024 // base64 characters per part, ~384 KB of update
 const MAX_PARTS = 64 // the most parts a device accepts (sheetWire.js)
@@ -33,4 +34,11 @@ function yOps (update, at = Date.now()) {
   return ops
 }
 
-module.exports = { yOps, PART_CHARS, MAX_PARTS, JOINED_CHARS, SEND_CHARS }
+// A whole file's content, however big: as one change while it fits in one,
+// else as several (splitUpdate.js), all with the same time.
+function fileOps (state, at = Date.now()) {
+  const pieces = state.byteLength <= SEND_CHARS * 3 / 4 ? [state] : splitUpdate(state)
+  return pieces.flatMap((piece) => yOps(piece, at))
+}
+
+module.exports = { yOps, fileOps, PART_CHARS, MAX_PARTS, JOINED_CHARS, SEND_CHARS }

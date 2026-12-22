@@ -224,10 +224,11 @@ function createSheetEngine (opts = {}) {
     applyOps: createApplyOps({
       onUpdate: sheets.onUpdate,
       onMembership: (sheetId, type) => {
-        emit('sheet:members', { sheetId })
+        const tell = () => { if (!(moves && moves.leaving(sheetId))) emit('sheet:members', { sheetId }) }
+        tell()
         // Again once this apply batch is in the view, so a reader sees it
         // (a rename showing on a person chip, for one).
-        later(() => emit('sheet:members', { sheetId }), 200)
+        later(tell, 200)
         if (presence) later(() => presence.recheck(sheetId).catch(() => {}), 200)
         // The view shows the change only once this apply batch is done.
         if ((type === 'seeder' || type === 'seederOff') && seeding) later(() => seeding.sweep().catch(() => {}), 200)

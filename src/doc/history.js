@@ -32,11 +32,13 @@ function versions (edits, { pauseMs = PAUSE_MS, longestMs = LONGEST_MS } = {}) {
   let cur = null
   const close = () => { if (cur) { out.push(cur); cur = null } }
   for (const e of list) {
-    const fresh = !cur ||
+    // A big file moved in several changes (yOps.js, fileOps) is one start.
+    const sameStart = cur && cur.start && e.start === cur.start && e.at !== null && e.at === cur.to
+    const fresh = !sameStart && (!cur ||
       e.start ||
       (cur.from === null) !== (e.at === null) ||
       (e.at !== null && (e.at - cur.to > pauseMs || e.at - cur.from > longestMs)) ||
-      cur.start
+      cur.start)
     if (fresh) {
       close()
       cur = { from: e.at, to: e.at, people: [], edits: 0, start: e.start || null, end: null }

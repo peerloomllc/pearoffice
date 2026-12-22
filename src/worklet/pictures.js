@@ -286,10 +286,13 @@ function createPictures ({ engine, sheets, getSeeding = () => null, log = () => 
     timers.set(sheetId, t)
   }
 
-  // On start: load every document and fetch its pictures.
+  // On start: load every document and fetch its pictures. Not a file whose
+  // new copy has everything: a big one twice may not fit in a phone's memory.
   async function resume () {
     for (const sheetId of [...engine.bases.keys()]) {
       try {
+        const moved = (await engine.localDb.get('moves:' + sheetId))?.value
+        if (moved && moved.to && moved.carried) continue
         await sheets.load(sheetId)
         await fetchAll(sheetId)
       } catch {}

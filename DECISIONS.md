@@ -2,6 +2,14 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-22 - A big file moves in several changes
+Tier: T1
+Context: A move to fresh keys (removing a person, a tidy-up, a copy after a restore) and a file made from a template send the whole file as one change, and `yOps` refuses one over ~11 MB of update (2026-12-05). A 200,000-formula import is 24 MB, so it could do none of these.
+Decision: `fileOps` (`yOps.js`) sends a whole file as one change while it fits, else as pieces of 4 MB (`splitUpdate.js`): ordinary Yjs updates cut between structs and ordered so that each needs only the ones before it, the delete set in the last. The new copy is written without loading it, and the old one is let go once it has moved: on a phone with 2 GB (512 MB for the worklet) two loaded copies of a 160,000-cell sheet ran out of memory. While a move runs, the file list does not load files it finds and an open editor is not told to read the old file again. The pieces share `at` and `start`, and version history joins them into one start.
+Alternatives: a lower import cap (does not help files that grow); replaying the old file's edits (brings back the history a tidy-up drops).
+Compat: No change to ops or stored values. Older builds apply the pieces as normal edits; their version history shows one start per piece.
+Rollback: Revert the PR. Files already moved stay as they are.
+
 ## 2026-12-22 - Your own fonts in documents, sheets and slides
 Tier: T2
 Context: A user asked to add TTF fonts, PDFs included (proposals/2026-12-22-custom-fonts.md, PR #362, all recommended answers).
