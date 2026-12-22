@@ -93,7 +93,7 @@ async function shellMethod (method, args) {
     // A picture file for a document (args.images), a font (args.fonts; the
     // systems disagree on a font's type) or a file to import.
     const res = await DocumentPicker.getDocumentAsync({
-      type: args && args.images ? ['image/*'] : args && args.fonts ? ['*/*'] : ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.oasis.opendocument.spreadsheet', 'text/csv', 'text/comma-separated-values', 'text/tab-separated-values', 'application/json', 'text/json', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.oasis.opendocument.text', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.oasis.opendocument.presentation', 'text/markdown', 'text/x-markdown', 'text/plain', 'text/html', 'application/pdf', 'image/*', 'application/octet-stream'],
+      type: args && args.images ? ['image/*'] : args && args.fonts ? ['*/*'] : ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.oasis.opendocument.spreadsheet', 'text/csv', 'text/comma-separated-values', 'text/tab-separated-values', 'application/json', 'text/json', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.oasis.opendocument.text', 'application/epub+zip', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.oasis.opendocument.presentation', 'text/markdown', 'text/x-markdown', 'text/plain', 'text/html', 'application/pdf', 'image/*', 'application/octet-stream'],
       copyToCacheDirectory: true
     })
     if (res.canceled || !res.assets || !res.assets[0]) return { canceled: true }

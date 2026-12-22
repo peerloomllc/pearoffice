@@ -33,8 +33,8 @@ import { Menu, menuItems } from './Menu.jsx'
 applyTheme()
 applyToolbar()
 
-// Import a file: .xlsx, .ods, .csv, .tsv or .json make a sheet; .docx, .odt, .md, .txt
-// or .html a document; .pptx or .odp a slide deck; a PDF or picture is kept
+// Import a file: .xlsx, .ods, .csv, .tsv or .json make a sheet; .docx, .odt, .epub, .md,
+// .txt or .html a document; .pptx or .odp a slide deck; a PDF or picture is kept
 // as it is (proposals/2026-10-29-pdf-and-picture-files.md). A file input on
 // desktop; on phones a choice of the shell's file picker or photo picker.
 // onImported gets the new file's id and the import's result.
@@ -69,7 +69,7 @@ function ImportButton ({ className, onImported, onError }) {
       <FileArrowUp size={16} /> Import a file
       <input
         type='file'
-        accept={'.xlsx,.ods,.csv,.tsv,.json,.docx,.odt,.md,.markdown,.txt,.html,.htm,.pptx,.odp,' + MEDIA_ACCEPT}
+        accept={'.xlsx,.ods,.csv,.tsv,.json,.docx,.odt,.epub,.md,.markdown,.txt,.html,.htm,.pptx,.odp,' + MEDIA_ACCEPT}
         hidden
         onChange={async (e) => {
           const file = e.target.files && e.target.files[0]

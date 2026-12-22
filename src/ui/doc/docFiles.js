@@ -29,6 +29,7 @@ import { toOdt, odtToHtml } from './odt.js'
 import { fontsIn, nameFonts } from '../../shared/fonts.js'
 import { embedFonts, usedFonts } from '../fileFonts.js'
 import { toEpub, EPUB } from './epub.js'
+import { epubToHtml, NOT_EPUB } from './epubImport.js'
 import { commentStart, commentEnd, commentAnchors, withoutComments, authorOf } from './commentMarks.js'
 import { threadsIn } from '../../shared/comments.js'
 import { PAGE_SIZES, MARGIN_MM, pageSizeOf } from './pageLayout.js'
@@ -37,7 +38,7 @@ import * as fflate from 'fflate'
 const FIELD = 'body' // src/doc/docModel.js
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
-export const isDocFile = (name) => /\.(docx|odt|md|markdown|txt|html?)$/i.test(String(name || ''))
+export const isDocFile = (name) => /\.(docx|odt|epub|md|markdown|txt|html?)$/i.test(String(name || ''))
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -78,6 +79,7 @@ function tidy (html, styles, paste = false) {
   // or another app (proposals/2026-10-26-document-chips.md).
   for (const el of [...body.querySelectorAll('[data-chip]')]) el.removeAttribute('data-chip')
   const pictures = []
+  const refs = new Map() // src -> ref
   const kept = new Set()
   if (!paste) {
     for (const pic of [...body.querySelectorAll('picture')]) {
@@ -87,8 +89,11 @@ function tidy (html, styles, paste = false) {
     for (const img of [...body.querySelectorAll('img')]) {
       const m = DATA_PICTURE.exec(img.getAttribute('src') || '')
       if (!m) continue
-      const ref = 'pending:' + pictures.length
-      pictures.push({ ref, mime: m[1].toLowerCase().replace('jpg', 'jpeg'), data: m[2].replace(/\s/g, '') })
+      // The same picture again (an e-book's ornaments) is stored once.
+      const src = img.getAttribute('src')
+      const ref = refs.get(src) || 'pending:' + pictures.length
+      if (!refs.has(src)) pictures.push({ ref, mime: m[1].toLowerCase().replace('jpg', 'jpeg'), data: m[2].replace(/\s/g, '') })
+      refs.set(src, ref)
       const next = doc.createElement('img')
       next.setAttribute('data-ref', ref)
       if (img.getAttribute('alt')) next.setAttribute('alt', img.getAttribute('alt'))
@@ -1045,11 +1050,12 @@ export function textToJson (text) {
 // dropped when some of its content had no place in a document; pictures are
 // the ones it carried, [{ ref: 'pending:<n>', mime, data (base64) }], each an
 // image node in the JSON; comments those of a .docx or .odt
-// (commentsFromMarkers), whose text has the comment mark.
+// (commentsFromMarkers), whose text has the comment mark; title an e-book's own.
 export async function fileToJson (name, bytes) {
   const ext = (/\.([^.]+)$/.exec(String(name || '')) || [])[1].toLowerCase()
   if (ext === 'txt') return { json: textToJson(new TextDecoder().decode(bytes)), dropped: false, pictures: [], comments: [] }
   let html
+  let title = ''
   let styles = null
   let found = []
   if (ext === 'docx') {
@@ -1078,6 +1084,9 @@ export async function fileToJson (name, bytes) {
     const c = commentsFromMarkers(htmlToJson(t.html), odt.comments || [])
     eachNode(c.json, (n) => { if (n.type === 'text') n.text = n.text.replace(/\u00a0/g, ' ') })
     return { json: c.json, dropped: t.dropped || odt.dropped, pictures: t.pictures, comments: c.comments }
+  } else if (ext === 'epub') {
+    await checkZip(bytes, NOT_EPUB)
+    ;({ html, title } = epubToHtml(bytes))
   } else if (ext === 'md' || ext === 'markdown') {
     html = marked.parse(new TextDecoder().decode(bytes).replace(/^\ufeff/, ''), { gfm: true, async: false })
   } else {
@@ -1085,7 +1094,7 @@ export async function fileToJson (name, bytes) {
   }
   const t = tidy(html, styles)
   const c = commentsFromMarkers(htmlToJson(ext === 'docx' ? splitColumns(splitBreaks(t.html)) : t.html), found)
-  return { json: c.json, dropped: t.dropped, pictures: t.pictures, comments: c.comments }
+  return { json: c.json, dropped: t.dropped, pictures: t.pictures, comments: c.comments, title }
 }
 
 // Every node in the JSON, depth first.
@@ -1139,7 +1148,7 @@ export function docToJson (ydoc) {
 // Each picture is shrunk as an inserted one is (`prepare`), then stored once
 // the document exists; one that cannot be used is left out.
 export async function importDocument (bytes, name, { prepare = (b, mime) => preparePicture(new Blob([b], { type: mime }), mime) } = {}) {
-  const { json, dropped, pictures, comments } = await fileToJson(name, bytes)
+  const { json, dropped, pictures, comments, title: own } = await fileToJson(name, bytes)
   const ready = new Map()
   let lost = false
   for (const p of pictures) {
@@ -1151,7 +1160,7 @@ export async function importDocument (bytes, name, { prepare = (b, mime) => prep
     const p = ready.get(n.attrs.ref)
     n.attrs = { ...n.attrs, mime: p.mime, w: p.w, h: p.h }
   })
-  const title = String(name || '').replace(/\.[^.]+$/, '') || 'Imported document'
+  const title = own || String(name || '').replace(/\.[^.]+$/, '') || 'Imported document'
   const r = await call('doc:import', { title, update: toB64(jsonToUpdate(body, comments)) })
   for (const [ref, p] of ready) {
     try { await call('doc:addPicture', { sheetId: r.sheetId, bytes: toB64(p.bytes), mime: p.mime, width: p.w, height: p.h, replace: ref }) } catch { lost = true }
