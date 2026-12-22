@@ -217,8 +217,27 @@ module.exports = async function docs (t) {
     const has = (f, text) => !!zip['OEBPS/' + f] && fflate.strFromU8(zip['OEBPS/' + f]).includes(text)
     if (!(has('content.xhtml', 'Tent') && has('nav.xhtml', 'Imported heading') && Object.keys(zip).filter((k) => k.startsWith('OEBPS/images/')).length === 1)) throw new Error('epub export: ' + Object.keys(zip).join())
   }
+  // Opened again as a document (epubImport.js), under the book's own title.
+  if (fflate) {
+    const zip = fflate.unzipSync(new Uint8Array(epub))
+    zip['OEBPS/content.opf'] = fflate.strToU8(fflate.strFromU8(zip['OEBPS/content.opf']).replace('Smoke import', 'A book'))
+    await js(`(() => {
+      const bytes = Uint8Array.from(atob(${JSON.stringify(Buffer.from(fflate.zipSync(zip)).toString('base64'))}), (c) => c.charCodeAt(0))
+      const dt = new DataTransfer()
+      dt.items.add(new File([bytes], 'file123.epub'))
+      const input = document.querySelector('.import input[type=file]')
+      input.files = dt.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })()`)
+    await waitFor('epub open', "document.querySelector('.toolbar .title').value === 'A book' && (document.querySelector('.doc-body h1') || {}).textContent === 'Imported heading'")
+    await waitFor('epub content', "document.querySelectorAll('.doc-body li[data-checked=\"true\"]').length === 1 && (document.querySelector('.doc-body p strong') || {}).textContent === 'bold'")
+    await waitFor('epub picture shown', "(() => { const i = document.querySelector('.doc-body .doc-picture-frame img'); return !!i && !i.hidden && i.complete && i.naturalWidth > 0 })()")
+    await js("document.querySelector('.sheet-link.all-files').click()")
+    await js("[...document.querySelectorAll('.file-card')].find((c) => c.querySelector('.file-title').textContent === 'Smoke import').click()")
+    await waitFor('back from the book', "document.querySelector('.toolbar .title').value === 'Smoke import' && document.querySelectorAll('.doc-body .doc-picture-frame').length === 1")
+  }
   result.docEpub = true
-  step('document as .epub')
+  step('document as .epub and back')
 
   // OpenDocument (src/ui/doc/odt.js): saved as .odt with its picture, then
   // that file imported back as a new document.
