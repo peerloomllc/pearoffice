@@ -205,6 +205,9 @@ Code that works for any kind of file sits apart from each editor's own
   every referenced picture; `seeding.js` registers the cores with the
   file's seeders, referrer the base key; moves copy the live ones under
   the new key; proposals/2026-10-06-document-images.md),
+  `wake.js` (rebuilds the connections after a pause on phones),
+  `iosSleep.js` (iPhones: closes them 10 s after the app is left and idles,
+  so iOS lets the app sleep instead of ending it),
   `sheets.js` (live documents).
 - Charts (proposals/2026-10-04-charts.md): `src/sheet/charts.js` (data
   ranges, series, first guess), stored per tab in the root map

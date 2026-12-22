@@ -23,6 +23,7 @@ const { createDevices } = require('./devices')
 const { createPresence } = require('./presence')
 const { createRediscover } = require('./rediscover')
 const { createWake } = require('./wake')
+const { sleepWithApp } = require('./iosSleep')
 const { createPictures } = require('./pictures')
 const { createOwnDevices } = require('./ownDevices')
 const { createKeyringSync } = require('./keyringSync')
@@ -456,7 +457,11 @@ function createSheetEngine (opts = {}) {
   const wake = createWake({ getSwarm: () => engine.swarm, log })
   if (typeof Bare !== 'undefined' && Bare.on) {
     Bare.on('suspend', () => wake.suspended())
-    Bare.on('resume', () => { wake.resumed().catch(() => {}) })
+    const resumed = () => { wake.resumed().catch(() => {}) }
+    // An iPhone closes them itself while away (iosSleep.js), so only a short
+    // trip leaves something to rebuild.
+    if (Bare.platform === 'ios') sleepWithApp(Bare, () => engine.swarm, { onShortTrip: resumed, log })
+    else Bare.on('resume', resumed)
   }
   engine.wake = wake
   engine.sheets = sheets
