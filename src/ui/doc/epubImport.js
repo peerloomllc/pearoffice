@@ -23,7 +23,7 @@ function textOf (bytes) {
   try { return new TextDecoder(said ? said[1] : 'utf-8').decode(bytes) } catch { return new TextDecoder().decode(bytes) }
 }
 
-const parseXml = (bytes) => new window.DOMParser().parseFromString(textOf(bytes).replace(/^\ufeff/, ''), 'application/xml')
+const parseXml = (bytes) => new window.DOMParser().parseFromString(textOf(bytes).replace(/^\ufeff?\s*(<\?xml[^>]*\?>)?\s*/, ''), 'application/xml')
 // Elements by name, whatever prefix the book gives them.
 const named = (doc, name) => [...doc.getElementsByTagName('*')].filter((el) => el.nodeName.replace(/^.*:/, '') === name)
 
@@ -142,6 +142,16 @@ export function epubToHtml (bytes) {
     for (const a of [...body.querySelectorAll('a')]) if (!/^\s*(https?:|mailto:)/i.test(a.getAttribute('href') || '')) a.replaceWith(...a.childNodes)
     // A paragraph around only a picture would leave an empty line.
     for (const p of [...body.querySelectorAll('p')]) if (!p.textContent.trim() && p.querySelector('img')) p.replaceWith(...p.childNodes)
+    // A picture in a heading goes above it: a heading holds only text here.
+    for (const img of [...body.querySelectorAll('h1 img, h2 img, h3 img, h4 img, h5 img, h6 img')]) img.closest('h1, h2, h3, h4, h5, h6').before(img)
+    // Blank lines books use for space: at either end of a heading or paragraph,
+    // and paragraphs with nothing else in them.
+    const blank = (n) => n && n.nodeName !== 'IMG' && !n.textContent.trim() && !(n.querySelector && n.querySelector('img'))
+    for (const el of [...body.querySelectorAll('h1, h2, h3, h4, h5, h6, p')]) {
+      while (blank(el.firstChild)) el.firstChild.remove()
+      while (blank(el.lastChild)) el.lastChild.remove()
+      if (!el.textContent.trim() && !el.querySelector('img') && !el.closest('li, td, th')) el.remove()
+    }
     // PearOffice's own e-books (epub.js): the tick is text there and sizes are
     // relative.
     for (const tick of [...body.querySelectorAll('li[data-type="taskItem"] > span:first-child')]) tick.remove()
@@ -149,8 +159,9 @@ export function epubToHtml (bytes) {
     // Names that mean something else to tidy.
     for (const el of [...body.querySelectorAll('[class], [id], [data-picture-group]')]) for (const a of ['class', 'id', 'data-picture-group']) el.removeAttribute(a)
     if (!body.textContent.trim() && !body.querySelector('img')) continue
-    // A chapter that starts with a heading starts a page.
-    const first = body.querySelector('h1, h2, h3, p, img, table, ul, ol, blockquote')
+    // A chapter that starts with a heading, or pictures above one, starts a page.
+    let first = body.querySelector('h1, h2, h3, p, img, table, ul, ol, blockquote')
+    while (first && first.tagName === 'IMG') first = first.nextElementSibling
     if (html && first && /^H[123]$/.test(first.tagName)) html += '<div data-page-break=""></div>'
     html += body.innerHTML
   }

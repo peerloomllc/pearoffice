@@ -48,8 +48,8 @@ test('a book comes in as chapters in reading order, with its looks and pictures'
   const bytes = book([
     '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image width="1" height="1" xlink:href="../pics/my%20cover.png"/></svg>',
     '<section><h1 class="chapter-title" id="footnote-9"><a id="p1"/>One</h1><p class="i">All slanted</p><p>Some <span class="it">slanted</span>, <span class="b">strong</span> and noted<a class="up" href="c2.xhtml#n1">1</a>. <a href="https://example.com/">Web</a></p><div class="mid"><p>***</p></div><p><img src="../pics/my cover.png" alt="Again"/></p></section>',
-    '<h2>Two</h2><ul><li>First</li><li>Second</li></ul><img src="https://example.com/x.png"/>',
-    '<p>Goes on.</p>'
+    '<h2><a id="x"/><img src="../pics/my cover.png" alt=""/><br/><br/>Two</h2><ul><li>First</li><li>Second</li></ul><img src="https://example.com/x.png"/>',
+    '<p><br/></p><p>\u00a0</p><p><br/> Goes<br/>on.</p>'
   ])
   const r = await f.fileToJson('ugly_name.epub', bytes)
   assert.equal(r.title, 'A & B')
@@ -57,7 +57,7 @@ test('a book comes in as chapters in reading order, with its looks and pictures'
   assert.equal(r.dropped, true) // the picture at a web address
   assert.deepEqual(outline(r.json), [
     'image:pending:0', 'pageBreak', 'heading1:One', 'paragraph:*All slanted*', 'paragraph:Some *slanted*, _strong_ and noted^1^. ~Web~', 'paragraph|:***', 'image:pending:0',
-    'pageBreak', 'heading2:Two', 'paragraph:First', 'paragraph:Second', 'paragraph:Goes on.'
+    'pageBreak', 'image:pending:0', 'heading2:Two', 'paragraph:First', 'paragraph:Second', 'paragraph:Goeson.'
   ])
 })
 
