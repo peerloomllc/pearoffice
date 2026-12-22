@@ -416,6 +416,11 @@ button, input, select { font: inherit; color: inherit; }
 
 .link-button { background: none; border: 0; color: var(--pear-dark); cursor: pointer; padding: 2px 4px; text-decoration: underline; }
 
+.whats-new-list { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.whats-new-list ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; line-height: 1.45; }
+.whats-new-list h4 { margin: 8px 0 0; font-size: 15px; text-align: center; }
+.whats-new-version { display: flex; flex-direction: column; gap: 10px; }
+.whats-new > header, .whats-new > .wide { flex: none; }
 .panel-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.28); display: flex; align-items: flex-start; justify-content: center; padding-top: 10vh; z-index: 20; }
 .panel { background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 18px 50px rgb(0 0 0 / 0.25); width: min(520px, calc(100vw - 32px)); padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px; max-height: 80vh; overflow-y: auto; }
 .panel header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

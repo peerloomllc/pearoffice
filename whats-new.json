@@ -1,0 +1,120 @@
+[
+  {
+    "version": "1.1.18",
+    "sections": [
+      {
+        "title": "New features",
+        "items": [
+          "Resize columns and rows on your phone: tap a column letter or row number, then drag the round handle on its edge.",
+          "Quick buttons in the bottom corner of a sheet on your phone: pick a date or a time for any cell, or switch to the number keypad with the 123 / ABC button. They stay above the keyboard while you type.",
+          "Native app for Apple silicon Macs (M1 and newer). It no longer needs to run the Intel version."
+        ]
+      },
+      {
+        "title": "Bug fixes",
+        "items": [
+          "On iPhone, the date and time pickers in sheets now open.",
+          "On phones, tapping a row number now reliably selects the row.",
+          "Picking a date for a cell that holds an ordinary number no longer suggests a date centuries away."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.1.17",
+    "sections": [
+      {
+        "title": "New features",
+        "items": [
+          "**Paste formatted Markdown into documents:** Pasting plain Markdown text into a document now turns headings, lists, checklists, quotes, tables, bold text and links into formatted content automatically. Use Shift+Paste when you want to keep the raw text.",
+          "**More spreadsheet number and date formats:** The format menu now includes Plain text, whole numbers, scientific notation, more date styles (such as 29-Feb-2024 and February 29, 2024) and more time and date-time options."
+        ]
+      },
+      {
+        "title": "Bug fixes",
+        "items": [
+          "**Dates and formatted numbers in spreadsheets:** Typing or pasting dates (like 11-10-2005 or 11-Oct-2005), times, percentages, currency or numbers with commas now stores them as real dates and numbers so changing cell formats works right away.",
+          "**Moving the desktop data folder:** Moving your PearOffice data folder to a new location now opens cleanly after restarting."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.1.16",
+    "sections": [
+      {
+        "title": "New features",
+        "items": [
+          "**Bottom toolbar option**: Choose Top or Bottom for editor toolbars in Settings > Appearance, working across spreadsheets, documents and slides. Menus and colour palettes open upward automatically when the toolbar is at the bottom.",
+          "**Date and time pickers in spreadsheets**: Selecting any date cell shows a calendar button and selecting any time cell shows a clock button so you can pick a date or time without typing. A 14:30 time format is also available in the Number format menu."
+        ]
+      },
+      {
+        "title": "Improvements",
+        "items": [
+          "**Easier number keypad on phones**: The number keypad button now sits right in the spreadsheet formula bar so it is always visible when you select a cell. Tapping it opens the number keypad right away, and tapping it while typing switches between numbers and letters."
+        ]
+      },
+      {
+        "title": "Bug fixes",
+        "items": [
+          "**Android colour palettes**: Fixed spreadsheet text and fill colour palettes being hidden on phones when the toolbar scrolls sideways.",
+          "**Desktop update banner**: PearOffice no longer shows an update banner when a release does not have a download for your computer."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.1.15",
+    "sections": [
+      {
+        "title": "New features",
+        "items": [
+          "**Instant editing on linked devices through a seeder:** When you create a new file on one of your devices and close it, your other already-linked devices can now edit that file as soon as it arrives from your seeder without needing the first device to come back online."
+        ]
+      },
+      {
+        "title": "Spreadsheets",
+        "items": [
+          "Fixed an issue where opening **Alignment** or **Borders** could also display the colour palette and show a \"bad value for align\" error.",
+          "Fixed editing cells, date pickers and dropdown menus inside frozen rows while scrolled down.",
+          "Fixed **Find and Replace** keeping stale search results when switching from Find to Replace.",
+          "Fixed renaming a named range with an invalid cell range getting stuck when you correct the range and save again.",
+          "Fixed downloading an incomplete chart saving a broken SVG file instead of reporting an error.",
+          "Prevented viewers from triggering Add Tab, Undo or Redo in read-only sheets.",
+          "Fixed rapid edits or formatting shortcuts occasionally flashing back to an earlier view."
+        ]
+      },
+      {
+        "title": "Documents, Tabs and Windows",
+        "items": [
+          "Fixed opening a **PDF or picture in a new desktop window** showing \"Update PearOffice to open this file.\"",
+          "Fixed **Close other tabs** only closing one tab when 3 or more tabs were open.",
+          "Fixed the mobile **Import a file** menu not dismissing when tapping outside.",
+          "Fixed the document picture link bar staying attached to the previous picture when clicking elsewhere.",
+          "Fixed standalone file windows losing track of their window position after a file tidies up or rotates keys."
+        ]
+      },
+      {
+        "title": "Sync and Reliability",
+        "items": [
+          "Desktop quit now waits for the sync engine to finish saving before closing, and moving your data folder stops the sync engine cleanly before restarting.",
+          "Closing PearOffice now tells collaborators right away that you have left the file.",
+          "Improved startup error handling on desktop and mobile and cleaned up cancelled device-linking sessions."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "1.1.14",
+    "sections": [
+      {
+        "title": "New features",
+        "items": [
+          "Spreadsheets suggest a value from the same column as you type. Press Enter to use it.",
+          "After typing across a row with Tab, Enter now takes you to the start of the next row."
+        ]
+      }
+    ]
+  }
+]

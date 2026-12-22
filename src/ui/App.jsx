@@ -24,6 +24,7 @@ import { DeleteFolderPanel, FolderNamePanel, MoveToFolderPanel, filesIn, useFold
 import { TagsPanel, TemplateTagsPanel, tagsOf, useTags } from './Tags.jsx'
 import { DeletePanel } from './DeletePanel.jsx'
 import { DonationReminder } from './About.jsx'
+import { WhatsNew, useWhatsNew } from './WhatsNew.jsx'
 import { Onboarding } from './Onboarding.jsx'
 import { CaretRight, CircleNotch, FileArrowUp, FolderSimple, GearSix, House, Info, LinkSimple, List, Plus, X } from '@phosphor-icons/react'
 import { PearMark } from './PearMark.jsx'
@@ -199,6 +200,10 @@ export function App () {
   const [portable, setPortable] = useState(false)
   // The first-run welcome and tour: null, or { tourOnly } while it is open.
   const [onboarding, setOnboarding] = useState(null)
+  // The notes to show after an update; whether this device was in use before
+  // this start tells an update from a new install.
+  const [usedBefore, setUsedBefore] = useState(null)
+  const [whatsNew, closeWhatsNew] = useWhatsNew(usedBefore)
   // After a restore from the recovery phrase: the identity is back, the
   // files are not, so a note says how to get them (app:welcomeBack).
   const [welcomeBack, setWelcomeBack] = useState(false)
@@ -407,7 +412,7 @@ export function App () {
       else if (id && list && list.some((x) => x.sheetId === id)) setCurrent(id)
     })
     loadMe()
-    call('app:onboarding').then((r) => { if (r && !r.done) setOnboarding({ tourOnly: false }) }).catch(() => {})
+    call('app:onboarding').then((r) => { if (r && !r.done) setOnboarding({ tourOnly: false }); if (r) setUsedBefore(!!r.done) }).catch(() => {})
     call('app:welcomeBack').then((r) => setWelcomeBack(!!(r && r.show))).catch(() => {})
     call('app:unlinkedNotice').then((r) => setUnlinkedNotice(!!(r && r.show))).catch(() => {})
     call('app:restoreStatus').then((r) => setRestore(r || null)).catch(() => {})
@@ -821,7 +826,9 @@ export function App () {
           startIn={typeof settings === 'object' ? settings : null}
         />
       )}
-      {donateNudge && <DonationReminder onClose={() => setDonateNudge(false)} onDonate={() => { setDonateNudge(false); setSettings({ mode: 'about', section: 'support' }) }} />}
+      {/* Not over anything else that is open: it waits. */}
+      {whatsNew && sheets && !onboarding && !settings && !devices && !seeder && !newFile && joining === null && !waitingJoin && !notYours && <WhatsNew sections={whatsNew} onClose={closeWhatsNew} />}
+      {donateNudge && !whatsNew && <DonationReminder onClose={() => setDonateNudge(false)} onDonate={() => { setDonateNudge(false); setSettings({ mode: 'about', section: 'support' }) }} />}
       {waitingJoin && sheets && sheets.find((x) => x.sheetId === waitingJoin && x.joining) && (
         <JoinProgress
           entry={sheets.find((x) => x.sheetId === waitingJoin)}

@@ -109,6 +109,13 @@ Code that works for any kind of file sits apart from each editor's own
   .ttf or .otf), `src/worklet/fontMethods.js` (`font:*`), `src/ui/fileFonts.js`
   (loading, and `embedFonts` for PDFs), `src/ui/FontSelect.jsx` (the menu and
   the Fonts panel).
+- The What's new pop-up after an update (`src/ui/WhatsNew.jsx`, also from
+  About): `whats-new.json` holds the last ten versions' notes, written by
+  `scripts/release.sh` in step 1b, before the builds; `src/ui/whatsNew.js`
+  decides what to show and is a copy of `../peerloom-release/whats-new/whatsNew.js`
+  (`copy.sh` there; never edit it here); the version seen is localDb
+  `whatsNewSeen`, not synced. Releases with only bug fixes wait for the next
+  (../proposals/2026-12-22-whats-new.md).
 - `src/media/` and `src/ui/media/` - PDFs and pictures as files
   (proposals/2026-10-29-pdf-and-picture-files.md): kinds `pdf` and
   `picture`, 25 MB at most, nothing else. `mediaModel.js` (`meta` and a
@@ -601,6 +608,10 @@ take five scenes: files, sheet, document, slides, sharing.
   file's tab closing and the tabs back after a reload (about 4 s;
   `PEAROFFICE_SMOKE_TABS_SHOT=<png>`). The smoke helpers' lookups skip
   hidden tabs (`desktop/smoke/common.js`), as a person would.
+  `whats-new` is the What's new pop-up: the newest notes once, not at the
+  next start, skipped versions together, Esc and every version from About
+  (about 5 s; `PEAROFFICE_SMOKE_WHATS_NEW_SHOT=<png>` saves it). The other
+  parts start with it seen.
   `app` is the shell: the New picker, theme, Seeder and Devices panels
   (Linked devices: this device's default name, renaming, kept after
   reopening and a reload; `PEAROFFICE_SMOKE_DEVICES_SHOT=<png>` saves the

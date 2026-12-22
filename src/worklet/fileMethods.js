@@ -367,6 +367,14 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
       return { done: false }
     },
     'app:onboarded': async (args, ctx) => { await ctx.localDb.put('onboarded', { at: Date.now() }); return { ok: true } },
+    // The What's new pop-up (src/ui/WhatsNew.jsx): the last version whose
+    // notes this device saw. Not synced.
+    'app:whatsNewSeen': async (args, ctx) => ({ seen: (await ctx.localDb.get('whatsNewSeen'))?.value?.version || null }),
+    'app:setWhatsNewSeen': async ({ version } = {}, ctx) => {
+      if (!/^\d+\.\d+\.\d+$/.test(String(version))) throw new Error('Not a version')
+      await ctx.localDb.put('whatsNewSeen', { version, at: Date.now() })
+      return { ok: true }
+    },
     // A note after a restore from the recovery phrase: the identity is back
     // but the files are not. Set before the restart, cleared when dismissed.
     'app:welcomeBack': async (args, ctx) => ({ show: !!(await ctx.localDb.get('welcomeBack')) }),
