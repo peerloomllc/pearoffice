@@ -8,6 +8,7 @@
 ## Improvements
 
   - **Large files on phones.** Tidying up a big file needs much less memory
+  - **iPhone.** PearOffice now goes to sleep when you leave it, so iOS no longer closes it after half a minute
 
 ## Bug Fixes
 
