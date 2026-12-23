@@ -205,6 +205,7 @@
         }
       ],
       "./plugins/with-android-debug-standalone",
+      "./plugins/with-android-no-dependency-list",
       "./plugins/with-android-release-signing",
       "./plugins/with-android-abis",
       "./plugins/with-gradle-jvmargs",
