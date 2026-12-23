@@ -10,7 +10,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 
-const fixture = (name) => fs.readFileSync(path.join(__dirname, '..', '..', 'test', 'fixtures', name))
+const fixture = (name) => fs.readFileSync(path.join(process.env.PEAROFFICE_SMOKE_ROOT, 'test', 'fixtures', name))
 
 module.exports = async function fontsPart (t) {
   const { js, step, waitFor, type, more, waitFile, dataDir, result, sleep, shot } = t

@@ -8,8 +8,8 @@ const path = require('node:path')
 
 module.exports = async function whatsNewPart (t) {
   const { js, wc, step, waitFor, key, sleep, result, shot } = t
-  const entries = require(path.join(__dirname, '..', '..', 'whats-new.json'))
-  const { version } = require(path.join(__dirname, '..', '..', 'package.json'))
+  const entries = require(path.join(process.env.PEAROFFICE_SMOKE_ROOT, 'whats-new.json'))
+  const { version } = require(path.join(process.env.PEAROFFICE_SMOKE_ROOT, 'package.json'))
   const ask = (method, args = {}) => js('window.pearoffice.call(' + JSON.stringify(method) + ', ' + JSON.stringify(args) + ')')
   const again = async () => {
     await new Promise((resolve) => { wc.once('did-finish-load', resolve); wc.reload() })
