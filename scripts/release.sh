@@ -829,6 +829,21 @@ if $PUBLISH_APP_STORE; then
   echo "==> App Store: $APP_VERSION"
   _vid=$(_asc_version_id "$APP_VERSION")
   if [ -z "$_vid" ]; then
+    # Apple allows one unfinished version at a time, so an earlier one that was never
+    # released blocks a new one. Rename it, as PearNote does.
+    _open=$(asc versions list --app "$ASC_APP_ID" --output json 2>/dev/null | python3 -c "
+import json, sys
+for x in json.load(sys.stdin)['data']:
+    a = x['attributes']
+    if (a.get('appVersionState') or a.get('appStoreState')) in ('PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'):
+        print(x['id'], a['versionString']); break" 2>/dev/null || echo "")
+    if [ -n "$_open" ]; then
+      echo "    Version ${_open#* } was never released; renaming it to $APP_VERSION."
+      asc versions update --version-id "${_open%% *}" --version "$APP_VERSION" >/dev/null || true
+      _vid=$(_asc_version_id "$APP_VERSION")
+    fi
+  fi
+  if [ -z "$_vid" ]; then
     _create_err=$(mktemp)
     _vid=$(asc versions create --app "$ASC_APP_ID" --version "$APP_VERSION" --platform IOS --output json 2>"$_create_err" \
       | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['id'])" 2>/dev/null || echo "")
