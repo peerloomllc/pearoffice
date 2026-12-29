@@ -15,9 +15,11 @@
 //
 // Pictures (proposals/2026-10-06-document-images.md): the owner copies every
 // picture still in the document into its picture core for the new file
-// (under the new key) and points the references there; a move waits until
-// the owner's device has them all. A follower does the same for pictures it
-// added offline, from its own old core.
+// (under the new key) and points the references there. A tidy-up waits until
+// the owner's device has them all; a removal goes ahead and leaves out what
+// does not arrive in time (pictures.js). A follower does the same for
+// pictures it added offline and for its own that were left out, from its old
+// core.
 //
 // Local records:
 //   moves:<oldSheetId>  { to: newSheetId | null, removed: bool, reason, carried, at }
@@ -27,7 +29,7 @@ const { defaultEncodeInvite } = require('@peerloom/core/engine')
 const model = require('../sheet/sheetModel')
 const m = require('./membership')
 const { fileOps } = require('./yOps')
-const { parseRef, hasPictures, missingLabel } = require('./pictures')
+const { parseRef, hasPictures, missingLabel, REMOVAL_WAIT_MS } = require('./pictures')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 const DEVICE_RESEND_MS = 3000
@@ -106,19 +108,20 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
 
   async function moveSheet (oldId, remaining, reason) {
     let newId
+    let leftOut
     writing++
     leaving.add(oldId)
-    try { newId = await move(oldId, remaining, reason) } catch (err) { leaving.delete(oldId); throw err } finally { writing-- }
+    try { ({ newId, leftOut } = await move(oldId, remaining, reason)) } catch (err) { leaving.delete(oldId); throw err } finally { writing-- }
     emit('sheet:moved', { from: oldId, to: newId, reason })
     log((reason === 'compact' ? 'tidied up ' : 'moved ') + oldId.slice(0, 8) + ' to ' + newId.slice(0, 8))
     if (getDeleting()) getDeleting().afterMove(oldId).catch(() => {})
-    return { sheetId: newId }
+    return { sheetId: newId, leftOut }
   }
 
   async function move (oldId, remaining, reason) {
     const old = await sheets.load(oldId)
     const title = model.title(old.guarded.doc)
-    const { newId, created } = await foundCopy(oldId, old, remaining, reason)
+    const { newId, created, leftOut } = await foundCopy(oldId, old, remaining, reason)
 
     // 4. Freeze the old sheet and hand each remaining person the new keys.
     const target = { sheetId: newId, groupKey: created.groupKey, encryptionKey: created.encryptionKey, bootstrap: created.bootstrap, name: title }
@@ -127,7 +130,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
     await engine.localDb.put('moves:' + oldId, { to: newId, removed: false, reason, carried: true, at: Date.now() })
     // Frozen now, and everything in it is in the new one.
     sheets.forget(oldId)
-    return newId
+    return { newId, leftOut }
   }
 
   // Steps 1 to 3 of a move: a new file founded by this device with the old
@@ -136,9 +139,10 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
     const me = hex(engine.identity.publicKey)
     const title = model.title(old.guarded.doc)
     const pictures = hasPictures(old.guarded.doc) ? getPictures() : null
+    let missing = []
     if (pictures) {
-      const missing = await pictures.ensureAll(oldId, old.guarded.doc)
-      if (missing.length) {
+      missing = await pictures.ensureAll(oldId, old.guarded.doc, reason === 'remove' ? { within: REMOVAL_WAIT_MS } : {})
+      if (missing.length && reason !== 'remove') {
         const n = missing.length
         const alts = missing.map((x) => x.alt).filter(Boolean).join(', ')
         throw new Error(missingLabel(missing, 'file') + ' not on this device yet' + (alts ? ' (' + alts + ')' : '') + '. Try again once ' + (n === 1 ? 'it has' : 'they have') + ' arrived.')
@@ -160,7 +164,8 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
       const scratch = model.createDoc()
       try {
         model.applyUpdate(scratch, state)
-        if (await pictures.rehome(oldId, newId, scratch)) state = model.encodeState(scratch)
+        if (missing.length) pictures.leaveOut(scratch, missing.map((x) => x.ref))
+        if (await pictures.rehome(oldId, newId, scratch) || missing.length) state = model.encodeState(scratch)
       } finally { scratch.destroy() }
     }
     const ownerRec = remaining.find((x) => x.identity === me)
@@ -180,7 +185,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
       await engine.append(newId, m.seederOp({ sheetId: newId, identity: engine.identity, seederKey }))
     }
     if (getJoin()) getJoin().addSheet(newId)
-    return { newId, created }
+    return { newId, created, leftOut: missing.map(({ alt, font }) => ({ alt, font })) }
   }
 
   // After a restore from the phrase (restoring.js): a file nobody else can
@@ -306,6 +311,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
       if (pictures && hasPictures(scratch)) {
         const mine = await pictures.ownKey(oldId)
         await pictures.rehome(oldId, newId, scratch, (ref) => parseRef(ref).key === mine)
+        await pictures.rehome(oldId, newId, scratch, (ref) => parseRef(ref).key === mine, { gone: true })
       }
       const update = model.missingFrom(scratch, into.guarded.doc)
       scratch.destroy()

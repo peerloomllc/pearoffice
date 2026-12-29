@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { call, on } from './bridge.js'
+import { keepKinds } from './EngineStopped.jsx'
 import { AppMissing } from './AppMissing.jsx'
 import { readPref, writePref } from './prefs.js'
 import { SheetView } from './sheet/SheetView.jsx'
@@ -297,7 +298,7 @@ export function App () {
     const seq = ++listSeq.current
     try {
       const list = await call('sheet:list')
-      if (seq === listSeq.current) setSheets(list)
+      if (seq === listSeq.current) setSheets((before) => keepKinds(before, list))
       call('app:me').then((me) => setNudge(!!me.phraseNudge)).catch(() => {})
       return list
     } catch (err) {
@@ -439,7 +440,7 @@ export function App () {
       }),
       on('app:unlinked', () => { window.__pearRestarting = true }),
       on('restore:changed', (r) => { setRestore(r); refresh() }),
-      on('worklet:exit', () => setError('The sync engine stopped. Restart PearOffice.')),
+      on('engine:state', ({ state }) => { if (state === 'running') refresh() }), // it started again (EngineStopped.jsx)
       on('join:progress', refresh),
       on('sheet:joined', async ({ sheetId, fromOtherDevice, title }) => {
         const list = await refresh()

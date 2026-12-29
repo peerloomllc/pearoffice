@@ -7,6 +7,8 @@ import { Avatar, shrinkPicture } from './Avatar.jsx'
 import { KINDS } from './Files.jsx'
 import { PhraseInput } from './PhraseInput.jsx'
 import { ScanButton } from './Qr.jsx'
+import { START_WITH } from './Copied.jsx'
+import { readPref, writePref } from './prefs.js'
 import { CANCELLED, cancelLink, linkDevice, phraseWordCount, plainError, restorePhrase } from './takeIdentity.js'
 
 // The first-run welcome, your name and a short tour of what is different
@@ -83,7 +85,12 @@ const START = { id: 'start', Icon: RocketLaunch, title: 'You are all set', text:
 export function Onboarding ({ tourOnly = false, hidden = false, me, onMe, onPhrase, onNew, onJoin, importButton, onDone, onError }) {
   // 'welcome', 'name', then 0..CARDS.length (the last is the start card).
   // From the welcome, 'have' leads to 'link' or 'restore'.
-  const [step, setStep] = useState(tourOnly ? 0 : 'welcome')
+  const [step, setStep] = useState(() => {
+    if (tourOnly) return 0
+    const first = readPref(START_WITH) === 'restore' ? 'restore' : 'welcome'
+    writePref(START_WITH, '')
+    return first
+  })
   const [linkText, setLinkText] = useState('')
   const [phraseText, setPhraseText] = useState('')
   const [waiting, setWaiting] = useState(false) // linking, or restoring

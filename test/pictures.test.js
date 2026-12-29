@@ -360,6 +360,88 @@ test('pictures added offline: carried by a follower and by two writers apart', a
   })
 })
 
+// The removed person's picture never arrived, and neither did Away's: it was
+// added with no connection to the owner.
+test('removing someone goes ahead without pictures that never arrived', async (t) => {
+  const ctx = setup(t)
+  await ctx.start()
+  const owner = await ctx.device('Owner')
+  const gone = await ctx.device('Gone')
+  const awayDir = tmpDir()
+  let away = await ctx.device('Away', awayDir)
+  const { sheetId: oldId } = await call(owner, 'doc:create', { title: 'Plans' })
+  await ctx.join(owner, gone, oldId, 'editor')
+  await ctx.join(owner, away, oldId, 'editor')
+  const here = pictureBytes(60 * 1024, 61)
+  await addPicture(owner, oldId, here)
+
+  // Away's document reaches the owner, its picture does not: the reference
+  // is put in the owner's copy as it would arrive.
+  await waitFor('away has the document', async () => (await refsOn(away, oldId)).includes(hashOf(here)))
+  await away.swarm.destroy()
+  const late = pictureBytes(70 * 1024, 71)
+  const pic = await addPicture(away, oldId, late)
+  await away.close()
+  const madeUp = Array.from({ length: 30 }, (_, i) => hashOf(b4a.from('core ' + (i % 3))) + ':' + i + '.1.0.1000')
+  await edit(owner, oldId, (body, doc) => {
+    body.push([imageNode({ ref: pic.ref, hash: pic.hash, mime: 'image/jpeg', w: 400, h: 300, alt: 'Late one' })])
+    body.push(madeUp.map((ref) => imageNode({ ref, hash: hashOf(b4a.from(ref)), mime: 'image/jpeg', w: 1, h: 1 })))
+    doc.getMap('fonts').set('f1a2b3c4d5e6f7a8-400', { family: 'Lost Sans', weight: 400, italic: false, ref: madeUp[0], hash: hashOf(b4a.from('font')), size: 1000 })
+  })
+
+  // A tidy-up still waits, and refuses. Run beside the removal: both take 20 s.
+  const { sheetId: other } = await call(owner, 'doc:create', { title: 'Other' })
+  await edit(owner, other, (body) => body.push([imageNode({ ref: madeUp[0], hash: hashOf(b4a.from('one')), mime: 'image/jpeg', w: 1, h: 1 })]))
+  const refused = assert.rejects(call(owner, 'file:compact', { sheetId: other }), /not on this device yet/)
+
+  // A deck, with the same two people and a picture that is nowhere.
+  const { sheetId: deckId } = await call(owner, 'slides:create', { title: 'Deck' })
+  await ctx.join(owner, gone, deckId, 'editor')
+  await deckEdit(owner, deckId, (doc) => slidesModel.addPicture(doc, slidesModel.addSlide(doc, { layout: 'blank' }), { ref: madeUp[1], hash: hashOf(b4a.from('deck')), mime: 'image/jpeg', w: 8, h: 6, alt: 'On a slide' }))
+  const deckMove = call(owner, 'sheet:removeMember', { sheetId: deckId, identity: hex(gone.identity.publicKey) })
+
+  let newId = null
+  await t.test('the removal goes ahead and says what is missing', async () => {
+    const started = Date.now()
+    const r = await call(owner, 'sheet:removeMember', { sheetId: oldId, identity: hex(gone.identity.publicKey) })
+    assert.equal(Date.now() - started < 30000, true, (Date.now() - started) + ' ms')
+    newId = r.sheetId
+    assert.equal(r.leftOut.filter((x) => !x.font).length, 31)
+    assert.equal(r.leftOut.some((x) => x.alt === 'Late one'), true)
+    const refs = (await refsOn(owner, newId)).split(',')
+    assert.equal(refs.length, 32)
+    assert.equal(refs.filter((x) => x.startsWith('gone:')).length, 31)
+    const kept = refs.find((x) => !x.startsWith('gone:')).split('#')[0]
+    assert.equal(await pictureHash(owner, newId, kept), hashOf(here))
+    await assert.rejects(call(owner, 'doc:picture', { sheetId: newId, ref: 'gone:' + pic.ref }), /not available yet/)
+    assert.equal(r.leftOut.filter((x) => x.font).length, 1)
+  })
+  await t.test('a tidy-up still refuses', () => refused)
+  await t.test('a deck goes ahead too', async () => {
+    const r = await deckMove
+    assert.equal(r.leftOut.map((x) => x.alt).join(), 'On a slide')
+    assert.equal(await deckRefs(owner, r.sheetId), 'gone:' + madeUp[1] + '#' + hashOf(b4a.from('deck')))
+  })
+  await t.test('the font shows as not available', async () => {
+    await assert.rejects(call(owner, 'font:get', { sheetId: newId, key: 'f1a2b3c4d5e6f7a8-400' }), /not available yet/)
+  })
+
+  await t.test('the person who added one brings it back', async () => {
+    away = await ctx.device('Away', awayDir)
+    await waitFor('the owner has it', async () => (await refsOn(owner, newId)).split(',').some((x) => !x.startsWith('gone:') && x.endsWith(hashOf(late))), { timeout: 60000 })
+    const ref = (await refsOn(owner, newId)).split(',').find((x) => x.endsWith(hashOf(late))).split('#')[0]
+    assert.equal(await pictureHash(owner, newId, ref), hashOf(late))
+    assert.equal((await refsOn(owner, newId)).split(',').filter((x) => x.startsWith('gone:')).length, 30)
+  })
+
+  await t.test('what was left out does not hold up a tidy-up', async () => {
+    const { sheetId } = await call(owner, 'file:compact', { sheetId: newId })
+    const refs = (await refsOn(owner, sheetId)).split(',')
+    assert.equal(refs.filter((x) => x.startsWith('gone:')).length, 30)
+    assert.equal(refs.some((x) => !x.startsWith('gone:') && x.endsWith(hashOf(late))), true)
+  })
+})
+
 test('pictures: references to other cores are bounded and fail cleanly', async (t) => {
   const ctx = setup(t)
   await ctx.start()

@@ -12,6 +12,7 @@ import { NodeSelection } from '@tiptap/pm/state'
 import { DOMParser as PMDOMParser } from '@tiptap/pm/model'
 import { yCursorPlugin, ySyncPluginKey, absolutePositionToRelativePosition } from '@tiptap/y-tiptap'
 import { call, on } from '../bridge.js'
+import { useEngineRuns, useResend } from '../EngineStopped.jsx'
 import { useOnScreen } from '../tabs.jsx'
 import { FileBar, useMembers } from '../FileBar.jsx'
 import { colourFor } from '../Avatar.jsx'
@@ -185,11 +186,12 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
 
   // On screen: the worklet looks again for the document's other devices
   // while nobody is connected (src/worklet/rediscover.js).
+  const runs = useEngineRuns()
   const onScreen = useOnScreen() // the page is visible and this file's tab is shown (tabs.jsx)
   useEffect(() => {
     call('file:visible', { sheetId, visible: onScreen }).catch(() => {})
     return () => { call('file:visible', { sheetId, visible: false }).catch(() => {}) }
-  }, [sheetId, onScreen])
+  }, [sheetId, onScreen, runs])
 
   // Who else has this document open, and their text cursor
   // (proposals/2026-10-06-documents.md, Presence). As in a sheet, Settings can
@@ -213,7 +215,7 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
       cursorRef.current = null
       call('sheet:presence', { sheetId, open: false }).catch(() => {})
     }
-  }, [sheetId])
+  }, [sheetId, runs])
   // Sent when it differs from the last one sent; the worklet sends at most
   // four a second.
   const sendPresence = useCallback(() => {
@@ -223,7 +225,7 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
     sentRef.current = key
     call('sheet:presence', { sheetId, ...msg }).catch(() => {})
   }, [sheetId, sharePresence, onScreen])
-  useEffect(() => { sendPresence() }, [sendPresence])
+  useEffect(() => { sendPresence() }, [sendPresence, runs])
   const sendRef = useRef(sendPresence)
   sendRef.current = sendPresence
   const cursorTimer = useRef(null)
@@ -245,11 +247,12 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
     const flush = () => {
       clearTimeout(timer)
       timer = null
-      if (!pending.length) return
+      if (!pending.length) return sending
       const update = pending.length === 1 ? pending[0] : Y.mergeUpdates(pending)
       pending = []
-      if (!canEditRef.current) return
+      if (!canEditRef.current) return sending
       sending = sending.then(() => call('doc:update', { sheetId, update: toB64(update) })).catch((err) => errorRef.current(err.message))
+      return sending
     }
     const onUpdate = (update, origin) => {
       if (origin === 'remote') return
@@ -268,6 +271,7 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
       window.removeEventListener('beforeunload', flush)
     }
   }, [sheetId, ydoc])
+  useResend(runs, { kind: 'doc', sheetId, ydoc, flushRef, canEditRef, onError })
 
   const nameOf = (identity) => {
     const m = members.find((x) => x.identity === identity)

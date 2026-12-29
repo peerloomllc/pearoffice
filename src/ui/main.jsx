@@ -8,6 +8,8 @@ import { applyToolbar } from './prefs.js'
 import { followSpellcheck } from './spellcheck.js'
 import { FONT_CSS } from './fonts.js'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
+import { UnlessCopied } from './Copied.jsx'
+import { EngineStopped } from './EngineStopped.jsx'
 
 // The suite font, before first paint.
 const fontStyle = document.createElement('style')
@@ -25,4 +27,4 @@ const fileId = query.get('file')
 if (fileId) { applyTheme(); applyToolbar() }
 
 followSpellcheck()
-createRoot(document.getElementById('root')).render(<ErrorBoundary>{audience ? <Audience sheetId={audience} startId={query.get('slide') || null} /> : fileId ? <FileWindow fileId={fileId} /> : <App />}</ErrorBoundary>)
+createRoot(document.getElementById('root')).render(<ErrorBoundary>{audience ? <Audience sheetId={audience} startId={query.get('slide') || null} /> : fileId ? <FileWindow fileId={fileId} /> : <UnlessCopied><App /></UnlessCopied>}<EngineStopped /></ErrorBoundary>)

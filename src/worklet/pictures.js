@@ -20,6 +20,11 @@
 //   at 256 MB claimed per file (the rest are fetched when shown);
 // - a picture whose bytes do not match its hash is never shown.
 //
+// A picture that never reached the owner's device does not hold up removing
+// someone (DECISIONS.md 2026-12-29): the new copy keeps its place, with
+// the old reference behind `gone:`. Nothing is fetched for those.
+// The device that added it puts it back when it follows the move (moves.js).
+//
 // A person's own fonts are kept here too (proposals/2026-12-22-custom-fonts.md),
 // 5 MB at most each: refsIn lists them after the pictures, marked `font`.
 
@@ -40,6 +45,8 @@ const GET_TIMEOUT_MS = 20000
 const BLOCK = 64 * 1024 // Hyperblobs' block size
 const FETCH_AT_ONCE = 4
 const FETCH_TIMEOUT_MS = 60000
+const REMOVAL_WAIT_MS = 20000 // for everything missing together
+const GONE = 'gone:'
 const FETCH_BYTES_PER_FILE = 256 * 1024 * 1024
 const TOO_BIG = 'This picture is too big to add, even after shrinking it. Try a smaller one.'
 
@@ -188,12 +195,13 @@ function createPictures ({ engine, sheets, getSeeding = () => null, log = () => 
 
   // A picture's bytes, checked against its hash. `doc` is the document the
   // reference comes from (the file's loaded one by default).
-  async function get (sheetId, ref, hash, { timeout = GET_TIMEOUT_MS, doc = null, max = null } = {}) {
+  async function get (sheetId, ref, hash, { timeout = GET_TIMEOUT_MS, doc = null, max = null, allowed = null } = {}) {
+    if (String(ref).startsWith(GONE)) throw new Error('This picture is not available yet')
     const r = parseRef(ref)
     if (!r) throw new Error('This picture reference is not valid')
     const from = doc || (sheets.peek(sheetId) || { guarded: {} }).guarded.doc
     if (!sizeOk(r, max || maxFetch(from))) throw new Error('This picture is too big to show')
-    if (from && !(await allowedKeys(sheetId, from)).has(r.key)) throw new Error('This picture is not from this file')
+    if (from && !(allowed || await allowedKeys(sheetId, from)).has(r.key)) throw new Error('This picture is not from this file')
     const { blobs } = await byKey(sheetId, r.key)
     const bytes = await blobs.get(r.id, { timeout }).catch(() => null)
     if (!bytes) throw new Error('This picture is not available yet')
@@ -204,28 +212,33 @@ function createPictures ({ engine, sheets, getSeeding = () => null, log = () => 
   // Every picture and font the file references: [{ ref, hash, alt, point,
   // max, font }], where point(ref) changes that one reference (inside a
   // transaction) and max is the most it may claim. Documents hold pictures in
-  // image nodes, decks in picture elements.
-  function refsIn (doc) {
+  // image nodes, decks in picture elements. With `gone`, the ones a removal
+  // left out instead, by the reference they had.
+  function refsIn (doc, { gone = false } = {}) {
     const out = []
+    const listed = (ref) => (gone ? (String(ref).startsWith(GONE) ? String(ref).slice(GONE.length) : null) : ref)
     const kind = model.kind(doc)
     if (kind === 'doc') {
       for (const node of docModel.images(doc)) {
-        const ref = node.getAttribute('ref')
+        const ref = listed(node.getAttribute('ref'))
         if (parseRef(ref)) out.push({ ref, hash: node.getAttribute('hash'), alt: node.getAttribute('alt') || '', point: (r) => node.setAttribute('ref', r) })
       }
     } else if (kind === 'slides') {
       for (const p of slidesModel.pictureRefs(doc)) {
-        if (parseRef(p.ref)) out.push({ ref: p.ref, hash: p.hash, alt: p.alt, point: (r) => p.map.set('ref', r) })
+        const ref = listed(p.ref)
+        if (parseRef(ref)) out.push({ ref, hash: p.hash, alt: p.alt, point: (r) => p.map.set('ref', r) })
       }
     } else if (mediaModel.isMedia(doc)) {
       const m = mediaModel.mediaOf(doc)
-      if (m && parseRef(m.ref)) out.push({ ref: m.ref, hash: m.hash, alt: m.name, point: (r) => mediaModel.pointMedia(doc, r) })
+      const ref = m && listed(m.ref)
+      if (m && parseRef(ref)) out.push({ ref, hash: m.hash, alt: m.name, point: (r) => mediaModel.pointMedia(doc, r) })
     }
     const max = maxFetch(doc)
     for (const p of out) p.max = max
     const map = doc.getMap(fonts.MAP)
     for (const f of fonts.fontsIn(doc)) {
-      if (parseRef(f.ref)) out.push({ ref: f.ref, hash: f.hash, alt: f.family, font: true, max: fonts.MAX_FONT_BYTES, point: (r) => map.set(f.key, { ...map.get(f.key), ref: r }) })
+      const ref = listed(f.ref)
+      if (parseRef(ref)) out.push({ ref, hash: f.hash, alt: f.family, font: true, max: fonts.MAX_FONT_BYTES, point: (r) => map.set(f.key, { ...map.get(f.key), ref: r }) })
     }
     return out
   }
@@ -300,25 +313,53 @@ function createPictures ({ engine, sheets, getSeeding = () => null, log = () => 
   }
 
   // Wait until every picture in the document is on this device. Resolves to
-  // the references that could not be fetched.
-  async function ensureAll (sheetId, doc, { timeout = GET_TIMEOUT_MS } = {}) {
+  // the references that could not be fetched. `within`: wait this long for
+  // all of them together, instead of for each in turn.
+  async function ensureAll (sheetId, doc, { timeout = GET_TIMEOUT_MS, within = 0 } = {}) {
     const missing = []
-    for (const { ref, hash, alt, max, font } of refsIn(doc)) {
-      try { await get(sheetId, ref, hash, { timeout, doc, max }) } catch { missing.push({ ref, alt, font: !!font }) }
+    const refs = refsIn(doc)
+    const allowed = await allowedKeys(sheetId, doc)
+    if (within) {
+      const ranges = []
+      for (const { ref, max } of refs) {
+        const r = parseRef(ref)
+        if (!sizeOk(r, max) || !allowed.has(r.key)) continue
+        const { core } = await byKey(sheetId, r.key)
+        ranges.push(core.download({ start: r.id.blockOffset, end: r.id.blockOffset + r.id.blockLength }))
+      }
+      let timer = null
+      await Promise.race([Promise.allSettled(ranges.map((x) => x.done())), new Promise((resolve) => { timer = setTimeout(resolve, within) })])
+      clearTimeout(timer)
+      for (const x of ranges) { try { x.destroy() } catch {} }
+      timeout = 1 // what is here is read however long that takes
+    }
+    for (const { ref, hash, alt, max, font } of refs) {
+      try { await get(sheetId, ref, hash, { timeout, doc, max, allowed }) } catch { missing.push({ ref, alt, font: !!font }) }
     }
     return missing
   }
 
+  // In `doc` (a scratch copy), keep the place of these pictures and fonts
+  // without the bytes. Older builds show the same grey box for them.
+  function leaveOut (doc, refs) {
+    const out = new Set(refs)
+    const found = refsIn(doc).filter((x) => out.has(x.ref))
+    docModel.capture(doc, () => { for (const x of found) x.point(GONE + x.ref) })
+  }
+
   // Copy the pictures in `doc` (a scratch copy of file `fromId`'s state) into
   // this device's core for file `toId` and point the references there. Only
-  // references `which` picks are moved. Returns the Yjs update, or null.
-  async function rehome (fromId, toId, doc, which = () => true) {
+  // references `which` picks are moved. With `gone`, the ones a removal left
+  // out and this device has. Returns the Yjs update, or null.
+  async function rehome (fromId, toId, doc, which = () => true, { gone = false } = {}) {
     const done = new Map() // old ref -> new ref
     const changes = []
-    for (const { ref, hash, point, max } of refsIn(doc)) {
+    const allowed = await allowedKeys(fromId, doc)
+    for (const { ref, hash, point, max } of refsIn(doc, { gone })) {
       if (!which(ref)) continue
       if (!done.has(ref)) {
-        const bytes = await get(fromId, ref, hash, { doc, max })
+        let bytes
+        try { bytes = await get(fromId, ref, hash, { doc, max, allowed, ...(gone ? { timeout: 1 } : {}) }) } catch (err) { if (gone) continue; throw err }
         done.set(ref, (await put(toId, bytes, { max })).ref)
       }
       changes.push([point, done.get(ref)])
@@ -366,7 +407,7 @@ function createPictures ({ engine, sheets, getSeeding = () => null, log = () => 
     open.clear()
   }
 
-  return { put, get, own, ownKey, stats, fetchAll, changed, resume, ensureAll, rehome, refsIn, cores, forget, close }
+  return { put, get, own, ownKey, stats, fetchAll, changed, resume, ensureAll, leaveOut, rehome, refsIn, cores, forget, close }
 }
 
-module.exports = { createPictures, hasPictures, missingLabel, pictureKey, hashOf, parseRef, formatRef, MAX_BYTES, MAX_FETCH, MIMES, TOO_BIG }
+module.exports = { createPictures, hasPictures, missingLabel, REMOVAL_WAIT_MS, pictureKey, hashOf, parseRef, formatRef, MAX_BYTES, MAX_FETCH, MIMES, TOO_BIG }

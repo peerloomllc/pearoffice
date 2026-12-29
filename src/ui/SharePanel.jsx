@@ -5,12 +5,24 @@ import { QrCode } from './Qr.jsx'
 import { MemberAvatar } from './Avatar.jsx'
 import { TagPill, tagsOf, useTags } from './Tags.jsx'
 import { guarded } from './ErrorBoundary.jsx'
+import { shownText } from '../shared/text.js'
 
 const ROLE_LABEL = { owner: 'Owner', editor: 'Can edit', viewer: 'Can view' }
 
 function hoursLeft (expiresAt) {
   const h = Math.round((expiresAt - Date.now()) / 3600000)
   return h <= 0 ? 'less than an hour left' : h === 1 ? '1 hour left' : h + ' hours left'
+}
+
+// What a removal had to go ahead without (src/worklet/pictures.js).
+function leftOutText (name, noun, leftOut) {
+  const n = leftOut.length
+  const fontCount = leftOut.filter((x) => x.font).length
+  const things = noun === 'PDF' && !fontCount ? ['PDF', 'PDFs'] : !fontCount ? ['picture', 'pictures'] : fontCount === n ? ['font', 'fonts'] : ['picture or font', 'pictures and fonts']
+  const names = [...new Set(leftOut.map((x) => shownText(x.alt, 60)).filter(Boolean))]
+  const more = names.length - 5
+  return name + ' was removed. ' + n + ' ' + things[n === 1 ? 0 : 1] + ' had not arrived and ' + (n === 1 ? 'is' : 'are') + ' missing from the file' +
+    (names.length ? ': ' + names.slice(0, 5).join(', ') + (more > 0 ? ' and ' + more + ' more' : '') : '') + '.'
 }
 
 export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file', onClose, onError }) {
@@ -48,11 +60,12 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
 
   const isOwner = data && data.myRole === 'owner'
 
-  async function remove (identity) {
+  async function remove ({ identity, name }) {
     setRemoving(true)
     try {
-      await call('sheet:removeMember', { sheetId, identity })
+      const { leftOut } = await call('sheet:removeMember', { sheetId, identity })
       onClose()
+      if (leftOut.length) onError(leftOutText(name || 'Unnamed', noun, leftOut))
     } catch (err) {
       onError(err.message)
       setRemoving(false)
@@ -106,7 +119,7 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
                   <span className='who'><MemberAvatar sheetId={sheetId} member={p} size={28} />{p.name || 'Unnamed'}{p.isMe ? ' (you)' : ''}</span>
                   {isOwner && p.role !== 'owner' && confirming === p.identity && (
                     <span className='confirm'>
-                      <button className='danger' disabled={removing} onClick={() => remove(p.identity)}>{removing ? 'Removing...' : 'Remove'}</button>
+                      <button className='danger' disabled={removing} onClick={() => remove(p)}>{removing ? 'Removing...' : 'Remove'}</button>
                       <button disabled={removing} onClick={() => setConfirming(null)}>Keep</button>
                     </span>
                   )}

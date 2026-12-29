@@ -5,7 +5,7 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, shell, clipboard, dialog, nativeImage, screen, session } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
-const { Worklet } = require('./worklet')
+const { Engine } = require('./engine')
 const { SeederProcess } = require('./seeder-process')
 const { resolvePaths } = require('./paths')
 const { createLoginItem } = require('./login')
@@ -208,7 +208,7 @@ function log (...args) {
 }
 
 function startWorklet () {
-  worklet = new Worklet({
+  worklet = new Engine({
     barePath: paths.bare,
     bundlePath: paths.bundle,
     dataDir,
@@ -234,9 +234,10 @@ function startWorklet () {
     }
     sendAll(msg)
   })
-  worklet.on('exit', ({ code, signal }) => {
-    log('worklet exited', code, signal)
-    if (!quitting) sendAll({ name: 'worklet:exit', data: { code, signal } })
+  // The windows are locked while it starts again (src/ui/EngineStopped.jsx).
+  worklet.on('state', (state) => {
+    log('sync engine', state.state, state.error || '')
+    if (!quitting) sendAll({ name: 'engine:state', data: state })
   })
   return worklet.start()
 }
@@ -528,8 +529,30 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
     if (win && !win.isDestroyed()) win.webContents.reload()
     return { ok: true }
   }
+  if (method === 'app:engineState') return { state: worklet.state, error: worklet.error }
+  if (method === 'app:restartEngine') { await worklet.restart(); return { ok: worklet.state === 'running' } }
+  // The data folder was copied from another computer (src/ui/Copied.jsx).
+  if (method === 'app:copied') { await worklet.ready(); return { copied: worklet.copied } }
+  if (method === 'app:startOver') {
+    if (!worklet.copied) return { ok: false }
+    await worklet.startOver()
+    fileWindows.closeAll() // the copy's files
+    if (win && !win.isDestroyed()) win.webContents.reload()
+    return { ok: true }
+  }
+  // The smoke test stops the engine, or turns the data into a copy.
+  if (SMOKE && method === 'app:smokeStopEngine') { process.kill(worklet._worklet._proc.pid, 'SIGKILL'); return { ok: true } }
+  if (SMOKE && method === 'app:smokeCopyData') {
+    const store = path.join(dataDir, 'pearoffice', 'store')
+    await worklet.stop()
+    fs.cpSync(store, store + '.new', { recursive: true })
+    fs.rmSync(store, { recursive: true })
+    fs.renameSync(store + '.new', store)
+    await startWorklet().catch(() => {})
+    win.webContents.reload()
+    return { ok: true }
+  }
   if (typeof method !== 'string' || !/^(sheet|file|doc|slides|media|font|app|seeder|link|donation):[A-Za-z]+$/.test(method)) throw new Error('bad method')
-  await worklet.ready()
   return worklet.call(method, args || {}, { timeoutMs: CALL_TIMEOUTS[method] || 15000 })
 })
 
@@ -660,8 +683,9 @@ function createWindow () {
   // again next time).
   win.on('closed', () => { if (!quitting) app.quit() })
   // The file windows open again once the main window shows.
-  if (win.isVisible() || SMOKE) win.webContents.once('did-finish-load', () => fileWindows.restore())
-  else win.once('show', () => fileWindows.restore())
+  const reopenWindows = async () => { await worklet.ready(); if (!worklet.copied) fileWindows.restore() }
+  if (win.isVisible() || SMOKE) win.webContents.once('did-finish-load', reopenWindows)
+  else win.once('show', reopenWindows)
   win.loadFile(paths.ui)
   return win
 }
