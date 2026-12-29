@@ -11,7 +11,8 @@
 // debugging port, so the check reads the installed file's version and looks
 // for the new process instead.
 //
-// The release folder holds the new build and its .sha256: on Linux
+// The release folder holds the new build, its .sha256 and .sha256.sig
+// (release_sign_checksum in ../peerloom-release/release-lib.sh): on Linux
 // pearoffice-<new>-linux-x86_64.AppImage, built with
 //   (cd desktop && npx electron-builder --linux AppImage --x64 -c.extraMetadata.version=<new> -c.directories.output=<dir>)
 // on a Mac PearOffice-<new>-mac-<arch>.dmg, built signed with

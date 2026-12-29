@@ -607,6 +607,7 @@ for _artifact in "${DESKTOP_ARTIFACTS[@]}"; do
   [ -z "$_artifact" ] && continue
   [ -f "$_artifact" ] || continue
   ( cd "$(dirname "$_artifact")" && sha256sum "$(basename "$_artifact")" > "$(basename "$_artifact").sha256" )
+  release_sign_checksum "$_artifact"
   echo "    sha256  $(cut -d' ' -f1 < "${_artifact}.sha256")  $(basename "$_artifact")"
 done
 
@@ -762,6 +763,7 @@ if $PUBLISH_GITHUB; then
     [ -n "$_a" ] && [ -f "$_a" ] || continue
     RELEASE_ASSETS+=("$_a")
     [ -f "${_a}.sha256" ] && RELEASE_ASSETS+=("${_a}.sha256")
+    [ -f "${_a}.sha256.sig" ] && RELEASE_ASSETS+=("${_a}.sha256.sig")
   done
   # A release without an Android build keeps the previous APK on
   # releases/latest, which the website links to.
