@@ -63,6 +63,9 @@ const RETAIN = 'retain/' // space -> { ms, by, at }
 const RETAIN_MARK = 'retainmark/' // space/core/padded time -> { length }
 const KEYRING = 'keyring/'
 const CONFIG_LIMIT = 'config/deviceLimitBytes'
+const MAX_BYTES = 100e9 // for everything stored, blind-peer's own default
+const DISK_RESERVE = 5e9 // left free on the disk
+const FIT_INTERVAL_MS = 60 * 60 * 1000
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
@@ -91,7 +94,7 @@ class Seeder extends BlindPeer {
 // port: a fixed UDP port for the DHT and swarm, for a forwarded port
 // (peerloom-seeder #25). Null picks a free one each start. If the port is
 // taken, the DHT falls back to a free one and the log says so.
-async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateName = 'seeder-state', linkStyle = 'peerloom', port = null }) {
+async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateName = 'seeder-state', linkStyle = 'peerloom', port = null, freeBytes = null }) {
   if (port !== null && !(Number.isInteger(port) && port > 0 && port < 65536)) throw new Error('port must be 1 to 65535')
   const stateStore = new Corestore(dataDir + '/' + stateName)
   const state = new Hyperbee(stateStore.get({ name: 'state' }), { keyEncoding: 'utf-8', valueEncoding: 'json' })
@@ -109,7 +112,8 @@ async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateN
     const by = value && value.by
     registrants.set(space, new Set(Array.isArray(by) ? by : by ? [by] : []))
   }
-  let deviceLimitBytes = (await state.get(CONFIG_LIMIT))?.value?.bytes ?? null
+  const limitRecord = await state.get(CONFIG_LIMIT)
+  let deviceLimitBytes = limitRecord?.value?.bytes ?? null
 
   // locator -> { signKey, seq, by: Set of device keys that put or claimed it }
   const keyrings = new Map()
@@ -160,8 +164,7 @@ async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateN
 
   async function setDeviceLimit (bytes) {
     deviceLimitBytes = Number.isSafeInteger(bytes) && bytes > 0 ? bytes : null
-    if (deviceLimitBytes === null) await state.del(CONFIG_LIMIT)
-    else await state.put(CONFIG_LIMIT, { bytes: deviceLimitBytes })
+    await state.put(CONFIG_LIMIT, { bytes: deviceLimitBytes })
     log(deviceLimitBytes === null ? 'no storage limit per device' : 'storage limit per device: ' + deviceLimitBytes + ' bytes')
     return deviceLimitBytes
   }
@@ -415,6 +418,16 @@ async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateN
   const peer = new Seeder(dataDir, { bootstrap, rules, trustedPubKeys: [...paired].map((k) => b4a.from(k, 'hex')), ...(port ? { port: [port, port + 1] } : {}) })
   await peer.listen()
   const seederKey = peer.publicKey
+
+  // Stay off the last DISK_RESERVE of the disk. At peer.maxBytes blind-peer
+  // clears what has been idle longest, so this never goes below what is stored
+  // now: a disk another program filled stops growth here, it clears nothing.
+  function fitToDisk () {
+    const room = Math.max(0, freeBytes() - DISK_RESERVE)
+    peer.maxBytes = Math.min(MAX_BYTES, peer.digest.bytesAllocated + room)
+  }
+  const fitTimer = freeBytes ? setInterval(fitToDisk, FIT_INTERVAL_MS) : null
+  if (freeBytes) fitToDisk()
   const udpPort = () => peer.swarm.dht.localAddress()?.port ?? null
   if (port) {
     if (udpPort() === port) log('listening on UDP port ' + port)
@@ -620,6 +633,7 @@ async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateN
   async function close () {
     clearInterval(dropTimer)
     clearInterval(retainTimer)
+    clearInterval(fitTimer)
     closePairing()
     await peer.close()
     await state.close()
@@ -656,6 +670,7 @@ async function createSeeder ({ dataDir, bootstrap = null, log = () => {}, stateN
     setDeviceLabel,
     setDeviceName,
     setDeviceLimit,
+    limitChosen: limitRecord !== null,
     usedBy,
     isPaired: (k) => paired.has(hex(k)),
     allowedSpaces,
