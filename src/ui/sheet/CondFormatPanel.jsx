@@ -6,6 +6,7 @@ import React, { useState } from 'react'
 import { X, ArrowUp, ArrowDown, PencilSimple, Trash, Plus } from '@phosphor-icons/react'
 import { describe } from '../../sheet/condFormat.js'
 import { CfIcon, ICON_SETS } from './cfIcons.jsx'
+import { guarded } from '../ErrorBoundary.jsx'
 
 // Excel's own presets, so files look the same there.
 export const STYLES = [
@@ -147,7 +148,7 @@ function RuleForm ({ start, onSave, onCancel }) {
   )
 }
 
-export function CondFormatPanel ({ rules, matches = {}, selection, canEdit, act, onClose }) {
+export const CondFormatPanel = guarded(function CondFormatPanel ({ rules, matches = {}, selection, canEdit, act, onClose }) {
   const [editing, setEditing] = useState(rules.length ? null : { range: selection })
   const [error, setError] = useState('')
   async function saveRule (range, rule) {
@@ -192,4 +193,4 @@ export function CondFormatPanel ({ rules, matches = {}, selection, canEdit, act,
       </section>
     </div>
   )
-}
+})

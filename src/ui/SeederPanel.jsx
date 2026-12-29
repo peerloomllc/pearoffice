@@ -6,6 +6,7 @@ import { scanQr } from './scanQr.js'
 import { toSvg } from '../shared/qr.js'
 import { isMobile } from './sheet/xlsx.js'
 import { openUrl } from './About.jsx'
+import { guarded } from './ErrorBoundary.jsx'
 
 // "Run a seeder on this computer" (desktop): a separate blind process the
 // desktop app starts and stops. Shows its pairing QR and what it holds.
@@ -136,7 +137,7 @@ const PREFIXES = ['pearoffice://seeder?', 'peerloom://seeder?']
 const names = (list) => list.map((x) => x.title || 'Untitled file').join(', ')
 const files = (n) => n + ' file' + (n === 1 ? '' : 's')
 
-export function SeederPanel ({ initialLink = '', onBack = null, onClose, onError }) {
+export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onBack = null, onClose, onError }) {
   const desktop = !isMobile()
   const [link, setLink] = useState(initialLink)
   const [pasting, setPasting] = useState(desktop || !!initialLink)
@@ -261,4 +262,4 @@ export function SeederPanel ({ initialLink = '', onBack = null, onClose, onError
       </form>
     </div>
   )
-}
+})

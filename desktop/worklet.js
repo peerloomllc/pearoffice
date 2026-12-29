@@ -44,6 +44,7 @@ class Worklet extends EventEmitter {
     // barePath is one executable path. Never split it on spaces: Windows
     // install paths contain them.
     this._proc = spawn(this._barePath, [this._bundlePath], { stdio: ['pipe', 'pipe', 'pipe'] })
+    this._proc.stdout.setEncoding('utf8') // keeps a letter cut by a chunk's edge whole
     this._proc.stdout.on('data', (chunk) => this._onStdout(chunk))
     this._proc.stderr.on('data', (chunk) => this._onLog('stderr', chunk.toString()))
     this._proc.on('exit', (code, signal) => {
@@ -86,7 +87,7 @@ class Worklet extends EventEmitter {
   }
 
   _onStdout (chunk) {
-    this._buf += chunk.toString('utf8')
+    this._buf += chunk
     let nl
     while ((nl = this._buf.indexOf('\n')) !== -1) {
       const line = this._buf.slice(0, nl)

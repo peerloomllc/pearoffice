@@ -21,6 +21,7 @@ ios/
 !modules/*/ios/
 assets/bare-universal.bundle
 assets/app-ui.bundle
+assets/app-ui-hash.json
 assets/bare-ios.bundle
 assets/third-party-notices.txt
 # The store screenshots (scripts/store-shots), which the store/, android/

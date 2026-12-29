@@ -333,7 +333,7 @@ module.exports = async function app (t) {
   await js("document.querySelector('.more-menu li.file-sub').click()")
   await waitFor('more menu', "[...document.querySelectorAll('.more-menu li')].some((l) => l.textContent.trim() === 'Delete for everyone')")
   await js("[...document.querySelectorAll('.more-menu li')].find((l) => l.textContent.trim() === 'Remove from this device').click()")
-  await waitFor('confirm', "[...document.querySelectorAll('.panel button')].some((b) => b.textContent.trim() === 'Remove')")
+  await waitFor('confirm', "[...document.querySelectorAll('.panel button')].some((b) => b.textContent.trim() === 'Remove' && !b.disabled)")
   // Every count the list shows from here on: once out, it must stay out
   // (an open editor asking for the list while the removal cleared its
   // storage once brought it back).

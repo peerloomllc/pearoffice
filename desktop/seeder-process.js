@@ -27,6 +27,7 @@ class SeederProcess extends EventEmitter {
       this._proc.once('exit', (code) => { clearTimeout(t); reject(new Error('seeder exited (' + code + ')')) })
       this._proc.once('error', (err) => { clearTimeout(t); reject(err) })
     })
+    this._proc.stdout.setEncoding('utf8') // keeps a letter cut by a chunk's edge whole
     this._proc.stdout.on('data', (chunk) => this._onStdout(chunk))
     this._proc.stderr.on('data', (chunk) => this._onLog('seeder', chunk.toString().trimEnd()))
     this._proc.on('error', (err) => {
@@ -56,7 +57,7 @@ class SeederProcess extends EventEmitter {
   }
 
   _onStdout (chunk) {
-    this._buf += chunk.toString('utf8')
+    this._buf += chunk
     let nl
     while ((nl = this._buf.indexOf('\n')) !== -1) {
       const line = this._buf.slice(0, nl)

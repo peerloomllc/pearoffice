@@ -11,6 +11,7 @@ const SSF = require('./formula/vendor/fast-formula-parser/ssf/ssf')
 const m = require('../worklet/membership')
 const { createFileHelpers } = require('../worklet/fileMethods')
 const { fontsIn, familyIdOf, familyName } = require('../shared/fonts')
+const { shownText, NAME_MAX } = require('../shared/text')
 const validation = require('./validation')
 const condFormat = require('./condFormat')
 const refs = require('./refs')
@@ -36,7 +37,7 @@ function formulaLinkOf (doc, link) {
   if (/^(https?:\/\/|mailto:)[^\s<>"]+$/i.test(link)) return { url: link }
   if (link[0] !== '#') return undefined
   const text = link.slice(1)
-  const tabs = model.tabIds(doc).map((id) => ({ id, name: doc.getMap('tab:' + id).get('name') }))
+  const tabs = model.tabIds(doc).map((id) => ({ id, name: model.tabName(doc, id) }))
   const byName = (n) => tabs.find((t) => String(t.name).toUpperCase() === String(n).toUpperCase())
   const box = charts.parseRange(text)
   const tab = box && box.sheet ? byName(box.sheet) : byName(text.replace(/^'(.*)'$/, '$1').replace(/''/g, "'"))
@@ -72,7 +73,7 @@ function resolveChart (doc, tabId, chart, allValues) {
   if (!range) return { error: chart.data && chart.data.includes('#REF!') ? 'The data for this chart was deleted' : 'This chart has no data range' }
   let tab = tabId
   if (range.sheet) {
-    tab = model.tabIds(doc).find((id) => String(model.tabMap(doc, id).get('name')).toUpperCase() === range.sheet.toUpperCase())
+    tab = model.tabIds(doc).find((id) => model.tabName(doc, id).toUpperCase() === range.sheet.toUpperCase())
     if (!tab) return { error: 'The tab "' + range.sheet + '" is gone' }
   }
   const values = allValues.get(tab) || new Map()
@@ -96,7 +97,7 @@ function listFromRange (doc, tabId, source, allValues) {
   if (!range || range.spill) return []
   let tab = tabId
   if (range.sheet) {
-    tab = model.tabIds(doc).find((id) => String(model.tabMap(doc, id).get('name')).toUpperCase() === range.sheet.toUpperCase())
+    tab = model.tabIds(doc).find((id) => model.tabName(doc, id).toUpperCase() === range.sheet.toUpperCase())
     if (!tab) return []
   }
   const values = allValues.get(tab) || new Map()
@@ -240,7 +241,7 @@ function createSheetMethods (sheets, { getJoin }) {
       // Members' names, for comments written to .xlsx as notes.
       const names = {}
       const base = ctx && ctx.bases && ctx.bases.get(sheetId)
-      if (base) for await (const { value } of base.view.createReadStream({ gt: 'member/', lt: 'member/~' })) names[value.identity] = value.name
+      if (base) for await (const { value } of base.view.createReadStream({ gt: 'member/', lt: 'member/~' })) names[value.identity] = shownText(value.name, NAME_MAX)
       const nameOf = (author) => names[author] || (String(author).startsWith('xlsx:') ? String(author).slice(5) : '') || 'Someone'
       const noteOf = (t) => [t, ...t.replies].filter((c) => !c.deleted).map((c) => nameOf(c.author) + ': ' + c.text).join('\n')
       // A link as the files take it: the address, or { tab (its index), row, col }.
@@ -293,7 +294,7 @@ function createSheetMethods (sheets, { getJoin }) {
         // (proposals/2026-10-22-dropdown-chips.md).
         const valids = model.getValidations(doc, id)
         const chips = validation.chipRules(valids.map((r) => (r.chips && r.source ? { ...r, items: listFromRange(doc, id, r.source, values) } : r)))
-        return { name: t.get('name'), cells, widths, heights: model.getHeights(doc, id), merges: model.getMerges(doc, id), freeze: model.getFreeze(doc, id), hidden: model.getHidden(doc, id), validations: valids, condFormats: [...model.getCondFormats(doc, id), ...chips], comments: model.getComments(doc, id).map((t) => ({ row: t.row, col: t.col, author: nameOf(t.author), text: noteOf(t) })), charts: tabCharts }
+        return { name: model.tabName(doc, id), cells, widths, heights: model.getHeights(doc, id), merges: model.getMerges(doc, id), freeze: model.getFreeze(doc, id), hidden: model.getHidden(doc, id), validations: valids, condFormats: [...model.getCondFormats(doc, id), ...chips], comments: model.getComments(doc, id).map((t) => ({ row: t.row, col: t.col, author: nameOf(t.author), text: noteOf(t) })), charts: tabCharts }
       })
       // A person's own font goes out by its name.
       const own = fontsIn(doc)
@@ -348,7 +349,7 @@ function createSheetMethods (sheets, { getJoin }) {
       return {
         sheetId,
         title: model.title(doc),
-        tabs: model.tabIds(doc).map((id) => ({ id, name: doc.getMap('tab:' + id).get('name') })),
+        tabs: model.tabIds(doc).map((id) => ({ id, name: model.tabName(doc, id) })),
         tabId: tab,
         rows: rows.length,
         cols: cols.length,

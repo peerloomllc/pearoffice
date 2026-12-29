@@ -5,6 +5,7 @@
 import React, { useState } from 'react'
 import { X } from '@phosphor-icons/react'
 import { CHIP_NAMES, chipColorAt } from '../../sheet/validation.js'
+import { guarded } from '../ErrorBoundary.jsx'
 
 const KINDS = [
   ['list', 'A list of items'],
@@ -34,7 +35,7 @@ const lookOf = (rule) => (!rule || rule.kind !== 'list' ? 'chips' : rule.chips ?
 const splitItems = (text) => [...new Set(String(text).split(/[\n,]/).map((x) => x.trim()).filter(Boolean))]
 
 // initialItems: the values already in the range, offered for a new list.
-export function ValidationPanel ({ range, rule, initialItems = [], onSave, onRemove, onClose }) {
+export const ValidationPanel = guarded(function ValidationPanel ({ range, rule, initialItems = [], onSave, onRemove, onClose }) {
   const [kind, setKind] = useState((rule && rule.kind) || 'list')
   const [fromRange, setFromRange] = useState(!!(rule && rule.source))
   const [items, setItems] = useState(rule && rule.items && !rule.source ? rule.items.join('\n') : rule ? '' : initialItems.join('\n'))
@@ -144,4 +145,4 @@ export function ValidationPanel ({ range, rule, initialItems = [], onSave, onRem
       </section>
     </div>
   )
-}
+})

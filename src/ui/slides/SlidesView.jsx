@@ -30,6 +30,7 @@ import { sampleChart } from './SlideChart.jsx'
 import { usePearLinks, pearLink } from '../pearLinks.js'
 import { linkClick, LinkBar } from '../doc/DocView.jsx'
 import { History } from '../History.jsx'
+import { shownText } from '../../shared/text.js'
 
 // The slide deck editor (proposals/2026-10-06-slides.md). As with documents
 // it keeps its own copy of the deck's Yjs doc: loaded whole with
@@ -91,7 +92,7 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
 
   useEffect(() => {
     const meta = ydoc.getMap('meta')
-    const read = () => { setTitle(meta.get('title') || ''); setArrived(meta.has('kind')) }
+    const read = () => { setTitle(shownText(meta.get('title'))); setArrived(meta.has('kind')) }
     read()
     meta.observe(read)
     return () => meta.unobserve(read)

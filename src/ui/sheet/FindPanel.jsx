@@ -5,8 +5,9 @@ import React, { useEffect, useRef, useState } from 'react'
 import { X } from '@phosphor-icons/react'
 import { call } from '../bridge.js'
 import { colName } from './a1.js'
+import { guarded } from '../ErrorBoundary.jsx'
 
-export function FindPanel ({ sheetId, tabId, tabs, canEdit, startWithReplace, onGo, onClose, onError }) {
+export const FindPanel = guarded(function FindPanel ({ sheetId, tabId, tabs, canEdit, startWithReplace, onGo, onClose, onError }) {
   const [query, setQuery] = useState('')
   const [replacement, setReplacement] = useState('')
   const [showReplace, setShowReplace] = useState(!!startWithReplace)
@@ -96,4 +97,4 @@ export function FindPanel ({ sheetId, tabId, tabs, canEdit, startWithReplace, on
       </section>
     </div>
   )
-}
+})

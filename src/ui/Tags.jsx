@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { CaretLeft, Check, PencilSimple, Plus, Trash, X } from '@phosphor-icons/react'
 import { call, on } from './bridge.js'
+import { guarded } from './ErrorBoundary.jsx'
 
 // { tags: [{ id, name, color }], files: { sheetId: [tagId] }, loaded }, kept live.
 export function useTags () {
@@ -42,7 +43,7 @@ export function CardTags ({ tags, most = 3 }) {
 }
 
 // Tags...: tick the file's tags, make a new one, or manage them all.
-export function TagsPanel ({ sheetId, title, onClose, onError }) {
+export const TagsPanel = guarded(function TagsPanel ({ sheetId, title, onClose, onError }) {
   const state = useTags()
   const [name, setName] = useState('')
   const [managing, setManaging] = useState(false)
@@ -110,7 +111,7 @@ export function TagsPanel ({ sheetId, title, onClose, onError }) {
       </section>
     </div>
   )
-}
+})
 
 // Rename and delete, for every file at once.
 function ManageTags ({ state, onBack, onClose, onError }) {
@@ -182,7 +183,7 @@ function ManageTags ({ state, onBack, onClose, onError }) {
 
 // After New from a template that you tagged: "Use the same tags as the
 // template?" Yes tags the new file with them.
-export function TemplateTagsPanel ({ sheetId, tags, onClose, onError }) {
+export const TemplateTagsPanel = guarded(function TemplateTagsPanel ({ sheetId, tags, onClose, onError }) {
   const yes = async () => {
     onClose()
     try {
@@ -204,4 +205,4 @@ export function TemplateTagsPanel ({ sheetId, tags, onClose, onError }) {
       </section>
     </div>
   )
-}
+})

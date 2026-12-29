@@ -4,6 +4,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import { X, SortAscending, SortDescending } from '@phosphor-icons/react'
+import { guarded } from '../ErrorBoundary.jsx'
 
 const CONDITIONS = [
   ['', 'No condition'],
@@ -18,7 +19,7 @@ const CONDITIONS = [
   ['top', 'Top (how many)']
 ]
 
-export function FilterPanel ({ title, values, rule, canSort, onSort, onApply, onClose }) {
+export const FilterPanel = guarded(function FilterPanel ({ title, values, rule, canSort, onSort, onApply, onClose }) {
   const all = values.map((v) => v.value)
   const [checked, setChecked] = useState(() => new Set(rule && Array.isArray(rule.values) ? rule.values : all))
   const [search, setSearch] = useState('')
@@ -82,4 +83,4 @@ export function FilterPanel ({ title, values, rule, canSort, onSort, onApply, on
       </section>
     </div>
   )
-}
+})

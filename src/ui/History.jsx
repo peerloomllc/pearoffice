@@ -18,6 +18,7 @@ import { themeFor } from './slides/themes.js'
 import { boxesOf } from './slides/deck.js'
 import { FitSlide } from './slides/Present.jsx'
 import { PicturesContext, usePictureCache } from './slides/objects.jsx'
+import { guarded } from './ErrorBoundary.jsx'
 
 const START = {
   compact: 'Earlier versions were cleared when this document was tidied up.',
@@ -87,7 +88,7 @@ async function load (kind, sheetId, v, prev, tabId) {
   return { json, rows, text }
 }
 
-export function History ({ kind = 'doc', sheetId, members, canEdit, editor, phone, onClose, onError }) {
+export const History = guarded(function History ({ kind = 'doc', sheetId, members, canEdit, editor, phone, onClose, onError }) {
   const [versions, setVersions] = useState(null)
   const [pick, setPick] = useState(0)
   const [shown, setShown] = useState(null) // what load() gave for the picked version
@@ -199,7 +200,7 @@ export function History ({ kind = 'doc', sheetId, members, canEdit, editor, phon
       </div>
     </div>
   )
-}
+})
 
 const TAGS = { p: 'p', li: 'li', h1: 'h1', h2: 'h2', h3: 'h3', code: 'pre', pic: 'p', row: 'p', hr: 'hr', pb: 'p' }
 

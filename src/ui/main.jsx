@@ -7,6 +7,7 @@ import { applyTheme } from './theme.js'
 import { applyToolbar } from './prefs.js'
 import { followSpellcheck } from './spellcheck.js'
 import { FONT_CSS } from './fonts.js'
+import { ErrorBoundary } from './ErrorBoundary.jsx'
 
 // The suite font, before first paint.
 const fontStyle = document.createElement('style')
@@ -24,4 +25,4 @@ const fileId = query.get('file')
 if (fileId) { applyTheme(); applyToolbar() }
 
 followSpellcheck()
-createRoot(document.getElementById('root')).render(audience ? <Audience sheetId={audience} startId={query.get('slide') || null} /> : fileId ? <FileWindow fileId={fileId} /> : <App />)
+createRoot(document.getElementById('root')).render(<ErrorBoundary>{audience ? <Audience sheetId={audience} startId={query.get('slide') || null} /> : fileId ? <FileWindow fileId={fileId} /> : <App />}</ErrorBoundary>)

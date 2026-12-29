@@ -40,6 +40,7 @@ import { cropStyle } from './pictureGroup.js'
 import { CommentMark, commentKey, threadRanges, inTextOrder, threadsAt, markThread, unmarkThread } from './commentMarks.js'
 import { CommentsPanel, CommentsSheet } from './DocComments.jsx'
 import { threadsIn } from '../../shared/comments.js'
+import { shownText } from '../../shared/text.js'
 import { Menu } from '../Menu.jsx'
 import { PictureView, pictureCache, preparePicture, isPicture, toB64, fromB64, noteCopied, pictureClipboard, foreignPictures, adoptPictures } from './pictures.js'
 import {
@@ -140,7 +141,7 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
   // Title and "has it arrived" come from the copy itself.
   useEffect(() => {
     const meta = ydoc.getMap('meta')
-    const read = () => { setTitle(meta.get('title') || ''); setArrived(meta.has('kind')); setPageSize(okPageSize(meta.get('pageSize'))) }
+    const read = () => { setTitle(shownText(meta.get('title'))); setArrived(meta.has('kind')); setPageSize(okPageSize(meta.get('pageSize'))) }
     read()
     meta.observe(read)
     return () => meta.unobserve(read)
@@ -461,8 +462,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         const t = plain ? null : markdownPaste(text)
         if (!t) return null
         if (t.dropped) showToast.current('Some parts of what you pasted, such as pictures, were left out.')
-        const dom = document.createElement('div')
-        dom.innerHTML = t.html
+        const dom = new DOMParser().parseFromString(t.html, 'text/html').body
         return PMDOMParser.fromSchema(view.state.schema).parseSlice(dom, { context: $context })
       },
       // Pictures copied from here say which file they came from.

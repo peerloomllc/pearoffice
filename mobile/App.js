@@ -20,6 +20,7 @@ import b4a from 'b4a'
 import { requestLocalNetworkPermission } from '../modules/local-network'
 import { copyToCache, fileInfo, onShared, takeShared } from '../modules/open-with'
 import { isPearcalLink } from '../src/shared/pearcal'
+import ui from '../assets/app-ui-hash.json'
 
 const ALLOWED = /^(sheet|file|doc|slides|media|font|app|seeder|link|donation):[A-Za-z]+$/
 // The UI's own page. The WebView must never show anything else: any page it
@@ -29,8 +30,8 @@ const PAGE_URL = 'https://localhost/'
 // Android reports a message's sender as an origin, with no trailing slash.
 const isOwnPage = (url) => url === 'about:blank' || /^https:\/\/localhost(\/|$)/.test(String(url))
 // The same rules as the desktop page (src/ui/index.html), except that the
-// bundle is inline here.
-const CSP = "default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:"
+// bundle is inline here, so it is allowed by its hash (scripts/build-ui.mjs).
+const CSP = "default-src 'self'; script-src 'sha256-" + ui.sha256 + "'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:"
 // iOS file types for the share sheet, by MIME type.
 const UTIS = {
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'org.openxmlformats.spreadsheetml.sheet',
@@ -204,18 +205,22 @@ function startWorklet () {
     const bundle = await FileSystem.readAsStringAsync(asset.localUri, { encoding: FileSystem.EncodingType.Base64 })
     worklet = new Worklet()
     await worklet.start('/app.bundle', b4a.from(bundle, 'base64'))
-    let buf = ''
-    worklet.IPC.on('data', (chunk) => {
-      buf += b4a.toString(chunk)
+    let parts = [] // the unfinished line, as bytes: a letter can be cut by a chunk's edge
+    worklet.IPC.on('data', (data) => {
+      const chunk = b4a.from(data)
+      let start = 0
       let nl
-      while ((nl = buf.indexOf('\n')) !== -1) {
-        const line = buf.slice(0, nl)
-        buf = buf.slice(nl + 1)
+      while ((nl = b4a.indexOf(chunk, 10, start)) !== -1) {
+        parts.push(chunk.subarray(start, nl))
+        const line = b4a.toString(b4a.concat(parts))
+        parts = []
+        start = nl + 1
         if (!line) continue
         let msg
         try { msg = JSON.parse(line) } catch { continue }
         if (msg.id != null && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id) } else if (msg.event) for (const fn of listeners) fn(msg.event, msg.data)
       }
+      if (start < chunk.length) parts.push(chunk.subarray(start))
     })
     const dataDir = FileSystem.documentDirectory.replace(/^file:\/\//, '').replace(/\/$/, '')
     const init = await callWorklet('init', { dataDir })

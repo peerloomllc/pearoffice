@@ -3,8 +3,9 @@
 import React, { useState } from 'react'
 import { X, Plus } from '@phosphor-icons/react'
 import { colName } from './a1.js'
+import { guarded } from '../ErrorBoundary.jsx'
 
-export function SortPanel ({ range, headerGuess, headerNames, firstKey, onSort, onClose }) {
+export const SortPanel = guarded(function SortPanel ({ range, headerGuess, headerNames, firstKey, onSort, onClose }) {
   const [header, setHeader] = useState(headerGuess)
   const [keys, setKeys] = useState([{ col: firstKey, desc: false }])
   const cols = []
@@ -44,4 +45,4 @@ export function SortPanel ({ range, headerGuess, headerNames, firstKey, onSort, 
       </section>
     </div>
   )
-}
+})

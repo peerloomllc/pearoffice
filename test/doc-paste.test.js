@@ -286,3 +286,14 @@ test('ordinary text is not taken for Markdown', async () => {
   assert.notEqual(f.markdownPaste('See [the site](https://example.com).'), null)
   assert.notEqual(f.markdownPaste('This is **important**.'), null)
 })
+
+test('pasted text keeps its look and loses any actions', async () => {
+  const f = await load()
+  const acts = /<[^>]*\son\w+\s*=/i
+  const html = f.tidyPaste('<p OnClick="x()">One <b onmouseover=x()>two</b></p><details open ontoggle="x()">three</details>').html
+  assert.doesNotMatch(html, acts)
+  assert.match(html, /<b>two<\/b>/)
+  const md = f.markdownPaste('**bold** <b onclick="x()">two</b>\n\n<details open ontoggle="x()">three</details>').html
+  assert.doesNotMatch(md, acts)
+  assert.match(md, /<strong>bold<\/strong>/)
+})

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { popAt } from '../prefs.js'
 import { X, Plus, Minus, ChartBar, ChartBarHorizontal, ChartLine, ChartLineUp, ChartPie, ChartDonut, ChartScatter, Pentagon, Table, Stack, Tag, TextAa, WaveSine } from '@phosphor-icons/react'
 import { ColourPalette, SwatchButton, colourOf, popBelow } from './ShapeTools.jsx'
+import { guarded } from '../ErrorBoundary.jsx'
 
 // The tools for a selected chart on a slide (proposals/2026-10-06-slides-
 // followups.md, "Charts"): its type, title, legend, values on the chart,
@@ -134,7 +135,7 @@ function dataOf (grid, type) {
 // The chart's numbers: categories down the first column, one column per
 // series with its name on top. Each change is written once typing pauses
 // (and when the panel closes), so it undoes in sensible steps.
-export function ChartDataPanel ({ value, onData, onClose }) {
+export const ChartDataPanel = guarded(function ChartDataPanel ({ value, onData, onClose }) {
   const [grid, setGrid] = useState(() => gridOf(value.data))
   const sent = useRef(JSON.stringify(value.data))
   const pending = useRef(null)
@@ -222,4 +223,4 @@ export function ChartDataPanel ({ value, onData, onClose }) {
       </section>
     </div>
   )
-}
+})

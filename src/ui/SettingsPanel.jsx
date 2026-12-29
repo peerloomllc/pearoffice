@@ -8,6 +8,7 @@ import { themePref, setThemePref } from './theme.js'
 
 import { AboutContent, BitcoinContent } from './About.jsx'
 import { DataFolder } from './DataFolder.jsx'
+import { guarded } from './ErrorBoundary.jsx'
 
 // What the relay has done since the app started, under "Connect anywhere".
 // The error code stays in the text on purpose: a user copying this line into
@@ -23,7 +24,7 @@ export function relaySummary (r, on) {
 const TITLES = { settings: 'Settings', about: 'About PearOffice', bitcoin: 'Bitcoin Lightning' }
 
 // One place for your profile and this device's settings, plus About.
-export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnline, startAtLogin, portable = false, onSetting, onDevices, onSeeder, onTour, onClose, onError, startIn = null }) {
+export const SettingsPanel = guarded(function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnline, startAtLogin, portable = false, onSetting, onDevices, onSeeder, onTour, onClose, onError, startIn = null }) {
   const [mode, setMode] = useState(startIn ? startIn.mode : 'settings') // settings | about | bitcoin
   const [wallet, setWallet] = useState(false) // a Lightning wallet is installed
   const [numPad, setNumPad] = useState(() => readPref('pearoffice:numpad') === '1')
@@ -191,4 +192,4 @@ export function SettingsPanel ({ me, onMe, phraseNudge = false, desktop, keepOnl
       </section>
     </div>
   )
-}
+})

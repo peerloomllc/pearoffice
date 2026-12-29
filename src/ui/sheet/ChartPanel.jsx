@@ -3,6 +3,7 @@
 
 import React, { useState } from 'react'
 import { X, ChartBar, ChartBarHorizontal, ChartLine, ChartLineUp, ChartPie, ChartDonut, ChartScatter, ChartPolar, Pentagon, CirclesThree, ChartLineDown, Equalizer, Stairs } from '@phosphor-icons/react'
+import { guarded } from '../ErrorBoundary.jsx'
 
 const TYPES = [
   ['column', 'Column', ChartBar],
@@ -41,7 +42,7 @@ function TextSetting ({ label, value, onSave }) {
 
 const toggleIn = (list, i) => { const s = new Set(list || []); if (s.has(i)) s.delete(i); else s.add(i); return [...s].sort((a, b) => a - b) }
 
-export function ChartPanel ({ chart, selection, onChange, onDelete, onClose }) {
+export const ChartPanel = guarded(function ChartPanel ({ chart, selection, onChange, onDelete, onClose }) {
   const set = (patch) => onChange(patch)
   const series = (chart.resolved && chart.resolved.series) || []
   const type = chart.type || 'column'
@@ -156,4 +157,4 @@ export function ChartPanel ({ chart, selection, onChange, onDelete, onClose }) {
       </section>
     </div>
   )
-}
+})

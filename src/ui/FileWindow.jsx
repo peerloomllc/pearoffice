@@ -13,6 +13,7 @@ import { MediaView } from './media/MediaView.jsx'
 import { useFolders } from './Folders.jsx'
 import { untitled } from './Files.jsx'
 import { AppMissing } from './AppMissing.jsx'
+import { ErrorBoundary } from './ErrorBoundary.jsx'
 
 const EDITORS = { sheet: SheetView, doc: DocView, slides: SlidesView, pdf: MediaView, picture: MediaView }
 
@@ -71,8 +72,7 @@ export function FileWindow ({ fileId }) {
           : !Editor
               ? <div className='empty'><h1>Update PearOffice to open this file.</h1></div>
               : (
-                <Editor
-                  key={sheetId}
+                <ErrorBoundary key={sheetId}><Editor
                   sheetId={sheetId}
                   kind={f.kind}
                   files={files}
@@ -82,7 +82,7 @@ export function FileWindow ({ fileId }) {
                   onTitleChange={refresh}
                   onError={setError}
                   onGone={gone}
-                />
+                /></ErrorBoundary>
                 )}
       </main>
       <AppMissing />

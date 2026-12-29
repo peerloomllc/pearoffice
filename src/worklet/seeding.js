@@ -20,6 +20,7 @@ const b4a = require('b4a')
 const { createPeering, pair: pairWithSeeder, createAsker } = require('../seeder/vendor/peerloom-seeder/src/client')
 const { PAIR_WINDOW_MS, DROP_GRACE_MS } = require('../seeder/protocol')
 const m = require('./membership')
+const { shownText, NAME_MAX } = require('../shared/text')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 const SWEEP_MS = 5000
@@ -334,9 +335,9 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
       const listing = (await base.view.get('seeder/' + seederKey))?.value
       if (!listing) continue
       if (!(await canStop(base, listing))) {
-        const title = (await engine.localDb.get('groups:joined:' + sheetId))?.value?.name || ''
+        const title = shownText((await engine.localDb.get('groups:joined:' + sheetId))?.value?.name)
         const adder = listing.addedBy ? (await base.view.get('member/' + listing.addedBy))?.value : null
-        kept.push({ sheetId, title, addedByName: adder?.name || null })
+        kept.push({ sheetId, title, addedByName: shownText(adder?.name, NAME_MAX) || null })
         continue
       }
       await engine.append(sheetId, m.seederOffOp({ sheetId, identity: engine.identity, seederKey }))
@@ -366,7 +367,7 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
     for (const [sheetId, base] of engine.bases) {
       const listing = (await base.view.get('seeder/' + seederKey))?.value
       if (!listing) continue
-      const title = (await engine.localDb.get('groups:joined:' + sheetId))?.value?.name || ''
+      const title = shownText((await engine.localDb.get('groups:joined:' + sheetId))?.value?.name)
       ;(await canStop(base, listing) ? out.stop : out.keep).push({ sheetId, title })
     }
     return out

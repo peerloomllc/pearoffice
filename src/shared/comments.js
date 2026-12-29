@@ -8,6 +8,8 @@
 
 // No ids here: the UI reads threads with this too, and ids need sodium.
 
+const { shownText } = require('./text')
+
 const COMMENT_MAX = 2000
 
 function commentText (text) {
@@ -77,11 +79,11 @@ function threadsIn (map, placed = () => ({})) {
     if (c.parent) { replies.push({ id, ...c }); continue }
     const place = placed(c)
     if (!place) continue
-    roots.set(id, { id, ...place, author: c.author, ...(c.from ? { from: c.from } : {}), text: c.text, at: c.at, edited: c.edited || null, deleted: !!c.deleted, resolved: map.get(id + ':resolved') === true, replies: [] })
+    roots.set(id, { id, ...place, author: c.author, ...(c.from ? { from: shownText(c.from) } : {}), text: shownText(c.text, COMMENT_MAX), at: c.at, edited: c.edited || null, deleted: !!c.deleted, resolved: map.get(id + ':resolved') === true, replies: [] })
   }
   for (const r of replies) {
     const root = roots.get(r.parent)
-    if (root && !r.deleted) root.replies.push({ id: r.id, author: r.author, ...(r.from ? { from: r.from } : {}), text: r.text, at: r.at, edited: r.edited || null })
+    if (root && !r.deleted) root.replies.push({ id: r.id, author: r.author, ...(r.from ? { from: shownText(r.from) } : {}), text: shownText(r.text, COMMENT_MAX), at: r.at, edited: r.edited || null })
   }
   return [...roots.values()]
     .filter((x) => !x.deleted || x.replies.length)
