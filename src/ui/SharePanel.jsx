@@ -4,6 +4,7 @@ import { call, on } from './bridge.js'
 import { QrCode } from './Qr.jsx'
 import { MemberAvatar } from './Avatar.jsx'
 import { TagPill, tagsOf, useTags } from './Tags.jsx'
+import { guarded } from './ErrorBoundary.jsx'
 
 const ROLE_LABEL = { owner: 'Owner', editor: 'Can edit', viewer: 'Can view' }
 
@@ -12,7 +13,7 @@ function hoursLeft (expiresAt) {
   return h <= 0 ? 'less than an hour left' : h === 1 ? '1 hour left' : h + ' hours left'
 }
 
-export function SharePanel ({ sheetId, noun = 'file', onClose, onError }) {
+export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file', onClose, onError }) {
   const [data, setData] = useState(null)
   const [link, setLink] = useState(null) // { link, role }
   const [copied, setCopied] = useState(false)
@@ -155,7 +156,7 @@ export function SharePanel ({ sheetId, noun = 'file', onClose, onError }) {
       </section>
     </div>
   )
-}
+})
 
 // The seeders this sheet backs up to (proposals/2026-10-04-stop-backing-up.md).
 // Send my tags with this file (proposals/2026-10-29-shared-tags.md): your

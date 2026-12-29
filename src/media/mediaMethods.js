@@ -7,6 +7,7 @@
 const b4a = require('b4a')
 const sodium = require('sodium-universal')
 const mediaModel = require('./mediaModel')
+const model = require('../sheet/sheetModel')
 const m = require('../worklet/membership')
 const { createFileHelpers } = require('../worklet/fileMethods')
 
@@ -114,7 +115,7 @@ function createMediaMethods (sheets, { getJoin, getPictures }) {
     'media:info': async ({ sheetId } = {}, ctx) => {
       const { doc } = await docFor(sheetId)
       const media = mediaModel.isMedia(doc) ? mediaModel.mediaOf(doc) : null
-      return { sheetId, kind: doc.getMap('meta').get('kind') || null, title: doc.getMap('meta').get('title') || '', media, myRole: await myRole(ctx, sheetId), part: PART }
+      return { sheetId, kind: doc.getMap('meta').get('kind') || null, title: model.title(doc), media, myRole: await myRole(ctx, sheetId), part: PART }
     },
 
     // A part of the bytes: { data (base64), size }.

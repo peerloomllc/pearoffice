@@ -19,6 +19,7 @@ const ROLES = ['owner', 'editor', 'viewer']
 const INVITE_ROLES = ['editor', 'viewer']
 const HEX64 = /^[0-9a-f]{64}$/
 const HEX32 = /^[0-9a-f]{32}$/
+const isKey = (k) => typeof k === 'string' && HEX64.test(k)
 
 const P = {
   member: 'pearoffice/member/v1',
@@ -383,6 +384,7 @@ async function applyMembershipOp (op, { view, base, groupId, node, log }) {
     const { claim, device } = op
     if (!signedBy(claim, 'invitePub', P.join, sheetId) || !signedBy(device, 'identity', P.device, sheetId)) return skip('bad signatures')
     if (claim.identity !== device.identity || claim.writerKey !== device.writerKey) return skip('claim and device disagree')
+    if (!isKey(claim.writerKey)) return skip('bad writer key')
     const invite = await get(view, 'invite/' + claim.inviteId)
     if (!invite || invite.invitePub !== claim.invitePub) return skip('unknown invite')
     if (await get(view, 'invite-used/' + claim.inviteId)) return skip('invite already used or cancelled')
@@ -398,7 +400,7 @@ async function applyMembershipOp (op, { view, base, groupId, node, log }) {
     const actor = await actorOf(view, node)
     if (!actor || (actor.role !== 'owner' && actor.role !== 'editor')) return skip('appender is not an owner or editor')
     const d = op.device
-    if (!signedBy(d, 'identity', P.device, sheetId) || !HEX64.test(d.writerKey || '')) return skip('bad device proof')
+    if (!signedBy(d, 'identity', P.device, sheetId) || !isKey(d.writerKey)) return skip('bad device proof')
     const member = await get(view, 'member/' + d.identity)
     if (!member) return skip('not a member')
     if (await get(view, 'device/' + d.writerKey)) return skip('device already known')
@@ -512,6 +514,7 @@ async function applyMembershipOp (op, { view, base, groupId, node, log }) {
     if (r.v !== (member.v || 1) + 1) return skip('stale role change')
     await view.put('member/' + r.identity, { ...member, role: r.role, v: r.v })
     for (const writerKey of await devicesOf(view, r.identity)) {
+      if (!isKey(writerKey)) continue
       const key = b4a.from(writerKey, 'hex')
       if (r.role === 'editor') await base.addWriter(key, { indexer: true })
       else if (typeof base.removeable !== 'function' || base.removeable(key)) {
@@ -533,6 +536,7 @@ async function mayEdit (view, node) {
 module.exports = {
   ROLES,
   P,
+  isKey,
   foundingOps,
   deriveWriterKeyPair,
   derivedWriterKey,

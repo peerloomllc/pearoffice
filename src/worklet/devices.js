@@ -271,6 +271,24 @@ function createDevices ({ engine, getJoin, getPresence = () => null, getOwnDevic
     return out
   }
 
+  // The names of your other devices that have a file (or had it: a device
+  // that removed the file still has its record there).
+  async function othersIn (sheetId) {
+    const v = await view(sheetId)
+    if (!v) return []
+    const base = engine.bases.get(sheetId)
+    const myWriter = base.local ? hex(base.local.key) : null
+    const removed = await allRemoved()
+    const names = new Map()
+    for (const rec of await recordsOf(v, me())) {
+      const key = rec.deviceKey
+      if (rec.writerKey === myWriter || key === myKey() || (key && removed[key] && removed[key].removed)) continue
+      const local = key ? await localOf(key) : null
+      names.set(key || rec.writerKey, (local && local.name) || rec.name || 'Unnamed device')
+    }
+    return [...names.values()]
+  }
+
   async function rename (deviceKey, name) {
     if (!/^[0-9a-f]{64}$/.test(deviceKey || '')) throw new Error('Unknown device')
     const clean = m.checkDeviceName(name)
@@ -441,7 +459,7 @@ function createDevices ({ engine, getJoin, getPresence = () => null, getOwnDevic
 
   function close () { if (timer) clearInterval(timer); timer = null }
 
-  return { self, list, rename, remove, unremove, remember, allActive, linkedKeys, allRemoved, isRemoved, takeRemoved, pruneRemoved, reconcile, reconcileAll, take, seen, close }
+  return { self, list, othersIn, rename, remove, unremove, remember, allActive, linkedKeys, allRemoved, isRemoved, takeRemoved, pruneRemoved, reconcile, reconcileAll, take, seen, close }
 }
 
 module.exports = { createDevices, defaultName, cleanRemovedDevices, mergeRemovedDevices, MAX_REMOVED_DEVICES }

@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Check, FolderPlus, FolderSimple, X } from '@phosphor-icons/react'
 import { call, on } from './bridge.js'
+import { guarded } from './ErrorBoundary.jsx'
 
 // { folders: [{ id, name }], places: { sheetId: folderId }, loaded }, kept live.
 export function useFolders () {
@@ -26,7 +27,7 @@ export function filesIn (files, places, folder) {
 export const countLabel = (n) => (n === 0 ? 'Empty' : n === 1 ? '1 file' : n + ' files')
 
 // New folder and Rename: one name.
-export function FolderNamePanel ({ title, initial = '', action, onSave, onClose }) {
+export const FolderNamePanel = guarded(function FolderNamePanel ({ title, initial = '', action, onSave, onClose }) {
   const [name, setName] = useState(initial)
   const [busy, setBusy] = useState(false)
   const ok = name.trim().length > 0
@@ -58,10 +59,10 @@ export function FolderNamePanel ({ title, initial = '', action, onSave, onClose 
       </section>
     </div>
   )
-}
+})
 
 // Delete folder: its files stay, at the top level.
-export function DeleteFolderPanel ({ folder, count, onDelete, onClose }) {
+export const DeleteFolderPanel = guarded(function DeleteFolderPanel ({ folder, count, onDelete, onClose }) {
   const [busy, setBusy] = useState(false)
   return (
     <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
@@ -81,10 +82,10 @@ export function DeleteFolderPanel ({ folder, count, onDelete, onClose }) {
       </section>
     </div>
   )
-}
+})
 
 // Move to folder: the folders, No folder, or a new one.
-export function MoveToFolderPanel ({ sheetId, title, onClose, onError }) {
+export const MoveToFolderPanel = guarded(function MoveToFolderPanel ({ sheetId, title, onClose, onError }) {
   const { folders, places, loaded } = useFolders()
   const [naming, setNaming] = useState(false)
   const here = places[sheetId] || null
@@ -143,4 +144,4 @@ export function MoveToFolderPanel ({ sheetId, title, onClose, onError }) {
       </section>
     </div>
   )
-}
+})

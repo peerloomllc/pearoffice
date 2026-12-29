@@ -11,6 +11,7 @@ import { CaretDown, CaretUp, Check, PencilSimple, Plus, Trash, X } from '@phosph
 import { CHIP_NAMES } from '../../sheet/validation.js'
 import { Dropdown, dropdownText } from './extensions.js'
 import { LISTS, readLists, itemOf, renameList, deleteList, setItem, deleteItem, moveItem, MAX_TEXT } from './lists.js'
+import { guarded } from '../ErrorBoundary.jsx'
 
 // What the pills need from the editor around them: { ydoc, canEdit, phone,
 // onEditList(listId) }. Each pill watches the lists itself.
@@ -161,7 +162,7 @@ export function addsDropdown (tr) {
 
 // Edit choices: the list's name and its choices, each with a colour, moved
 // up or down or deleted, and a new one at the end.
-export function ListPanel ({ ydoc, listId, lists, onClose, onError }) {
+export const ListPanel = guarded(function ListPanel ({ ydoc, listId, lists, onClose, onError }) {
   const list = lists.find((l) => l.id === listId)
   const [name, setName] = useState(list ? list.name : '')
   const [adding, setAdding] = useState('')
@@ -226,7 +227,7 @@ export function ListPanel ({ ydoc, listId, lists, onClose, onError }) {
       </section>
     </div>
   )
-}
+})
 
 // A choice's text, saved when it loses focus or on Enter.
 function ItemText ({ text, onSave }) {

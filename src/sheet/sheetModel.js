@@ -22,6 +22,7 @@ const comments = require('../shared/comments')
 const docModel = require('../doc/docModel')
 const { isPearcalLink } = require('../shared/pearcal')
 const { familyIdOf } = require('../shared/fonts')
+const { shownText } = require('../shared/text')
 const refs = require('./refs')
 const { numToCol } = require('./a1')
 const { fillLine } = require('./fill')
@@ -183,7 +184,11 @@ function version (doc) {
 }
 
 function title (doc) {
-  return doc.getMap('meta').get('title') || ''
+  return shownText(doc.getMap('meta').get('title'))
+}
+
+function tabName (doc, tabId) {
+  return shownText(doc.getMap('tab:' + tabId).get('name'))
 }
 
 // The tabs in order. Moving a tab removes its id and inserts it again, so two
@@ -198,7 +203,7 @@ function tabIds (doc) {
 function tabsContext (doc) {
   return tabIds(doc).map((id) => {
     const t = doc.getMap('tab:' + id)
-    return { id, name: t.get('name'), rows: t.get('rows').toArray(), cols: t.get('cols').toArray() }
+    return { id, name: tabName(doc, id), rows: t.get('rows').toArray(), cols: t.get('cols').toArray() }
   })
 }
 
@@ -327,7 +332,7 @@ function linkTarget (doc, link) {
   const t = doc.getMap('tab:' + m[1])
   const rows = t.get('rows').toArray()
   const cols = t.get('cols').toArray()
-  const out = { tabId: m[1], name: t.get('name'), row: null, col: null }
+  const out = { tabId: m[1], name: tabName(doc, m[1]), row: null, col: null }
   if (m[2]) {
     const r = rows.indexOf(m[2])
     const c = cols.indexOf(m[3])
@@ -1049,7 +1054,7 @@ function setName (doc, name, tabId, rangeText) {
   if (!box || box.spill) throw new Error('Pick a range for the name')
   let tab = tabId
   if (box.sheet) {
-    tab = tabIds(doc).find((id) => String(tabMap(doc, id).get('name')).toUpperCase() === box.sheet.toUpperCase())
+    tab = tabIds(doc).find((id) => tabName(doc, id).toUpperCase() === box.sheet.toUpperCase())
     if (!tab) throw new Error('There is no tab called ' + box.sheet)
   }
   if (!tabIds(doc).includes(tab)) throw new Error('That tab is gone')
@@ -1109,7 +1114,7 @@ function getNames (doc) {
   const out = []
   const ctxTabs = tabsContext(doc)
   for (const v of doc.getMap('names').values()) {
-    if (!v || typeof v !== 'object') continue
+    if (!v || typeof v !== 'object' || typeof v.name !== 'string') continue
     const t = ctxTabs.find((x) => x.id === v.tab)
     const range = t ? refs.toDisplay(v.range || '', { tabId: v.tab, tabs: ctxTabs }) : '#REF!'
     const box = require('./charts').parseRange(range)
@@ -1379,9 +1384,9 @@ function moveTab (doc, tabId, to) {
 function duplicateTab (doc, tabId) {
   const ids = tabIds(doc)
   const src = tabMap(doc, tabId)
-  const taken = new Set(ids.map((id) => String(tabMap(doc, id).get('name')).toUpperCase()))
-  let name = src.get('name') + ' 2'
-  for (let n = 3; taken.has(name.toUpperCase()); n++) name = src.get('name') + ' ' + n
+  const taken = new Set(ids.map((id) => tabName(doc, id).toUpperCase()))
+  let name = tabName(doc, tabId) + ' 2'
+  for (let n = 3; taken.has(name.toUpperCase()); n++) name = tabName(doc, tabId) + ' ' + n
   let id = null
   const update = capture(doc, () => {
     const rows = src.get('rows').toArray()
@@ -1532,6 +1537,7 @@ module.exports = {
   tabIds,
   tabsContext,
   tabMap,
+  tabName,
   cellKey,
   setCell,
   setCells,

@@ -175,6 +175,9 @@ test('linked devices and their names', async (t) => {
     const onB = await listOf(B)
     assert.equal(onB.length, 2)
     assert.equal(onB.find((d) => d.thisDevice).deviceKey, keyB)
+    // Removing the file here leaves it on the other device.
+    assert.deepEqual(await call(A, 'file:copies', { sheetId: own }), { people: 0, owner: true, devices: ['Android phone'], seeder: false })
+    assert.deepEqual((await call(B, 'file:copies', { sheetId: own })).devices, ['Linux computer'])
   })
 
   await t.test('renaming on one shows on the other and in every file', async () => {

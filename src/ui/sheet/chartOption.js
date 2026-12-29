@@ -24,6 +24,9 @@ export function themeColors () {
   return { ink: v('--ink', '#1f2420'), muted: v('--muted', '#6b716b'), line: v('--line', '#e2e3dd'), lineStrong: v('--line-strong', '#c9cbc2'), panel: v('--panel', '#ffffff') }
 }
 
+// A tooltip shows labels and number formats as they were typed.
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
 function formatter (code) {
   if (!code) return (v) => (typeof v === 'number' ? String(Number(v.toPrecision(10))) : v)
   return (v) => { try { return SSF.format(code, v) } catch { return String(v) } }
@@ -175,7 +178,7 @@ export function chartOption (chart, data, theme = themeColors(), opts = {}) {
     option.xAxis = categoryAxis(data.categories)
     option.yAxis = valueAxis()
     option.legend = { show: false }
-    option.tooltip = { trigger: 'axis', formatter: (ps) => { const p = ps.find((x) => x.seriesIndex === 1); if (!p) return ''; const b = bars[p.dataIndex]; return p.name + ': ' + fmt(b.kind === 'total' ? b.end : b.end - b.start) } }
+    option.tooltip = { trigger: 'axis', formatter: (ps) => { const p = ps.find((x) => x.seriesIndex === 1); if (!p) return ''; const b = bars[p.dataIndex]; return esc(p.name + ': ' + fmt(b.kind === 'total' ? b.end : b.end - b.start)) } }
     option.series = [
       { type: 'bar', stack: 'w', silent: true, itemStyle: { color: 'transparent' }, data: bars.map((b) => Math.min(b.start, b.end)) },
       {

@@ -8,6 +8,7 @@
 const b4a = require('b4a')
 const { DROP_GRACE_MS } = require('../seeder/protocol')
 const m = require('./membership')
+const { shownText } = require('../shared/text')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 const MOVE_CLEANUP_MS = DROP_GRACE_MS
@@ -92,7 +93,7 @@ function createDeleting ({ engine, sheets, getSeeding, getPictures = () => null,
     if (!base) return true
     const deleted = await viewGet(base, 'deleted')
     if (!deleted) return false
-    const title = (await engine.localDb.get('groups:joined:' + sheetId))?.value?.name || ''
+    const title = shownText((await engine.localDb.get('groups:joined:' + sheetId))?.value?.name)
     const bootstrap = hex(base.key)
     const seederKeys = await seedersOf(base)
     await engine.localDb.put('deleted:' + sheetId, { by: deleted.by, title, at: now() })

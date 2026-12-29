@@ -1,6 +1,7 @@
 // Build the web UI into dist/ui (index.html, app.js, app.css). The desktop
 // renderer loads it from disk; the mobile WebView will load the same files.
 import { build } from 'esbuild'
+import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -51,7 +52,12 @@ if (process.argv.includes('--mobile')) {
   const css = readFileSync(join(root, 'src', 'ui', 'app.css'), 'utf8')
   const js = 'document.head.insertAdjacentHTML("beforeend",' + JSON.stringify('<style>' + css + '</style>') + ');\n' + result.outputFiles[0].text
   mkdirSync(join(root, 'assets'), { recursive: true })
+  // A page reads these differently from how they are written here, and the
+  // hash below would not match.
+  if (/[\r\0]|<\/script/i.test(js)) throw new Error('the mobile UI bundle has a character its page cannot carry')
   writeFileSync(join(root, 'assets', 'app-ui.bundle'), js)
+  // The phone page runs this script and no other (CSP in mobile/App.js).
+  writeFileSync(join(root, 'assets', 'app-ui-hash.json'), JSON.stringify({ sha256: createHash('sha256').update(js).digest('base64') }) + '\n')
   console.log('mobile ui built to assets/app-ui.bundle')
 
   // Licences for About > Open-source software (app:licenses in mobile/App.js):

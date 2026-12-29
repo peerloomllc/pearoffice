@@ -189,6 +189,15 @@ function createSheetEngine (opts = {}) {
       const only = files.filter((f) => (f.people || 0) <= 1).map((f) => f.title || 'Untitled')
       return { total: files.length, onlyHere: only }
     },
+    // Who else has a file, asked before it is removed from this device: how
+    // many other people, your other devices by name, and whether a seeder
+    // has a copy (which nobody can open without the file's keys).
+    'file:copies': async ({ sheetId }, ctx) => {
+      const { members, myRole } = await methods['file:members']({ sheetId }, ctx)
+      let seeder = false
+      for await (const _ of engine.bases.get(sheetId).view.createReadStream({ gt: 'seeder/', lt: 'seeder/~', limit: 1 })) seeder = true
+      return { people: members.filter((x) => !x.isMe).length, owner: myRole === 'owner', devices: await devices.othersIn(sheetId), seeder }
+    },
     'link:cancel': async () => linking.cancel(),
     'link:phrase': async () => ({ phrase: await linking.phrase() }),
     'app:restorePhrase': async ({ phrase, replace }) => linking.restore(phrase, { replace: replace === true }),

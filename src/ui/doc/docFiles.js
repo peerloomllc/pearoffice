@@ -78,6 +78,8 @@ function tidy (html, styles, paste = false) {
   // @ chips come only from this app's own copy and paste, never an import
   // or another app (proposals/2026-10-26-document-chips.md).
   for (const el of [...body.querySelectorAll('[data-chip]')]) el.removeAttribute('data-chip')
+  // A document holds no actions.
+  for (const el of body.querySelectorAll('*')) for (const a of [...el.attributes]) if (/^on/i.test(a.name)) el.removeAttribute(a.name)
   const pictures = []
   const refs = new Map() // src -> ref
   const kept = new Set()

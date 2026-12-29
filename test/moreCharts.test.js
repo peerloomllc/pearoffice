@@ -89,3 +89,15 @@ test('radar, bubble and stock in a file saved by LibreOffice', () => {
   const back = chartsFromXlsx(fs.readFileSync(path.join(__dirname, 'fixtures/libreoffice-more-charts.xlsx')), fflate, ['Data'])[0]
   assert.deepEqual(back.slice(0, 3).map((c) => [c.type, c.data]), [['radar', 'A1:C5'], ['bubble', 'G1:I4'], ['stock', 'A1:E5']])
 })
+
+test('a waterfall\'s tooltip shows labels and number formats as text', async () => {
+  const { build } = await import('esbuild')
+  const { tmpDir, cleanup } = require('./helpers')
+  const outfile = path.join(tmpDir(), 'chartOption.cjs')
+  await build({ entryPoints: [path.join(__dirname, '../src/ui/sheet/chartOption.js')], outfile, bundle: true, format: 'cjs', logLevel: 'error' })
+  const { chartOption } = require(outfile)
+  cleanup()
+  const data = { categories: ['<b>Rent</b> & "co"'], series: [{ name: 'S', values: [5], format: '"<i>"0' }] }
+  const { tooltip } = chartOption({ type: 'waterfall' }, data, {})
+  assert.equal(tooltip.formatter([{ seriesIndex: 1, dataIndex: 0, name: data.categories[0] }]), '&lt;b&gt;Rent&lt;/b&gt; &amp; &quot;co&quot;: &lt;i&gt;5')
+})

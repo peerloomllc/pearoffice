@@ -10,6 +10,7 @@ const { yOps, fileOps } = require('./yOps')
 const { hasPictures, missingLabel } = require('./pictures')
 const { cleanShared } = require('./tags')
 const mediaModel = require('../media/mediaModel')
+const { shownText, NAME_MAX } = require('../shared/text')
 
 const DONATE_AFTER_MS = 14 * 24 * 3600 * 1000
 const INVITE_HOURS = 24
@@ -53,7 +54,7 @@ function createFileHelpers (sheets) {
         else if (first.length < FIRST_PEOPLE) first.push(value)
         if (value.identity === me) myRole = value.role
       }
-      const brief = (v) => ({ identity: v.identity, name: v.name || '', avatarHash: v.avatarHash || null })
+      const brief = (v) => ({ identity: v.identity, name: shownText(v.name, NAME_MAX), avatarHash: v.avatarHash || null })
       const members = (owner ? [owner, ...first] : first).slice(0, FIRST_PEOPLE).map(brief)
       if (!owner) return { people, myRole, members }
       return { people, myRole, members, owner: { ...brief(owner), isMe: owner.identity === me } }
@@ -175,7 +176,7 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
         // A file back from the phrase (restoring.js): whether this device is
         // let in yet, and its kind from the keyring until its content arrives.
         const { kindHint, ...recovery } = (getRestoring() && await getRestoring().fileState(value.groupId).catch(() => null)) || {}
-        out.push({ sheetId: value.groupId, title: (e && model.title(e.guarded.doc)) || value.name || '', kind: (e && e.guarded.doc.getMap('meta').get('kind')) || joinKinds.get(value.groupId) || kindHint || 'sheet', template: (e && model.isTemplate(e.guarded.doc)) || undefined, joining: joining.has(value.groupId) || undefined, removed: (moved && moved.removed) || undefined, ...(await peopleOf(ctx, value.groupId)), ...recovery })
+        out.push({ sheetId: value.groupId, title: (e && model.title(e.guarded.doc)) || shownText(value.name), kind: (e && shownText(e.guarded.doc.getMap('meta').get('kind'))) || joinKinds.get(value.groupId) || kindHint || 'sheet', template: (e && model.isTemplate(e.guarded.doc)) || undefined, joining: joining.has(value.groupId) || undefined, removed: (moved && moved.removed) || undefined, ...(await peopleOf(ctx, value.groupId)), ...recovery })
         joining.delete(value.groupId)
       }
       // Joins that have not been welcomed yet have no base.
@@ -303,7 +304,7 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
       const me = hex(ctx.identity.publicKey)
       const members = []
       for await (const { value } of base.view.createReadStream({ gt: 'member/', lt: 'member/~' })) {
-        members.push({ identity: value.identity, name: value.name, role: value.role, avatarHash: value.avatarHash || null, isMe: value.identity === me })
+        members.push({ identity: value.identity, name: shownText(value.name, NAME_MAX), role: value.role, avatarHash: value.avatarHash || null, isMe: value.identity === me })
       }
       const order = { owner: 0, editor: 1, viewer: 2 }
       members.sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name))

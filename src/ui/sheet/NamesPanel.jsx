@@ -3,6 +3,7 @@
 
 import React, { useState } from 'react'
 import { X, PencilSimple, Trash, Plus } from '@phosphor-icons/react'
+import { guarded } from '../ErrorBoundary.jsx'
 
 // "Tab!A1:B5" when the name is on another tab, else "A1:B5".
 const where = (n, tabId) => (n.range === '#REF!' ? '#REF!' : n.tabId === tabId ? n.range : (/^[A-Za-z_][\w.]*$/.test(n.tab) ? n.tab : "'" + String(n.tab).replace(/'/g, "''") + "'") + '!' + n.range)
@@ -22,7 +23,7 @@ function NameForm ({ start, onSave, onCancel }) {
   )
 }
 
-export function NamesPanel ({ names, tabId, selection, startAdding, canEdit, act, onGo, onClose }) {
+export const NamesPanel = guarded(function NamesPanel ({ names, tabId, selection, startAdding, canEdit, act, onGo, onClose }) {
   const [editing, setEditing] = useState(startAdding ? { range: selection } : null)
   const [error, setError] = useState('')
 
@@ -77,4 +78,4 @@ export function NamesPanel ({ names, tabId, selection, startAdding, canEdit, act
       </section>
     </div>
   )
-}
+})

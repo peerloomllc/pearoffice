@@ -91,7 +91,9 @@ Code that works for any kind of file sits apart from each editor's own
 `src/doc/` and `src/ui/doc/` the same way, and slides `src/slides/` and
 `src/ui/slides/`.
 
-- `src/shared/` - runs anywhere, for any file: `ids.js`, `links.js`
+- `src/shared/` - runs anywhere, for any file: `ids.js`, `text.js`
+  (`shownText`: a title or name from another device as short plain text;
+  read titles and tab names with `sheetModel.title` and `tabName`), `links.js`
   (`okLink`: what a link on a picture or shape may be, web, email, file,
   folder or PearCal; proposals/2026-10-26-picture-links.md), `pearcal.js`
   (links to a PearCal event, `pearcal://event/<calendarId>/<eventId>`, or
@@ -219,6 +221,9 @@ Code that works for any kind of file sits apart from each editor's own
   `src/sheet/xlsxStyles.js` (SheetJS CE writes none).
 - `src/sheet/jsonImport.js` turns a .json file into the same import payload
   as an .xlsx (a tab per list of records, the rest on a Summary tab).
+- `src/ui/ErrorBoundary.jsx` - a part that cannot be drawn shows a message in
+  its place and the rest goes on: around the file list, each open file and,
+  through `guarded(...)`, each panel (new panels too).
 - `src/ui/` - the React UI: the app shell, file list with folders
   (`Files.jsx`, `Folders.jsx`: folder cards, inside a folder, Move to
   folder, drag onto a folder on desktop, folders in the side list; search

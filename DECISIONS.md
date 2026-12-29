@@ -2,6 +2,13 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-29 - Only real writer keys are let in
+Tier: T3 (joining a file)
+Choice: an entry that lets a device write (someone joining, a member's new
+device, a role change) counts only when the writer key it names is 64
+characters of 0-9 and a-f. Any other is skipped, the same on every device.
+Consequences: no new entries or fields, and valid entries apply as before.
+
 ## 2026-12-22 - A big file moves in several changes
 Tier: T1
 Context: A move to fresh keys (removing a person, a tidy-up, a copy after a restore) and a file made from a template send the whole file as one change, and `yOps` refuses one over ~11 MB of update (2026-12-05). A 200,000-formula import is 24 MB, so it could do none of these.

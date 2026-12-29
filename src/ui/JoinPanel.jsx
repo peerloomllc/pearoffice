@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react'
 import { X, CircleNotch, CheckCircle, Circle } from '@phosphor-icons/react'
 import { call } from './bridge.js'
 import { ScanButton } from './Qr.jsx'
+import { guarded } from './ErrorBoundary.jsx'
 
-export function JoinPanel ({ initialLink = '', onStarted, onClose, onError }) {
+export const JoinPanel = guarded(function JoinPanel ({ initialLink = '', onStarted, onClose, onError }) {
   const [link, setLink] = useState(initialLink)
   const [busy, setBusy] = useState(false)
 
@@ -42,14 +43,14 @@ export function JoinPanel ({ initialLink = '', onStarted, onClose, onError }) {
       </form>
     </div>
   )
-}
+})
 
 // A join in progress: a spinner and its steps. After a few seconds it can
 // be sent to the background, where a pill at the bottom of the screen
 // (JoinPill) brings it back. entry: the sheet list's entry for the join.
 const BACKGROUND_AFTER_MS = 10000
 
-export function JoinProgress ({ entry, onBackground, onClose, onError }) {
+export const JoinProgress = guarded(function JoinProgress ({ entry, onBackground, onClose, onError }) {
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
@@ -100,7 +101,7 @@ export function JoinProgress ({ entry, onBackground, onClose, onError }) {
       </section>
     </div>
   )
-}
+})
 
 // Joins running in the background: a pill at the bottom of the screen.
 export function JoinPill ({ entries, onOpen }) {

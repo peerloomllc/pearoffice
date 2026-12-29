@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { X, PencilSimple, Trash, CheckCircle, ArrowCounterClockwise } from '@phosphor-icons/react'
 import { MemberAvatar, Avatar } from '../Avatar.jsx'
+import { guarded } from '../ErrorBoundary.jsx'
 
 const when = (at) => (at ? new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
 
@@ -73,7 +74,7 @@ export function Comment ({ sheetId, members, me, c, canEdit, act }) {
   )
 }
 
-export function CommentPanel ({ sheetId, address, thread, members, canEdit, act, onClose }) {
+export const CommentPanel = guarded(function CommentPanel ({ sheetId, address, thread, members, canEdit, act, onClose }) {
   const [text, setText] = useState('')
   const me = (members.find((m) => m.isMe) || {}).identity
   const send = () => {
@@ -108,9 +109,9 @@ export function CommentPanel ({ sheetId, address, thread, members, canEdit, act,
       </section>
     </div>
   )
-}
+})
 
-export function CommentsList ({ sheetId, threads, members, addressOf, onOpen, onClose }) {
+export const CommentsList = guarded(function CommentsList ({ sheetId, threads, members, addressOf, onOpen, onClose }) {
   const [showResolved, setShowResolved] = useState(false)
   const shown = threads.filter((t) => showResolved || !t.resolved)
   return (
@@ -139,4 +140,4 @@ export function CommentsList ({ sheetId, threads, members, addressOf, onOpen, on
       </section>
     </div>
   )
-}
+})

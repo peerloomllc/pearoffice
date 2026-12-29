@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { X } from '@phosphor-icons/react'
 import { call } from './bridge.js'
+import { guarded } from './ErrorBoundary.jsx'
 
 // "Tidy up this sheet" for the owner (proposals/2026-10-05-shared-compaction.md):
 // the sheet moves to a fresh copy that keeps only how it is now. The app then
 // switches to the new copy by itself (App.jsx, sheet:moved).
-export function TidyPanel ({ sheetId, title, noun = 'file', onDone, onClose, onError }) {
+export const TidyPanel = guarded(function TidyPanel ({ sheetId, title, noun = 'file', onDone, onClose, onError }) {
   const [history, setHistory] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -45,4 +46,4 @@ export function TidyPanel ({ sheetId, title, noun = 'file', onDone, onClose, onE
       </section>
     </div>
   )
-}
+})

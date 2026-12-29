@@ -50,6 +50,9 @@ test('deleting sheets', async (t) => {
     await call(owner, 'sheet:setCell', { sheetId, row: 1, col: 1, input: 'x' })
     await share(sheetId)
     const ownerCore = owner.bases.get(sheetId).local.key
+    // What the question before it says (src/ui/DeletePanel.jsx).
+    assert.deepEqual(await call(editor, 'file:copies', { sheetId }), { people: 2, owner: false, devices: [], seeder: false })
+    assert.deepEqual(await call(owner, 'file:copies', { sheetId }), { people: 2, owner: true, devices: [], seeder: false })
     await call(editor, 'sheet:removeLocal', { sheetId })
     assert.equal(editor.bases.get(sheetId), undefined)
     assert.equal(await editor.localDb.get('groups:joined:' + sheetId), null)
@@ -71,6 +74,7 @@ test('deleting sheets', async (t) => {
     await call(owner, 'sheet:setCell', { sheetId, row: 1, col: 1, input: 'secret' })
     const { link } = seeder.openPairing()
     await call(owner, 'seeder:pair', { link })
+    await waitFor('only the owner and a seeder', async () => { const c = await call(owner, 'file:copies', { sheetId }); return c.people === 0 && c.seeder })
     await share(sheetId)
     const bootstrap = hex(owner.bases.get(sheetId).key)
     await waitFor('seeder holds it', async () => seeder.allowedSheets().includes(bootstrap))

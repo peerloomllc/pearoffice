@@ -4,6 +4,7 @@ import { QrCode, ScanButton } from './Qr.jsx'
 import { call, on } from './bridge.js'
 import { PhraseInput } from './PhraseInput.jsx'
 import { hasFilesError, linkDevice, phraseWordCount, restorePhrase } from './takeIdentity.js'
+import { guarded } from './ErrorBoundary.jsx'
 
 // "5 minutes ago", for last seen.
 export function ago (ms, now = Date.now()) {
@@ -117,7 +118,7 @@ function LinkedDevices ({ onError }) {
 
 // Linking a person's devices and the recovery phrase
 // (proposals/2026-10-03-device-linking.md).
-export function DevicesPanel ({ initialLink = '', startWith = null, onBack = null, onClose, onError }) {
+export const DevicesPanel = guarded(function DevicesPanel ({ initialLink = '', startWith = null, onBack = null, onClose, onError }) {
   const [mode, setMode] = useState(startWith || (initialLink ? 'use' : 'menu'))
   const [link, setLink] = useState(null) // the link this device shows
   const [linked, setLinked] = useState(false)
@@ -262,4 +263,4 @@ export function DevicesPanel ({ initialLink = '', startWith = null, onBack = nul
       </section>
     </div>
   )
-}
+})

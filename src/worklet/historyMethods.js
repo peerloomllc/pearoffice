@@ -97,7 +97,7 @@ function createHistoryMethods (sheets) {
       const doc = await docAt(ctx, sheetId, end, edits)
       const prev = prevEnd ? await docAt(ctx, sheetId, prevEnd, edits) : null
       try {
-        const tabs = model.tabIds(doc).map((id) => ({ id, name: model.tabMap(doc, id).get('name') || '' }))
+        const tabs = model.tabIds(doc).map((id) => ({ id, name: model.tabName(doc, id) }))
         const tab = tabs.some((x) => x.id === tabId) ? tabId : (tabs[0] && tabs[0].id) || null
         const now = cellsOf(doc, tab)
         const before = cellsOf(prev, tab)

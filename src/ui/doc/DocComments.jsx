@@ -7,6 +7,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { X, CheckCircle, ArrowCounterClockwise } from '@phosphor-icons/react'
 import { Comment, Box, Person, nameOf } from '../sheet/CommentPanel.jsx'
+import { guarded } from '../ErrorBoundary.jsx'
 
 const GONE = 'The text this was about was deleted'
 const short = (s, n = 120) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -86,7 +87,7 @@ function ShowResolved ({ on, set }) {
 }
 
 // Desktop: the panel beside the page.
-export function CommentsPanel ({ sheetId, members, threads, selected, draft, canEdit, act, showResolved, setShowResolved, onSelect, onDraftSend, onDraftCancel, onClose }) {
+export const CommentsPanel = guarded(function CommentsPanel ({ sheetId, members, threads, selected, draft, canEdit, act, showResolved, setShowResolved, onSelect, onDraftSend, onDraftCancel, onClose }) {
   const me = (members.find((m) => m.isMe) || {}).identity
   const shown = threads.filter((t) => showResolved || !t.resolved)
   const listRef = useRef(null)
@@ -119,10 +120,10 @@ export function CommentsPanel ({ sheetId, members, threads, selected, draft, can
       </div>
     </aside>
   )
-}
+})
 
 // Phones: a bottom sheet with one thread, the list or a new comment.
-export function CommentsSheet ({ sheetId, members, threads, thread, draft, canEdit, act, showResolved, setShowResolved, onSelect, onDraftSend, onDraftCancel, onClose }) {
+export const CommentsSheet = guarded(function CommentsSheet ({ sheetId, members, threads, thread, draft, canEdit, act, showResolved, setShowResolved, onSelect, onDraftSend, onDraftCancel, onClose }) {
   const me = (members.find((m) => m.isMe) || {}).identity
   const shown = threads.filter((t) => showResolved || !t.resolved)
   const close = draft ? onDraftCancel : onClose
@@ -154,4 +155,4 @@ export function CommentsSheet ({ sheetId, members, threads, thread, draft, canEd
       </section>
     </div>
   )
-}
+})

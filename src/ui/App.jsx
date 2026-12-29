@@ -30,6 +30,7 @@ import { CaretRight, CircleNotch, FileArrowUp, FolderSimple, GearSix, House, Inf
 import { PearMark } from './PearMark.jsx'
 import { TabBar, TabContext, withTab, withoutTab } from './tabs.jsx'
 import { Menu, menuItems } from './Menu.jsx'
+import { ErrorBoundary } from './ErrorBoundary.jsx'
 
 applyTheme()
 applyToolbar()
@@ -623,7 +624,7 @@ export function App () {
         <button className='new-sheet' onClick={() => setNewFile(true)}><Plus size={16} /> New</button>
         <button className='join-sheet' onClick={() => setJoining('')}><LinkSimple size={16} /> Join with a link</button>
         <ImportButton className='join-sheet' onImported={opened} onError={setError} />
-        <nav className='sheet-list' aria-label='Your files'>
+        <ErrorBoundary retry={sheets}><nav className='sheet-list' aria-label='Your files'>
           {sheets === null && <p className='muted'>Starting...</p>}
           {sheets && sheets.length > 0 && (
             <button className={'sheet-link all-files' + (current ? '' : ' active')} {...(desktop ? dropTarget(placeFile, null) : {})} onClick={() => { setCurrent(null); setFolder(null) }}>
@@ -650,7 +651,7 @@ export function App () {
             )
           })}
           {sheets && filesIn([...sheets].reverse(), places, null).map(sideLink)}
-        </nav>
+        </nav></ErrorBoundary>
         <div className='me-bar'>
           <button className='me-row' onClick={() => setSettings(true)} aria-label='Settings'>
             <Avatar name={name} src={avatar ? 'data:' + avatar.mime + ';base64,' + avatar.data : null} seed={myId} size={32} />
@@ -772,6 +773,7 @@ export function App () {
           noun={nounOf(deleting.file.kind)}
           kind={deleting.kind}
           onClose={() => setDeleting(null)}
+          onSaveCopy={() => { setCurrent(deleting.file.sheetId); setDeleting(null); setToast('Save a copy from the ⋯ menu') }}
           onError={setError}
           onDone={async () => { forget(deleting.file.sheetId); setDeleting(null); await refresh() }}
         />
@@ -888,14 +890,14 @@ export function App () {
         {error && <div className='banner' role='alert'>{error} <button className='link-button' onClick={() => setError(null)}>Dismiss</button></div>}
         {panes.map((id) => (
           <div key={id} className={'tab-pane' + (id === current ? '' : ' hidden')}>
-            <TabContext.Provider value={id === current ? SHOWN : HIDDEN}>{editorFor(id)}</TabContext.Provider>
+            <TabContext.Provider value={id === current ? SHOWN : HIDDEN}><ErrorBoundary>{editorFor(id)}</ErrorBoundary></TabContext.Provider>
           </div>
         ))}
         {current
           ? null
               : sheets && (sheets.length || folders.length)
                 ? (
-                  <FileHome
+                  <ErrorBoundary retry={sheets}><FileHome
                     files={sheets}
                     onOpen={setCurrent}
                     onWaiting={setWaitingJoin}
@@ -912,7 +914,7 @@ export function App () {
                     desktop={desktop}
                     tags={tags}
                     actions={<StartActions onNew={() => setNewFile(true)} onJoin={() => setJoining('')} onImported={opened} onError={setError} />}
-                  />
+                  /></ErrorBoundary>
                   )
                 : restoreWorking && !restoreHidden
                   ? null

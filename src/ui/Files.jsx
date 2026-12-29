@@ -4,6 +4,7 @@ import { MemberAvatar } from './Avatar.jsx'
 import { filesIn, countLabel } from './Folders.jsx'
 import { haptic } from './haptic.js'
 import { CardTags, TagPill, tagsOf, withAll } from './Tags.jsx'
+import { guarded } from './ErrorBoundary.jsx'
 
 // The kinds of file PearOffice makes (proposals/2026-10-06-rename-to-pearoffice.md,
 // 2026-10-06-slides.md). A kind marked `soon` shows in New as coming soon.
@@ -40,7 +41,7 @@ export function KindIcon ({ kind, size = 20 }) {
 const SEARCH_AFTER = 6
 const KIND_FILTERS = [['', 'All'], ['sheet', 'Sheets'], ['doc', 'Documents'], ['slides', 'Slides']]
 
-export function NewPanel ({ onPick, templates = [], builtIn = [], onTemplate, onBuiltIn, onClose }) {
+export const NewPanel = guarded(function NewPanel ({ onPick, templates = [], builtIn = [], onTemplate, onBuiltIn, onClose }) {
   const [busy, setBusy] = useState(null)
   const [query, setQuery] = useState('')
   const [only, setOnly] = useState('')
@@ -110,11 +111,11 @@ export function NewPanel ({ onPick, templates = [], builtIn = [], onTemplate, on
       </section>
     </div>
   )
-}
+})
 
 // After a restore from the recovery phrase: a file nobody else can let this
 // device into comes back as a copy you own (worklet moves.recoverCopy).
-export function RecoverPanel ({ file, onCopy, onOpen, onClose }) {
+export const RecoverPanel = guarded(function RecoverPanel ({ file, onCopy, onOpen, onClose }) {
   const [busy, setBusy] = React.useState(false)
   const name = file.title || untitled(file.kind)
   return (
@@ -133,7 +134,7 @@ export function RecoverPanel ({ file, onCopy, onOpen, onClose }) {
       </section>
     </div>
   )
-}
+})
 
 const RECOVERY_TITLES = {
   waiting: 'Waiting for someone in this file to let this device in',

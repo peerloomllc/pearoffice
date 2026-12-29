@@ -148,7 +148,7 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
     const base = engine.bases.get(sheetId)
     if (!base || !base.writable) return
     const { claim, device } = msg
-    if (!claim || !device || typeof claim.inviteId !== 'string') return
+    if (!claim || !device || typeof claim.inviteId !== 'string' || !m.isKey(claim.writerKey)) return
     const last = recentlyAppended.get(claim.inviteId)
     if (last && now() - last < 30000) return
     const invite = await get(sheetId, 'invite/' + claim.inviteId)
