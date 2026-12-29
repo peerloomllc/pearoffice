@@ -260,7 +260,10 @@ function createSheetEngine (opts = {}) {
     createSwarm: (args) => {
       // Read the switch before any dial; until then nothing relays.
       relay.hydrate(engine.localDb).catch(() => {})
-      const swarm = makeSwarm ? makeSwarm(args) : new (require('hyperswarm'))({ ...args, relayThrough: relay.swarmRelayThrough })
+      const Hyperswarm = require('hyperswarm')
+      // Hyperswarm can swap a working connection for a dead one; see hyperswarmDupPatch.js.
+      require('./hyperswarmDupPatch').applyDupFix(Hyperswarm)
+      const swarm = makeSwarm ? makeSwarm(args) : new Hyperswarm({ ...args, relayThrough: relay.swarmRelayThrough })
       // The swarm's own dials go through the direct-first wrapper too, so any
       // failed direct dial to a member switches it to the relay (relay.js).
       // The server the swarm already made is untouched: only outbound dials
