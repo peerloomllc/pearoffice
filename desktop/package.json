@@ -36,6 +36,7 @@
       "moving.js",
       "preload.js",
       "worklet.js",
+      "engine.js",
       "seeder-process.js",
       "file-windows.js",
       "open-url.js",

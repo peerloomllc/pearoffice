@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { call, on } from '../bridge.js'
+import { useEngineRuns } from '../EngineStopped.jsx'
 import { useOnScreen, useActiveRef } from '../tabs.jsx'
 import { History } from '../History.jsx'
 import { Menu, menuItems } from '../Menu.jsx'
@@ -291,6 +292,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   // Settings turned that off; then it sees nobody either.
   const [present, setPresent] = useState([])
   const [sharePresence, setSharePresence] = useState(() => readPref('pearoffice:presence') !== '0')
+  const runs = useEngineRuns()
   const onScreen = useOnScreen() // the page is visible and this file's tab is shown (tabs.jsx)
   useEffect(() => {
     const pref = (e) => { if (e.detail && e.detail.key === 'pearoffice:presence') setSharePresence(e.detail.value !== '0') }
@@ -302,13 +304,13 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   useEffect(() => {
     call('sheet:visible', { sheetId, visible: onScreen }).catch(() => {})
     return () => { call('sheet:visible', { sheetId, visible: false }).catch(() => {}) }
-  }, [sheetId, onScreen])
+  }, [sheetId, onScreen, runs])
   useEffect(() => {
     setPresent([])
     call('sheet:present', { sheetId }).then((d) => setPresent(d.people)).catch(() => {})
     const off = on('sheet:presence', (d) => { if (d.sheetId === sheetId) setPresent(d.people) })
     return () => { off(); call('sheet:presence', { sheetId, open: false }).catch(() => {}) }
-  }, [sheetId])
+  }, [sheetId, runs])
 
   const goneRef = useRef(onGone)
   goneRef.current = onGone
@@ -328,7 +330,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     }
   }, [sheetId, tabId, onError])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, runs])
   useEffect(() => on('sheet:changed', (d) => { if (d.sheetId === sheetId) load() }), [sheetId, load])
   useEffect(() => on('sheet:members', (d) => { if (d.sheetId === sheetId) load() }), [sheetId, load])
   // Content for a just-joined sheet arrives over the network, and edit access
@@ -370,7 +372,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   useEffect(() => {
     const open = sharePresence && onScreen && !!viewTab
     call('sheet:presence', { sheetId, open, tab: viewTab, row: sel.row, col: sel.col, editing: isEditing }).catch(() => {})
-  }, [sheetId, sharePresence, onScreen, viewTab, sel.row, sel.col, isEditing])
+  }, [sheetId, sharePresence, onScreen, viewTab, sel.row, sel.col, isEditing, runs])
   const nameOf = (identity) => {
     const m = members.find((x) => x.identity === identity)
     return !m ? 'Someone' : m.isMe ? 'You (other device)' : m.name || 'Unnamed'
@@ -546,6 +548,17 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     if (rule && !allows(rule, typed(effective))) { setBadEntry({ row, col, value, effective, numFmt: parsed && parsed.numFmt, move, rule }); return }
     await writeEntry(row, col, effective, move, parsed && parsed.numFmt, value)
   }
+
+  // Leaving the app on a phone saves the cell being typed, as tapping another
+  // cell does: the phone may close the app while it is away.
+  const commitRef = useRef(commit)
+  commitRef.current = commit
+  useEffect(() => {
+    if (!phone) return
+    const hidden = () => { if (document.visibilityState === 'hidden') commitRef.current(null) }
+    document.addEventListener('visibilitychange', hidden)
+    return () => document.removeEventListener('visibilitychange', hidden)
+  }, [phone])
 
   async function writeEntry (row, col, value, move, autoNumFmt = null, shown = value) {
     const before = cells.get(row + ',' + col)

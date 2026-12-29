@@ -172,7 +172,7 @@ export const DevicesPanel = guarded(function DevicesPanel ({ initialLink = '', s
           <>
             <LinkedDevices onError={onError} />
             <h3>Add a device</h3>
-            <p>Use PearOffice on another phone or computer as the same person, with all your files.</p>
+            <p>Use PearOffice on another phone or computer as the same person, with all your files. Before you reset your old phone, link the new one.</p>
             <div className='row'>
               <button className='primary' onClick={async () => { setMode('show'); try { setLink(await call('link:start')) } catch (err) { onError(err.message) } }}><DeviceMobile size={16} /> Link a new device</button>
               <button onClick={() => setMode('use')}>This is the new device</button>

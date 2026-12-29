@@ -18,6 +18,7 @@ import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
 import b4a from 'b4a'
 import { requestLocalNetworkPermission } from '../modules/local-network'
+import { excludeFromBackup } from '../modules/backup-exclusion'
 import { copyToCache, fileInfo, onShared, takeShared } from '../modules/open-with'
 import { isPearcalLink } from '../src/shared/pearcal'
 import ui from '../assets/app-ui-hash.json'
@@ -166,6 +167,11 @@ const EXT_FOR_MIME = {
   'application/pdf': 'pdf'
 }
 
+// iOS leaves its copy of an opened file in the app's Inbox, where phone
+// backups would take it: it goes once it is read.
+const withoutPrivate = (uri) => String(uri).replace('file:///private/', 'file:///')
+const inInbox = (uri) => withoutPrivate(uri).startsWith(withoutPrivate(FileSystem.documentDirectory) + 'Inbox/')
+
 async function readOpenedFile (uri) {
   const info = await fileInfo(uri)
   const mime = (info && info.mime) || null
@@ -184,6 +190,8 @@ async function readOpenedFile (uri) {
   } catch (err) {
     console.log('[pearoffice] reading the file failed ' + (err && err.message))
     throw new Error(/too large/.test(String(err && err.message)) ? 'It is larger than 25 MB.' : 'It could not be read.')
+  } finally {
+    if (inInbox(uri)) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {})
   }
   if (local !== uri) FileSystem.deleteAsync(local, { idempotent: true }).catch(() => {})
   return { name, mime, base64 }
@@ -191,11 +199,14 @@ async function readOpenedFile (uri) {
 
 let worklet = null
 let started = null
+// The data was copied from another phone: the page offers to start again
+// (src/ui/Copied.jsx).
+let copied = false
 const pending = new Map()
 const listeners = new Set()
 let nextId = 1
 
-function startWorklet () {
+function startWorklet ({ startOver = false } = {}) {
   if (started) return started
   started = (async () => {
     // iOS links its addons per framework, so it has its own bundle (covers
@@ -223,8 +234,16 @@ function startWorklet () {
       if (start < chunk.length) parts.push(chunk.subarray(start))
     })
     const dataDir = FileSystem.documentDirectory.replace(/^file:\/\//, '').replace(/\/$/, '')
-    const init = await callWorklet('init', { dataDir })
-    if (init.error) throw new Error(init.error)
+    // iPhone: out of iCloud Backup, whatever is in it (Android:
+    // plugins/with-android-backup-exclusion.js). Set before anything is
+    // written, and at every start: a new folder has no such mark.
+    if (Platform.OS === 'ios') {
+      await FileSystem.makeDirectoryAsync(FileSystem.documentDirectory + 'pearoffice', { intermediates: true }).catch(() => {})
+      if (!(await excludeFromBackup(dataDir + '/pearoffice'))) console.log('[pearoffice] the data folder is not marked')
+    }
+    const init = await callWorklet('init', { dataDir, startOver })
+    copied = init.code === 'DEVICE_FILE'
+    if (init.error && !copied) throw new Error(init.error)
   })().catch((err) => {
     started = null
     throw err
@@ -233,14 +252,15 @@ function startWorklet () {
 }
 
 // After a device link or a phrase restore the identity changed: throw the
-// worklet away and start a fresh one.
-async function restartWorklet () {
+// worklet away and start a fresh one. startOver: set a copy of another
+// phone's data aside and start empty.
+async function restartWorklet (opts) {
   try { if (worklet) worklet.terminate() } catch {}
   worklet = null
   started = null
   for (const resolve of pending.values()) resolve({ error: 'restarting' })
   pending.clear()
-  await startWorklet()
+  await startWorklet(opts)
 }
 
 function callWorklet (method, args) {
@@ -410,8 +430,9 @@ export default function App () {
     if (method === 'app:presentStart') { setPresenting(true); return reply({ result: { mode: 'single' } }) }
     if (method === 'app:presentEnd') { setPresenting(false); return reply({ result: { ok: true } }) }
     if (method === 'app:exit') { BackHandler.exitApp(); return reply({ result: { ok: true } }) }
-    if (method === 'app:restart') {
-      try { await restartWorklet() } catch (err) { return reply({ error: String(err && err.message ? err.message : err) }) }
+    if (method === 'app:copied') return reply({ result: { copied } })
+    if (method === 'app:restart' || (method === 'app:startOver' && copied)) {
+      try { await restartWorklet({ startOver: method === 'app:startOver' }) } catch (err) { return reply({ error: String(err && err.message ? err.message : err) }) }
       reply({ result: { ok: true } })
       reloadPage()
       return

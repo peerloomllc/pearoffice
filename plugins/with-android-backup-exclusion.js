@@ -1,5 +1,5 @@
-// Expo config plugin: keep PearOffice's store out of Google's CLOUD backup,
-// while still allowing a direct phone-to-phone transfer. From PearPetal.
+// Expo config plugin: keep PearOffice's store out of Google's cloud backup
+// and out of a direct phone-to-phone move. From PearPetal and PearTune.
 //
 // The worklet keeps everything under <files>/pearoffice (mobile/App.js passes
 // FileSystem.documentDirectory as dataDir): the files, their keys and the
@@ -7,10 +7,11 @@
 // default, so without this all of it could be copied to the person's Google
 // Drive, while PearOffice promises no servers and no cloud.
 //
-// Android 12+ configures cloud backup and device-to-device transfer
-// separately: cloud backup excludes the store, a direct move to a new phone
-// keeps it (the person's own devices, as with device linking). Android 11 and
-// lower has one set of rules, so there the exclusion also covers transfer.
+// The store belongs to one phone: a copy of it cannot be used on another
+// (src/ui/Copied.jsx), so a new phone starts at the welcome and is linked or
+// restored from the phrase. Android 12+ has separate rules for cloud backup
+// and a direct move, Android 11 and lower one set for both. The iOS half is
+// modules/backup-exclusion.
 
 const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins')
 const fs = require('fs')
@@ -29,8 +30,8 @@ const DATA_EXTRACTION_RULES = `<?xml version="1.0" encoding="utf-8"?>
     <exclude domain="file" path="${STORE_DIR}" />
   </cloud-backup>
   <device-transfer>
-    <!-- A direct phone-to-phone move stays on the user's own devices, which is
-         the same trust boundary as device linking. Everything included. -->
+    <!-- A new phone is linked or restored, never copied. -->
+    <exclude domain="file" path="${STORE_DIR}" />
   </device-transfer>
 </data-extraction-rules>
 `
@@ -65,3 +66,6 @@ module.exports = function withAndroidBackupExclusion (config) {
     return cfg
   })
 }
+module.exports.STORE_DIR = STORE_DIR
+module.exports.DATA_EXTRACTION_RULES = DATA_EXTRACTION_RULES
+module.exports.BACKUP_RULES = BACKUP_RULES

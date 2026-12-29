@@ -12,6 +12,7 @@ import { SlidesView } from './slides/SlidesView.jsx'
 import { MediaView } from './media/MediaView.jsx'
 import { useFolders } from './Folders.jsx'
 import { untitled } from './Files.jsx'
+import { keepKinds } from './EngineStopped.jsx'
 import { AppMissing } from './AppMissing.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
 
@@ -26,7 +27,7 @@ export function FileWindow ({ fileId }) {
   const { folders } = useFolders()
 
   const refresh = useCallback(async () => {
-    try { setFiles(await call('sheet:list')) } catch (err) { setError(err.message) }
+    try { const list = await call('sheet:list'); setFiles((before) => keepKinds(before, list)) } catch (err) { setError(err.message) }
   }, [])
   const soon = useRef(null)
   const refreshSoon = useCallback(() => {
@@ -52,7 +53,7 @@ export function FileWindow ({ fileId }) {
         refresh()
       }),
       on('sheet:gone', ({ sheetId: id }) => { if (id === idRef.current) gone(); else refresh() }),
-      on('worklet:exit', () => setError('The sync engine stopped. Restart PearOffice.'))
+      on('engine:state', ({ state }) => { if (state === 'running') refresh() }) // it started again (EngineStopped.jsx)
     ]
     return () => { window.removeEventListener('storage', onStorage); offs.forEach((off) => off()) }
   }, [refresh, refreshSoon, gone])

@@ -44,6 +44,7 @@ execFileSync(process.execPath, [
   path.join(root, 'node_modules', 'bare-pack', 'bin.js'),
   '--host', host,
   '--offload-addons',
+  '--defer', 'fs', // only used under Node (@peerloom/core)
   '--imports', path.join(root, 'scripts', 'bare-imports.js'),
   '-o', path.join(out, 'worklet', 'worklet.bundle'),
   path.join(root, 'src', 'worklet', 'bare.js')

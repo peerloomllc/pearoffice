@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as Y from 'yjs'
 import { ArrowCounterClockwise, ArrowClockwise, LinkSimple, ArrowSquareOut, Textbox, SelectionForeground, SelectionBackground, Trash, ArrowUUpLeft, Play, Shapes, Crop, Image as ImageIcon, ChartBar } from '@phosphor-icons/react'
 import { call, on } from '../bridge.js'
+import { useEngineRuns, useResend } from '../EngineStopped.jsx'
 import { useOnScreen, useActiveRef } from '../tabs.jsx'
 import { FileBar, useMembers } from '../FileBar.jsx'
 import { colourFor } from '../Avatar.jsx'
@@ -132,11 +133,12 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
     return () => clearInterval(t)
   }, [info, arrived, hasEditRole, loadInfo])
 
+  const runs = useEngineRuns()
   const onScreen = useOnScreen() // the page is visible and this file's tab is shown (tabs.jsx)
   useEffect(() => {
     call('file:visible', { sheetId, visible: onScreen }).catch(() => {})
     return () => { call('file:visible', { sheetId, visible: false }).catch(() => {}) }
-  }, [sheetId, onScreen])
+  }, [sheetId, onScreen, runs])
 
   // This person's edits go to the worklet a few at a time, and at once when
   // the app is hidden or the deck closes.
@@ -150,11 +152,12 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
     const flush = () => {
       clearTimeout(timer)
       timer = null
-      if (!pending.length) return
+      if (!pending.length) return sending
       const update = pending.length === 1 ? pending[0] : Y.mergeUpdates(pending)
       pending = []
-      if (!canEditRef.current) return
+      if (!canEditRef.current) return sending
       sending = sending.then(() => call('slides:update', { sheetId, update: toB64(update) })).catch((err) => errorRef.current(err.message))
+      return sending
     }
     const onUpdate = (update, origin) => {
       if (origin === 'remote') return
@@ -173,6 +176,7 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
       window.removeEventListener('beforeunload', flush)
     }
   }, [sheetId, ydoc])
+  useResend(runs, { kind: 'slides', sheetId, ydoc, flushRef, canEditRef, onError })
 
   // One change to the deck: one transaction, one step to undo. merge lets a
   // run of arrow key nudges undo as one.
@@ -262,7 +266,7 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
       cursorRef.current = null
       call('sheet:presence', { sheetId, open: false }).catch(() => {})
     }
-  }, [sheetId])
+  }, [sheetId, runs])
   const where = useRef({})
   where.current = { slide: current, sel: shownSel.slice(0, 20), box: editing }
   const sendPresence = useCallback(() => {
@@ -276,7 +280,7 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
     call('sheet:presence', { sheetId, ...msg }).catch(() => {})
   }, [sheetId, sharePresence, onScreen])
   const selKey = shownSel.join(',')
-  useEffect(() => { sendPresence() }, [sendPresence, current, selKey, editing])
+  useEffect(() => { sendPresence() }, [sendPresence, runs, current, selKey, editing])
   const sendRef = useRef(sendPresence)
   sendRef.current = sendPresence
   const cursorTimer = useRef(null)

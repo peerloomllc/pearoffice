@@ -266,6 +266,18 @@ Code that works for any kind of file sits apart from each editor's own
   three editors). Talks only to
   `window.pearoffice` (`call`, `on`), which the desktop preload and the mobile
   WebView provide. Built to `dist/ui` by `scripts/build-ui.mjs`.
+- Data copied from another phone or computer: `init` fails with code
+  `DEVICE_FILE`, the shell answers `app:copied` and `src/ui/Copied.jsx` shows
+  instead of the app; `app:startOver` sets the copy aside (`store-copied`) and
+  starts empty (DECISIONS.md 2026-12-29). The
+  data folder stays out of phone backups and direct moves:
+  `modules/backup-exclusion` (iOS, marked at every start in `mobile/App.js`)
+  and `plugins/with-android-backup-exclusion.js`.
+- The desktop's sync engine is started again when it stops by itself
+  (`desktop/engine.js`, around `desktop/worklet.js`): the windows are locked
+  meanwhile (`src/ui/EngineStopped.jsx`), calls wait, a save in progress is
+  sent once more and open editors resend what is missing (`useResend`). After
+  three stops in a minute there is a Restart button.
 - `desktop/` - the Electron shell: `main.js` starts the worklet bundle with
   the bare-runtime binary and relays IPC to every window, `file-windows.js`
   opens a file in a window of its own (one per file, `?file=<id>` drawn by
@@ -490,7 +502,7 @@ take five scenes: files, sheet, document, slides, sharing.
   bundle must create, edit and read a sheet over stdin/stdout, and the seeder
   bundle must start and print a pairing link.
 - `npm run smoke:desktop`: drives the real UI in Electron with an offscreen
-  window and real key and mouse events, in twenty-eight parts. Each part is its own
+  window and real key and mouse events, in thirty-two parts. Each part is its own
   launch with a throwaway data folder and a 60 s limit, and prints one
   `ok`/`not ok` line, then a summary line. `sheets` is the grid editor
   (typing, Enter after Tab going back to the first column, AutoComplete
@@ -631,7 +643,12 @@ take five scenes: files, sheet, document, slides, sharing.
   restore steps, errors, waiting and Cancel) and the tour from Settings and
   About (about 6 s; `PEAROFFICE_SMOKE_ONBOARDING_SHOTS=<folder>` saves
   every step, light, dark and phone). `onboarding-restore` restores from a
-  phrase through the real restart and the welcome back note (about 2 s). The other parts start with it done
+  phrase through the real restart and the welcome back note (about 2 s).
+  `onboarding-copied` turns the data into a copy and tries both buttons of
+  the page for that (about 11 s; `PEAROFFICE_SMOKE_COPIED_SHOT=<png>`).
+  `engine-restart` stops the sync engine while typing in a sheet, a document
+  and a deck, then three times in a row (about 14 s;
+  `PEAROFFICE_SMOKE_ENGINE_SHOT=<png>`). The other parts start with it done
   (`PEAROFFICE_NO_ONBOARDING=1`, honoured only in a smoke run). The parts are in
   `desktop/smoke/<part>.js`, `desktop/smoke-run.js` picks one from
   `PEAROFFICE_SMOKE_PART` and `desktop/smoke/launch.js` runs them in turn.

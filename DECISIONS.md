@@ -2,6 +2,22 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-29 - Removing someone does not wait for missing pictures
+Tier: T2
+Context: Moving a file to fresh keys waited for every picture and font to be on the owner's device.
+Decision: A removal looks for everything missing for 20 s together, then goes ahead. The new copy keeps each missing picture's place, hash and description, with the reference stored as `gone:<old reference>`; nothing is fetched for those. The device that added a picture puts it back when it follows the move (`moves.js`, `carry`). The owner is told what is missing. A tidy-up, a template and a copy after a restore still refuse while something is missing, but skip what a removal already left out.
+Alternatives: leaving the picture out of the text (its place and description are lost); asking the owner first (one more step before a removal, for the same result).
+Compat: No version change. Older builds show the same "not available" box for a `gone:` reference and leave it as it is (checked with 1.1.19's code).
+Rollback: Revert the PR. References already marked stay boxes until someone adds the picture again.
+
+## 2026-12-29 - A copied data folder starts again, and stays out of backups
+Tier: T3
+Context: The storage refuses data that was copied to another phone or computer, so that two devices never write as one. PearOffice then only said it could not start.
+Decision: A page explains it (`Copied.jsx`) with two buttons: start on this device, or restore from the recovery phrase. Both call `init` with `startOver`, which sets the copy aside in `store-copied` and never deletes it. The data folder is left out of iCloud Backup and of Android's direct phone-to-phone move, as it already was of Google's backup: a new phone is linked or restored.
+Alternatives: using the copy after a check that the old device is gone (needs its own proposal; files that are only in the copy cannot be opened yet).
+Compat: No change to ops, files or the seeder.
+Rollback: Revert the PR. A folder already set aside stays where it is.
+
 ## 2026-12-29 - Only real writer keys are let in
 Tier: T3 (joining a file)
 Choice: an entry that lets a device write (someone joining, a member's new

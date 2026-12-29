@@ -21,6 +21,8 @@ function startError (err) {
     e.code = 'DATA_LOCKED'
     return e
   }
+  // The storage refuses a copy made on another computer (src/ui/Copied.jsx).
+  if (err?.code === 'DEVICE_FILE') return Object.assign(new Error('Your PearOffice data was copied from another computer.'), { code: 'COPIED' })
   return new Error('PearOffice could not start: ' + msg)
 }
 
@@ -37,7 +39,11 @@ class Worklet extends EventEmitter {
     this._pending = new Map()
     this._readyP = null
     this._initError = null
+    this.stopping = false // stop() was called
   }
+
+  get running () { return !!this._proc }
+  get copied () { return !!this._initError && this._initError.code === 'COPIED' }
 
   start () {
     if (this._proc) return this._readyP
@@ -47,8 +53,9 @@ class Worklet extends EventEmitter {
     this._proc.stdout.setEncoding('utf8') // keeps a letter cut by a chunk's edge whole
     this._proc.stdout.on('data', (chunk) => this._onStdout(chunk))
     this._proc.stderr.on('data', (chunk) => this._onLog('stderr', chunk.toString()))
+    this._proc.stdin.on('error', () => {}) // it stopped: exit says so
     this._proc.on('exit', (code, signal) => {
-      this._failPending(new Error(`worklet exited (code=${code} signal=${signal})`))
+      this._failPending(Object.assign(new Error('PearOffice had to start again before this was done. Please try it again.'), { code: 'ENGINE_EXIT' }))
       this._proc = null
       this.emit('exit', { code, signal })
     })
@@ -56,8 +63,15 @@ class Worklet extends EventEmitter {
       this._failPending(err)
       if (this.listenerCount('error')) this.emit('error', err)
     })
+    return this._init()
+  }
+
+  // Set a data folder copied from another computer aside and start empty.
+  startOver () { return this._init({ startOver: true }) }
+
+  _init (args = {}) {
     this._initError = null
-    this._readyP = this.call('init', { dataDir: this._dataDir }, { timeoutMs: 60000 }).catch((err) => {
+    this._readyP = this.call('init', { dataDir: this._dataDir, ...args }, { timeoutMs: 60000 }).catch((err) => {
       // Every later call would fail with a confusing error from deep inside
       // ("Cannot read properties of null"), so they get this one instead.
       this._initError = startError(err)
@@ -106,7 +120,7 @@ class Worklet extends EventEmitter {
       if (!pending) { this._onLog('worklet', line); continue }
       this._pending.delete(msg.id)
       clearTimeout(pending.timer)
-      if (msg.error) pending.reject(new Error(msg.error))
+      if (msg.error) pending.reject(Object.assign(new Error(msg.error), { code: msg.code }))
       else pending.resolve(msg.result)
     }
   }
@@ -122,6 +136,7 @@ class Worklet extends EventEmitter {
   // Ask the worklet to close its stores cleanly, then make sure it is gone.
   async stop () {
     const p = this._proc
+    this.stopping = true
     if (!p) return
     try { await this.call('app:close', {}, { timeoutMs: 5000 }) } catch {}
     await new Promise((resolve) => {

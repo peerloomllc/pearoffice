@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import * as Y from 'yjs'
 import { CaretLeft, CaretRight, X, Pause, Play, ArrowCounterClockwise, Square } from '@phosphor-icons/react'
 import { call, on } from '../bridge.js'
+import { useEngineRuns } from '../EngineStopped.jsx'
 import { haptic } from '../haptic.js'
 import { openOutside } from '../pearLinks.js'
 import { fromB64 } from '../doc/pictures.js'
@@ -336,6 +337,7 @@ export function Presenter ({ deck, ydoc, startId, onEnd }) {
 export function Audience ({ sheetId, startId }) {
   const ydoc = useMemo(() => new Y.Doc(), [sheetId])
   useEffect(() => () => ydoc.destroy(), [ydoc])
+  const runs = useEngineRuns()
   useEffect(() => {
     const off = on('doc:updated', (d) => {
       if (d.sheetId !== sheetId) return
@@ -345,7 +347,7 @@ export function Audience ({ sheetId, startId }) {
       .then((s) => { if (s.state) Y.applyUpdate(ydoc, fromB64(s.state), 'remote') })
       .catch(() => {})
     return off
-  }, [sheetId, ydoc])
+  }, [sheetId, ydoc, runs])
   const { deck } = useDeck(ydoc)
   useFileFonts(sheetId, useDocFonts(ydoc))
   const show = useShow(deck.slides, startId)
