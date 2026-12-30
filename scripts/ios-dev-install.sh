@@ -16,6 +16,9 @@ ARCHIVE=/tmp/PearOffice.xcarchive
 EXPORT=/tmp/PearOffice-dev
 DEVICE_UDID="${DEVICE_UDID:-00008030-0009714C2613402E}" # the iPhone SE
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The App Store Connect key lets Xcode make a development profile with Associated Domains.
+if [ -f "$ROOT/scripts/.env" ]; then set -a; . "$ROOT/scripts/.env"; set +a; fi
+ASC_AUTH="-authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8 -authenticationKeyID ${ASC_KEY_ID} -authenticationKeyIssuerID ${ASC_ISSUER_ID}"
 RSYNC_PATH="/opt/homebrew/bin/rsync"
 
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
@@ -46,7 +49,7 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
     rm -rf $ARCHIVE $EXPORT
     PATH=\"\$XCODE_PATH\" xcodebuild -workspace PearOffice.xcworkspace -scheme PearOffice -configuration Release \
       -destination generic/platform=iOS -archivePath $ARCHIVE DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic \
-      -allowProvisioningUpdates archive 2>&1 | grep -E \"error:|ARCHIVE FAILED|ARCHIVE SUCCEEDED\" || true
+      -allowProvisioningUpdates $ASC_AUTH archive 2>&1 | grep -E \"error:|ARCHIVE FAILED|ARCHIVE SUCCEEDED\" || true
     printf \"%s\" \"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?><!DOCTYPE plist PUBLIC \\\"-//Apple//DTD PLIST 1.0//EN\\\" \\\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\\\"><plist version=\\\"1.0\\\"><dict><key>method</key><string>development</string><key>teamID</key><string>$TEAM_ID</string><key>signingStyle</key><string>automatic</string></dict></plist>\" > /tmp/PearOfficeExportDev.plist
     PATH=\"\$XCODE_PATH\" xcodebuild -exportArchive -archivePath $ARCHIVE -exportPath $EXPORT \
       -exportOptionsPlist /tmp/PearOfficeExportDev.plist OTHER_CODE_SIGN_FLAGS=\"--keychain $KEYCHAIN\" 2>&1 | tail -2
