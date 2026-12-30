@@ -101,11 +101,13 @@ module.exports = async function onboarding (t) {
   await waitTitle('Link to my other device')
   result.linkOff = await js("document.querySelector('.ob-link-form button[type=submit]').disabled")
   await snap('6-link')
-  // A link to a device that is not there waits until Cancel.
+  // It asks first. A link to a device that is not there then waits until Cancel.
+  const askedFirst = async () => { await waitFor('asks before linking', "(document.querySelector('.link-modal h3') || {}).textContent === 'Link this computer to another device?'", 3000); await js("document.querySelector('.link-modal button.primary').click(); true") }
   const b64 = (n) => Buffer.alloc(32, n).toString('base64url')
   await js("document.querySelector('.ob-link').focus(); true")
-  await wc.insertText('pearoffice://link?rv=' + b64(7) + '&k=' + b64(9) + '&a=' + 'ab'.repeat(32) + '&v=1')
+  await wc.insertText('pearoffice://link?rv=' + b64(7) + '&k=' + b64(9) + '&a=' + 'ab'.repeat(32) + '&v=2')
   await click('.ob-link-form button[type=submit]')
+  await askedFirst()
   await waitFor('waiting', "!!document.querySelector('.ob-waiting')", 3000)
   result.waitingTitle = await title()
   await snap('7-link-waiting')
@@ -117,8 +119,9 @@ module.exports = async function onboarding (t) {
   result.linkKept = (await js("document.querySelector('.ob-link').value")).startsWith('pearoffice://link?')
   // A damaged link: the worklet's error, inline.
   await js("document.querySelector('.ob-link').select(); true")
-  await wc.insertText('pearoffice://link?v=1')
+  await wc.insertText('pearoffice://link?v=2')
   await click('.ob-link-form button[type=submit]')
+  await askedFirst()
   await waitFor('bad link error', "(document.querySelector('.ob-error') || {}).textContent === 'This device link is damaged'", 5000)
   await click('.ob-back')
   await waitTitle('Welcome back')

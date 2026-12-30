@@ -13,7 +13,7 @@ const { createSheetEngine } = require('../src/worklet/engine')
 const { createSeeder } = require('../src/seeder/seeder')
 const { cleanRemovedDevices, mergeRemovedDevices, MAX_REMOVED_DEVICES } = require('../src/worklet/devices')
 const { deriveKeys, empty, seal, open, merge, TOMBSTONE_MS } = require('../src/worklet/keyring')
-const { tmpDir, cleanup, waitFor, call } = require('./helpers')
+const { tmpDir, cleanup, waitFor, call, linkDevice } = require('./helpers')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
@@ -93,7 +93,7 @@ test('removing a linked device over the DHT', async (t) => {
   async function linkPair (from, toDir, opts = {}) {
     let to = await mk(toDir, opts)
     const { link } = await call(from, 'link:start')
-    const r = await call(to, 'link:join', { link })
+    const r = await linkDevice(from, to, { link })
     assert.equal(r.restart, true)
     await closeOne(to)
     to = await mk(toDir, opts)
@@ -188,7 +188,7 @@ test('removing a linked device over the DHT', async (t) => {
     await closeOne(B)
     const { link } = await call(A, 'link:start')
     B = await mk(dirB, { platform: 'ios' })
-    await call(B, 'link:join', { link })
+    await linkDevice(A, B, { link })
     await closeOne(B)
     B = await mk(dirB, { platform: 'ios' })
     assert.equal(hex(B.identity.publicKey), idA)

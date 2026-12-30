@@ -13,7 +13,7 @@ const createTestnet = require('@hyperswarm/testnet')
 const { createSheetEngine } = require('../src/worklet/engine')
 const m = require('../src/worklet/membership')
 const { defaultName } = require('../src/worklet/devices')
-const { tmpDir, cleanup, waitFor, call } = require('./helpers')
+const { tmpDir, cleanup, waitFor, call, linkDevice } = require('./helpers')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
@@ -165,7 +165,7 @@ test('linked devices and their names', async (t) => {
     const dirB = tmpDir()
     B = await device(null, dirB, 'android')
     const { link } = await call(A, 'link:start')
-    await call(B, 'link:join', { link })
+    await linkDevice(A, B, { link })
     await B.close()
     B = await device(null, dirB, 'android')
     keyB = hex(B.swarm.keyPair.publicKey)

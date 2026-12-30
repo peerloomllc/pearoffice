@@ -9,7 +9,7 @@ const createTestnet = require('@hyperswarm/testnet')
 const { generateKeypair } = require('@peerloom/core/identity')
 const { createSheetEngine } = require('../src/worklet/engine')
 const { makeHello, checkHello, cleanEntry, ownTopic } = require('../src/worklet/ownDevices')
-const { tmpDir, cleanup, waitFor, call, grid } = require('./helpers')
+const { tmpDir, cleanup, waitFor, call, linkDevice, grid } = require('./helpers')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 const listed = async (e) => (await call(e, 'file:list')).map((f) => f.sheetId)
@@ -68,7 +68,7 @@ test('your devices keep the same files', async (t) => {
   let B = await device(null, dirB)
   {
     const { link } = await call(A, 'link:start')
-    await call(B, 'link:join', { link })
+    await linkDevice(A, B, { link })
     await B.close()
     B = await device(null, dirB)
     assert.equal(hex(B.identity.publicKey), hex(A.identity.publicKey))

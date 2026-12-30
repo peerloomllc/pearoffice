@@ -46,6 +46,12 @@ Existing installs keep their identity; nothing migrates.
 
 ## 2. Linking flow
 
+**Changed 2026-12-30** (`DECISIONS.md`): links have `v=2`, the channel is
+`pearoffice/link/2` and `hello` also carries B's device name. After step 3's
+checks A sends `ready { nonce }`, both devices show the same six digits, and A
+asks the person. `welcome` goes out only after they choose Link. Cancel closes
+the link.
+
 Device A already has the identity. Device B is new: it has no sheets.
 
 1. A mints `rv` (32 random bytes) and `secret` (32 random bytes, an Ed25519

@@ -9,6 +9,7 @@ import { PhraseInput } from './PhraseInput.jsx'
 import { ScanButton } from './Qr.jsx'
 import { START_WITH } from './Copied.jsx'
 import { readPref, writePref } from './prefs.js'
+import { askToLink } from './LinkConfirm.jsx'
 import { CANCELLED, cancelLink, linkDevice, phraseWordCount, plainError, restorePhrase } from './takeIdentity.js'
 
 // The first-run welcome, your name and a short tour of what is different
@@ -111,7 +112,7 @@ export function Onboarding ({ tourOnly = false, hidden = false, me, onMe, onPhra
   // into the files (or, after a restore, the welcome back note).
   async function linkNow (link) {
     const text = String(link || '').trim()
-    if (!text || waiting) return
+    if (!text || waiting || !(await askToLink())) return
     setProblem(null)
     setWaiting(true)
     try {

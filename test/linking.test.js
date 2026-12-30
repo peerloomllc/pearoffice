@@ -7,7 +7,8 @@ const Hyperswarm = require('hyperswarm')
 const Corestore = require('corestore')
 const createTestnet = require('@hyperswarm/testnet')
 const { createSheetEngine } = require('../src/worklet/engine')
-const { tmpDir, cleanup, waitFor, call, grid } = require('./helpers')
+const { parseLink } = require('../src/worklet/linking')
+const { tmpDir, cleanup, waitFor, call, linkDevice, grid } = require('./helpers')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
@@ -48,7 +49,7 @@ test('linking a new device and the recovery phrase', async (t) => {
   await t.test('a new device takes on the identity and every sheet', async () => {
     const { link } = await call(A, 'link:start')
     assert.match(link, /^pearoffice:\/\/link\?/)
-    const r = await call(B, 'link:join', { link })
+    const r = await linkDevice(A, B, { link })
     assert.deepEqual(r, { restart: true, sheets: 3 })
     // The shell restarts the worklet; here, a new engine on the same store.
     await B.close()
@@ -90,10 +91,70 @@ test('linking a new device and the recovery phrase', async (t) => {
     const D = await device(null)
     await assert.rejects(call(D, 'link:join', { link: tampered }), /does not check out/)
     const E = await device(null)
-    await call(E, 'link:join', { link })
+    await linkDevice(A, E, { link })
     await assert.rejects(call(D, 'link:join', { link }), /already been used|closed/)
     const { link: fresh } = await call(A, 'link:start')
     await assert.rejects(call(C, 'link:join', { link: fresh }), /already has files/)
+  })
+
+  await t.test('the device with the files asks first, and both show the same number', async () => {
+    const D = await device(null)
+    const E = await device(null)
+    const before = hex(D.identity.publicKey)
+    const asked = async () => {
+      await waitFor('A asks', async () => (await call(A, 'link:status')).ask)
+      const { ask } = await call(A, 'link:status')
+      await waitFor('the same number on the new device', async () => (await call(D, 'link:status')).number === ask.number)
+      assert.match(ask.number, /^\d{6}$/)
+      assert.match(ask.name, /computer|Mac/i)
+      return ask
+    }
+    const join = (link) => call(D, 'link:join', { link }).then(() => 'joined', (err) => err.message)
+
+    // Cancel on the new device: the question goes, the link still works.
+    const { link } = await call(A, 'link:start')
+    let joining = join(link)
+    const first = await asked()
+    await call(D, 'link:cancel')
+    assert.equal(await joining, 'Linking was cancelled')
+    await waitFor('the question is gone', async () => (await call(A, 'link:status')).ask === null)
+    assert.equal((await call(D, 'link:status')).number, null)
+    assert.deepEqual(await call(A, 'link:answer', { id: first.id, yes: true }), { ok: false })
+
+    // While it asks for one device, another is refused.
+    joining = join(link)
+    const second = await asked()
+    assert.notEqual(second.id, first.id)
+    await assert.rejects(call(E, 'link:join', { link }), /already been used/)
+    assert.equal((await call(A, 'link:status')).ask.id, second.id)
+
+    // No on the device with the files: nothing is shared, the link is closed.
+    assert.deepEqual(await call(A, 'link:answer', { id: second.id, yes: false }), { ok: true })
+    assert.equal(await joining, 'Your other device did not link. Nothing was shared.')
+    assert.equal(hex(D.identity.publicKey), before)
+    assert.equal((await D.localDb.get('phrase:root')).value.root === (await A.localDb.get('phrase:root')).value.root, false)
+    assert.equal((await call(D, 'link:status')).joined, false)
+    joining = join(link)
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    assert.equal((await call(A, 'link:status')).ask, null)
+    await call(D, 'link:cancel')
+    assert.match(await joining, /cancelled|closed/)
+
+    // Yes on a new link.
+    const { link: fresh } = await call(A, 'link:start')
+    joining = join(fresh)
+    const third = await asked()
+    assert.deepEqual(await call(A, 'link:answer', { id: third.id, yes: true }), { ok: true })
+    assert.equal(await joining, 'joined')
+    assert.deepEqual(await call(D, 'link:status'), { ask: null, number: null, joined: true })
+    assert.equal((await D.localDb.get('phrase:root')).value.root, (await A.localDb.get('phrase:root')).value.root)
+  })
+
+  await t.test('links from other versions are refused', async () => {
+    const { link } = await call(A, 'link:start')
+    assert.match(link, /&v=2$/)
+    assert.throws(() => parseLink(link.replace('&v=2', '&v=1')), /Update PearOffice on your other device/)
+    assert.throws(() => parseLink(link.replace('&v=2', '&v=3')), /needs a newer version/)
   })
 
   await t.test('a join still looking for the other device can be cancelled', async () => {

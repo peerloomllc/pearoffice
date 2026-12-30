@@ -11,7 +11,7 @@ const Corestore = require('corestore')
 const createTestnet = require('@hyperswarm/testnet')
 const { createSheetEngine } = require('../src/worklet/engine')
 const m = require('../src/worklet/membership')
-const { tmpDir, cleanup, waitFor, call } = require('./helpers')
+const { tmpDir, cleanup, waitFor, call, linkDevice } = require('./helpers')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
@@ -123,7 +123,7 @@ test('profiles with avatars', async (t) => {
     const dirB = tmpDir()
     let B = await device(null, dirB)
     const { link } = await call(owner, 'link:start')
-    await call(B, 'link:join', { link })
+    await linkDevice(owner, B, { link })
     await B.close()
     B = await device(null, dirB)
     const me = await call(B, 'app:me')

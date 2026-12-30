@@ -52,6 +52,20 @@ function call (engine, method, args = {}) {
   return engine.methods[method](args, ctx)
 }
 
+// Link `to` as another device of the person on `from`, who made the link and
+// says yes.
+async function linkDevice (from, to, { link, ...args }) {
+  let over = false
+  const joining = call(to, 'link:join', { link, ...args }).finally(() => { over = true })
+  joining.catch(() => {})
+  while (!over) {
+    const { ask } = await call(from, 'link:status')
+    if (ask) { await call(from, 'link:answer', { id: ask.id, yes: true }); break }
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  return joining
+}
+
 // Plain { "row,col": display } map of a tab, for comparing devices.
 async function grid (engine, sheetId, tabId) {
   const v = await call(engine, 'sheet:view', { sheetId, tabId })
@@ -61,4 +75,4 @@ async function grid (engine, sheetId, tabId) {
   return out
 }
 
-module.exports = { tmpDir, tmpStore, cleanup, waitFor, call, grid }
+module.exports = { tmpDir, tmpStore, cleanup, waitFor, call, linkDevice, grid }

@@ -2,8 +2,10 @@
 //
 //   A (has the identity)            B (new, no sheets)
 //   start(): link + topic           join(link): topic, talk only to key `a`
-//               <- hello { deviceKey, proof signed with the link secret }
-//   welcome { root, name, sheets, seeders } ->
+//               <- hello { deviceKey, name, proof signed with the link secret }
+//   ready { nonce } ->
+//   both show the same number (linkNumber), and A asks the person
+//   welcome { root, name, sheets, seeders } -> only after Link on A
 //                                   store identity, ask the shell to restart
 //   after the restart B opens each sheet and asks to be admitted (moves.js).
 //
@@ -20,10 +22,12 @@ const { defaultEncodeInvite } = require('@peerloom/core/engine')
 const { inviteKeyPair, cleanName, checkAvatar } = require('./membership')
 const { cleanRemovedDevices } = require('./devices')
 
-const PROTOCOL = 'pearoffice/link/1'
+const PROTOCOL = 'pearoffice/link/2'
 const NAMESPACE = 'pearoffice/link/v1'
-const PURPOSE = 'pearoffice/link/v1'
+const PURPOSE = 'pearoffice/link/v2'
+const NUMBER = 'pearoffice/link/number'
 const LINK_WINDOW_MS = 5 * 60 * 1000
+const EXPIRED = 'This link has expired. Make a new one on your other device.'
 const hex = (buf) => b4a.toString(buf, 'hex')
 
 function b64url (buf) {
@@ -39,11 +43,20 @@ function linkTopic (rv) {
   return out
 }
 
+// The six digits both devices show: from the link's secret, both devices' keys
+// and what A chose for this device.
+function linkNumber (secret, deviceA, deviceB, nonce) {
+  const out = b4a.alloc(32)
+  sodium.crypto_generichash(out, b4a.concat([b4a.from(NUMBER), deviceA, deviceB, nonce]), secret)
+  return String(b4a.readUInt32LE(out, 0) % 1000000).padStart(6, '0')
+}
+
 function parseLink (link) {
   const m = /^pearoffice:\/\/link\?(.+)$/.exec(String(link).trim())
   if (!m) throw new Error('That is not a PearOffice device link')
   const q = new URLSearchParams(m[1])
-  if (q.get('v') !== '1') throw new Error('This link needs a newer version of PearOffice')
+  if (q.get('v') === '1') throw new Error('Update PearOffice on your other device, then make a new link there.')
+  if (q.get('v') !== '2') throw new Error('This link needs a newer version of PearOffice')
   const rv = fromB64url(q.get('rv') || '')
   const secret = fromB64url(q.get('k') || '')
   const a = q.get('a') || ''
@@ -58,8 +71,10 @@ const HAS_FILES = 'This device already has files.'
 // removeFiles: removes every file from this device (deleting.js removeLocal),
 // for taking on another identity on a device that was already in use.
 function createLinking ({ engine, getDevices = () => null, removeFiles = async () => {}, log = () => {}, now = () => Date.now() }) {
-  let active = null // A's open link: { rv, topic, pub, expiresAt, used, timer }
-  let waiting = null // B's join while it looks for A: stops it early (cancel)
+  let active = null // A's open link: { rv, secret, topic, pub, expiresAt, used, timer, ask }
+  let waiting = null // B's join until A has answered: stops it early (cancel)
+  let number = null // B: the number to compare, while A asks
+  let joined = false // B has the identity and needs the restart
 
   async function hasSheets () {
     for await (const _ of engine.localDb.createReadStream({ gt: 'groups:joined:', lt: 'groups:joined:~', limit: 1 })) return true
@@ -86,14 +101,14 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
     sodium.randombytes_buf(rv)
     sodium.randombytes_buf(secret)
     const topic = linkTopic(rv)
-    const mine = { rv, topic, pub: hex(inviteKeyPair(secret).publicKey), expiresAt: now() + LINK_WINDOW_MS, used: false }
+    const mine = { rv, secret, topic, pub: hex(inviteKeyPair(secret).publicKey), expiresAt: now() + LINK_WINDOW_MS, used: false, ask: null }
     active = mine
     // Timers close only this link, never a newer one.
-    active.timer = setTimeout(() => close(mine), LINK_WINDOW_MS)
+    active.timer = setTimeout(() => { close(mine, EXPIRED); engine.emit('link:closed', {}) }, LINK_WINDOW_MS)
     if (active.timer.unref) active.timer.unref()
     engine.swarm.join(topic, { server: true, client: false })
     for (const conn of engine.swarm.connections) listen(conn)
-    const link = 'pearoffice://link?' + new URLSearchParams({ rv: b64url(rv), k: b64url(secret), a: hex(engine.swarm.keyPair.publicKey), v: '1' }).toString()
+    const link = 'pearoffice://link?' + new URLSearchParams({ rv: b64url(rv), k: b64url(secret), a: hex(engine.swarm.keyPair.publicKey), v: '2' }).toString()
     return { link, expiresAt: active.expiresAt }
   }
 
@@ -104,44 +119,97 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
   }
 
   function answer (conn, rv) {
-    const ch = Protomux.from(conn).createChannel({ protocol: PROTOCOL, id: rv })
+    // The channel or this device's connection is gone: nothing to ask any more.
+    const onclose = () => { if (active && active.ask && active.ask.ch === ch) dropAsk() }
+    const ch = Protomux.from(conn).createChannel({ protocol: PROTOCOL, id: rv, onclose })
     if (!ch) return
     const msg = ch.addMessage({
       encoding: c.json,
       onmessage: async (m) => {
         const no = (reason) => msg.send({ t: 'no', reason })
         if (!m || m.t !== 'hello') return
+        const root = await rootHere()
+        if (ch.closed) return
         if (!active || !b4a.equals(active.rv, rv)) return no('This link has been closed. Make a new one on your other device.')
-        if (active.used) return no('This link has already been used.')
-        if (now() > active.expiresAt) return no('This link has expired. Make a new one on your other device.')
+        if (now() > active.expiresAt) return no(EXPIRED)
         const p = m.proof
-        if (!p || p.purpose !== PURPOSE || p.rv !== hex(rv) || p.pub !== active.pub || p.deviceKey !== hex(conn.remotePublicKey) || !verifyValueWithSigner(p, 'pub')) {
+        const deviceKey = hex(conn.remotePublicKey)
+        if (!p || p.purpose !== PURPOSE || p.rv !== hex(rv) || p.pub !== active.pub || p.deviceKey !== deviceKey || !verifyValueWithSigner(p, 'pub')) {
           return no('This link does not check out.')
         }
-        active.used = true
-        const root = await rootHere()
+        // One device at a time. The same one may come back on a new connection.
+        if (active.used || (active.ask && active.ask.deviceKey !== deviceKey)) return no('This link has already been used.')
         if (!root) return no('This device has no recovery phrase to pass on. It was set up by an older test version of PearOffice.')
-        const profile = (await engine.localDb.get('profile'))?.value
-        const seeders = []
-        for await (const { value } of engine.localDb.createReadStream({ gt: 'seeders:', lt: 'seeders:~' })) seeders.push(value.seederKey)
-        const remoteKey = hex(conn.remotePublicKey)
-        const removedDevices = getDevices() ? await getDevices().unremove(remoteKey) : {}
-        if (getDevices()) await getDevices().remember(remoteKey)
-        log('linking a device ' + remoteKey.slice(0, 8))
-        msg.send({ t: 'welcome', root: hex(root), name: profile ? profile.name : '', profile: profile || null, sheets: await memberships(), seeders, removedDevices, senderDeviceKey: hex(engine.swarm.keyPair.publicKey) })
-        engine.emit('link:done', { deviceKey: remoteKey })
-        const used = active
-        setTimeout(() => close(used), 2000)
+        dropAsk()
+        const nonce = b4a.alloc(32)
+        sodium.randombytes_buf(nonce)
+        active.ask = {
+          id: hex(nonce).slice(0, 16),
+          deviceKey,
+          name: cleanName(m.name).slice(0, 40),
+          number: linkNumber(active.secret, engine.swarm.keyPair.publicKey, conn.remotePublicKey, nonce),
+          ch,
+          msg
+        }
+        msg.send({ t: 'ready', nonce: hex(nonce) })
+        engine.emit('link:ask', askNow())
       }
     })
     ch.open()
   }
 
-  // Close the open link (or only `which`, if given and still open).
-  function close (which) {
+  // The open question, for the UI.
+  function askNow () {
+    if (!active || !active.ask) return null
+    const { id, name, number } = active.ask
+    return { id, name, number }
+  }
+
+  function dropAsk () {
+    if (!active || !active.ask) return
+    const { id } = active.ask
+    active.ask = null
+    engine.emit('link:askGone', { id })
+  }
+
+  // The person's answer to the question. Only a yes hands anything over; a no
+  // closes the link for good. ok: false when that device is not waiting any more.
+  async function decide (id, yes) {
+    const link = active
+    const ask = link && link.ask
+    if (!ask || ask.id !== id) return { ok: false }
+    if (!yes) {
+      close(link, 'Your other device did not link. Nothing was shared.')
+      engine.emit('link:closed', {})
+      return { ok: true }
+    }
+    link.used = true
+    link.ask = null
+    const root = await rootHere()
+    const profile = (await engine.localDb.get('profile'))?.value
+    const seeders = []
+    for await (const { value } of engine.localDb.createReadStream({ gt: 'seeders:', lt: 'seeders:~' })) seeders.push(value.seederKey)
+    const sheets = await memberships()
+    if (!root || ask.ch.closed) {
+      link.used = false
+      return { ok: false }
+    }
+    const removedDevices = getDevices() ? await getDevices().unremove(ask.deviceKey) : {}
+    if (getDevices()) await getDevices().remember(ask.deviceKey)
+    log('linking a device ' + ask.deviceKey.slice(0, 8))
+    ask.msg.send({ t: 'welcome', root: hex(root), name: profile ? profile.name : '', profile: profile || null, sheets, seeders, removedDevices, senderDeviceKey: hex(engine.swarm.keyPair.publicKey) })
+    engine.emit('link:done', { deviceKey: ask.deviceKey })
+    setTimeout(() => close(link), 2000)
+    return { ok: true }
+  }
+
+  // Close the open link (or only `which`, if given and still open). `reason`
+  // is for the device that waits for an answer.
+  function close (which, reason = 'This link has been closed. Make a new one on your other device.') {
     if (!which && waiting) waiting(new Error('Linking was cancelled'))
     if (!active || (which && which !== active)) return
     clearTimeout(active.timer)
+    if (active.ask) { active.ask.msg.send({ t: 'no', reason }); dropAsk() }
     engine.swarm.leave(active.topic).catch(() => {})
     active = null
   }
@@ -152,8 +220,10 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
   // other device has answered, so a link that fails costs nothing.
   function join (link, { timeoutMs = 120000, replace = false } = {}) {
     const { rv, secret, deviceA } = parseLink(link)
+    if (waiting) waiting(new Error('Linking was cancelled'))
     return (async () => {
       if (!replace && await hasSheets()) throw new Error(HAS_FILES + ' Linking replaces its identity, so its files must be removed from it first.')
+      const self = getDevices() ? await getDevices().self() : null
       const welcome = await new Promise((resolve, reject) => {
         const swarm = engine.swarm
         const topic = linkTopic(rv)
@@ -163,6 +233,7 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
           if (done) return
           done = true
           if (waiting === finish) waiting = null
+          showNumber(null)
           clearTimeout(timer)
           clearInterval(again)
           // Close our channels, so a later attempt on the same connection can
@@ -176,20 +247,38 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
           if (!conn.remotePublicKey || !b4a.equals(conn.remotePublicKey, deviceA)) return
           const kp = inviteKeyPair(secret)
           const proof = signValue({ purpose: PURPOSE, rv: hex(rv), pub: hex(kp.publicKey), deviceKey: hex(swarm.keyPair.publicKey) }, kp.secretKey)
-          const ch = Protomux.from(conn).createChannel({ protocol: PROTOCOL, id: rv, onopen: () => msg.send({ t: 'hello', deviceKey: hex(swarm.keyPair.publicKey), proof }) })
+          let ready = false // the number is shown, the other device asks
+          const ch = Protomux.from(conn).createChannel({
+            protocol: PROTOCOL,
+            id: rv,
+            onopen: () => msg.send({ t: 'hello', deviceKey: hex(swarm.keyPair.publicKey), name: self ? self.name : '', proof }),
+            // Lost while it asked: look for it again.
+            onclose: () => { if (ready && !done) { showNumber(null); look() } }
+          })
           if (!ch) return
           channels.push(ch)
           const msg = ch.addMessage({
             encoding: c.json,
             onmessage: (m) => {
-              if (m && m.t === 'welcome') finish(null, m)
+              if (m && m.t === 'ready' && /^[0-9a-f]{64}$/.test(m.nonce)) {
+                // From here the person decides; the other device ends it
+                // when its link runs out.
+                ready = true
+                clearTimeout(timer)
+                showNumber(linkNumber(secret, deviceA, swarm.keyPair.publicKey, b4a.from(m.nonce, 'hex')))
+              } else if (m && m.t === 'welcome' && ready) finish(null, m)
               else if (m && m.t === 'no') finish(new Error(m.reason || 'The other device refused'))
             }
           })
           ch.open()
         }
         waiting = finish
-        const timer = setTimeout(() => finish(new Error('Could not reach your other device. Open PearOffice on it, stay on the screen with the link and try again.')), timeoutMs)
+        let timer = null
+        const look = () => {
+          clearTimeout(timer)
+          timer = setTimeout(() => finish(new Error('Could not reach your other device. Open PearOffice on it, stay on the screen with the link and try again.')), timeoutMs)
+        }
+        look()
         swarm.on('connection', onConnection)
         for (const conn of swarm.connections) onConnection(conn)
         const discovery = swarm.join(topic, { server: false, client: true })
@@ -197,12 +286,26 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
       })
       if (replace) await removeFiles()
       await adopt(welcome)
+      joined = true
+      engine.emit('link:joined', {})
       return { restart: true, sheets: welcome.sheets.length }
     })()
   }
 
-  // Stop a join that is still looking for the other device. One that has
-  // already heard back goes on to take the identity.
+  function showNumber (n) {
+    if (number === n) return
+    number = n
+    engine.emit('link:number', { number })
+  }
+
+  // For a page that was loaded again meanwhile: the open question (A), the
+  // number (B) and whether the restart after linking is still to come (B).
+  function status () {
+    return { ask: askNow(), number, joined }
+  }
+
+  // Stop a join until the other device has answered. One that has its
+  // answer goes on to take the identity.
   function cancel () {
     if (waiting) waiting(new Error('Linking was cancelled'))
     return { ok: true }
@@ -302,7 +405,7 @@ function createLinking ({ engine, getDevices = () => null, removeFiles = async (
     return { restart: true }
   }
 
-  return { start, join, cancel, listen, close, resume, phrase, restore }
+  return { start, decide, join, status, cancel, listen, close, resume, phrase, restore }
 }
 
 module.exports = { createLinking, parseLink, linkTopic, HAS_FILES }

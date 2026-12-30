@@ -2,6 +2,14 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-30 - Linking a device asks first and shows the same number on both
+Tier: T3 (pairing between devices), as in PearPetal, PearList, PearCare and PearNote.
+Context: The device with the files answered a device link by itself. Nobody was asked, and it did not show which device had joined.
+Decision: The device with the files asks "Link this device?" with the other device's name, and hands nothing over before the person chooses Link. Both devices show the same six digits, made from the link's secret, both devices' keys and a random value the asking device picks. Cancel there closes the link for good; Cancel on the new device leaves it open. One device at a time. The new device asks once too, before it looks for the other one, since a link can come from someone else. Links carry `v=2` and the channel is `pearoffice/link/2`.
+Alternatives: `@peerloom/device-link`, which PearOffice does not use (2026-10-03).
+Compat: Both devices need this version to link. An older one is told to update. Devices that are linked already, files, the recovery phrase and seeders do not change.
+Rollback: Revert the PR.
+
 ## 2026-12-29 - Removing someone does not wait for missing pictures
 Tier: T2
 Context: Moving a file to fresh keys waited for every picture and font to be on the owner's device.
