@@ -14,6 +14,7 @@ import { SeederPanel } from './SeederPanel.jsx'
 import { DevicesPanel } from './DevicesPanel.jsx'
 import { LinkConfirm } from './LinkConfirm.jsx'
 import { importFile, importPicked, pickAndImport, isMobile } from './sheet/xlsx.js'
+import { isInvite } from '../shared/invite.js'
 import { Avatar, MemberAvatar } from './Avatar.jsx'
 import { SettingsPanel } from './SettingsPanel.jsx'
 import { UpdateBar } from './UpdateBar.jsx'
@@ -486,7 +487,7 @@ export function App () {
   }, [refresh, refreshSoon])
 
   function openLink (url) {
-    if (/^pearoffice:\/\/join\?/.test(url)) setJoining(url)
+    if (isInvite(url)) setJoining(url)
     else if (/^pearoffice:\/\/seeder\?/.test(url)) setSeeder(url)
     else if (/^pearoffice:\/\/link\?/.test(url)) setDevices({ link: url })
     else openPlace(url).catch(() => {})

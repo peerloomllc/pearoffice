@@ -20,6 +20,7 @@ import b4a from 'b4a'
 import { requestLocalNetworkPermission } from '../modules/local-network'
 import { excludeFromBackup } from '../modules/backup-exclusion'
 import { copyToCache, fileInfo, onShared, takeShared } from '../modules/open-with'
+import { isInvite } from '../src/shared/invite'
 import { isPearcalLink } from '../src/shared/pearcal'
 import ui from '../assets/app-ui-hash.json'
 
@@ -335,7 +336,8 @@ export default function App () {
       inject('window.__psEvent && window.__psEvent(' + JSON.stringify(name) + ',' + JSON.stringify(data ?? null) + ')')
     }
     listeners.add(onEvent)
-    // pearoffice:// links (invites, seeder pairing) go to the UI.
+    // pearoffice:// links (invites, seeder pairing) and invites on
+    // https://peerloomllc.com/office/join go to the UI.
     const sendLink = (url) => {
       if (url && /^(content|file):\/\//.test(url)) {
         console.log('[pearoffice] opened with a file')
@@ -348,7 +350,7 @@ export default function App () {
           })
         return
       }
-      if (!url || !url.startsWith('pearoffice://')) return
+      if (!url || !(url.startsWith('pearoffice://') || isInvite(url))) return
       console.log('[pearoffice] link ' + url.slice(0, 40))
       pendingLink = url
       onEvent('app:deeplink', { url })

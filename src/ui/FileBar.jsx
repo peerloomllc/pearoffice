@@ -104,7 +104,7 @@ export function FileBar ({ sheetId, noun, title, myRole, frozen, canEdit, badge,
           )}
         </span>
       </header>
-      {sharing && <SharePanel sheetId={sheetId} noun={noun} onClose={() => setSharing(false)} onError={onError} />}
+      {sharing && <SharePanel sheetId={sheetId} noun={noun} onTidy={tidy ? () => { setSharing(false); setTidying(true) } : null} onClose={() => setSharing(false)} onError={onError} />}
       {moving && <MoveToFolderPanel sheetId={sheetId} title={title} onClose={() => setMoving(false)} onError={onError} />}
       {tagging && <TagsPanel sheetId={sheetId} title={title} onClose={() => setTagging(false)} onError={onError} />}
       {tidying && <TidyPanel sheetId={sheetId} title={title} noun={noun} onClose={() => setTidying(false)} onError={onError} onDone={() => setTidying(false)} />}

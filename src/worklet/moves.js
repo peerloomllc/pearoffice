@@ -148,6 +148,9 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
         throw new Error(missingLabel(missing, 'file') + ' not on this device yet' + (alts ? ' (' + alts + ')' : '') + '. Try again once ' + (n === 1 ? 'it has' : 'they have') + ' arrived.')
       }
     }
+    // The new file starts without what was deleted, also what undo still holds.
+    if (old.undo) old.undo.clear()
+    model.dropDeleted(old.guarded.doc)
     let state = model.encodeState(old.guarded.doc)
 
     // A phone may not have the memory for two copies of a big file: the old

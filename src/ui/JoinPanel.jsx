@@ -3,6 +3,7 @@ import { X, CircleNotch, CheckCircle, Circle } from '@phosphor-icons/react'
 import { call } from './bridge.js'
 import { ScanButton } from './Qr.jsx'
 import { guarded } from './ErrorBoundary.jsx'
+import { INVITE_PREFIXES } from '../shared/invite.js'
 
 export const JoinPanel = guarded(function JoinPanel ({ initialLink = '', onStarted, onClose, onError }) {
   const [link, setLink] = useState(initialLink)
@@ -35,7 +36,7 @@ export const JoinPanel = guarded(function JoinPanel ({ initialLink = '', onStart
           value={link}
           onChange={(e) => setLink(e.target.value)}
         />
-        <ScanButton prefix='pearoffice://join?' what='a PearOffice invite' onError={onError} onLink={(l) => { setLink(l); join(null, l) }} />
+        <ScanButton prefix={INVITE_PREFIXES} what='a PearOffice invite' onError={onError} onLink={(l) => { setLink(l); join(null, l) }} />
         <div className='row end'>
           <button type='button' onClick={onClose}>Cancel</button>
           <button className='primary' type='submit' disabled={busy || !link.trim()}>{busy ? 'Joining...' : 'Join'}</button>

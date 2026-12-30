@@ -2,6 +2,13 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-30 - Invite links people can tap, and a word about earlier versions
+Tier: T2 (link format). Approved by Tim 2026-12-30.
+Decision: Besides `pearoffice://join?<fields>` the app reads `https://peerloomllc.com/office/join#<fields>` (`src/shared/invite.js`), pasted, scanned or tapped (an Android App Link and an iOS Universal Link). The fields sit after the `#`, which a browser does not send to the website. The page there has a button that opens `pearoffice://join?<fields>`, which every version reads. This version still makes the old form, and the next one makes the new form, so that people have a version that reads it by then. Join with a link takes the whole message a link came in, and phones get a Send button (the phone's share screen). Share says that newcomers can see earlier versions and links to Tidy up. A move to fresh keys starts the new file without deleted content that undo still held (`sheetModel.dropDeleted`).
+Alternatives: a copy without history (two files whose changes do not reach each other); sending the new form right away (1.1.19 does not read it).
+Compat: Old links work as before. No change to ops.
+Rollback: Revert the PR. The page can stay.
+
 ## 2026-12-30 - Someone is listed in a file before they get its key
 Tier: T3 (invites and keys), as in PearNote. Approved by Tim 2026-12-30. Amends section 5 of the wire protocol.
 Decision: A request to join carries the signed claim and device proof, and names the connection it goes out on, signed by the person who asks. A device of the owner appends `member`, `admit` and `inviteCancel`, checks that its own copy of the file lists the person, and then sends the key (`letIn` in `src/worklet/join.js`), one request at a time per invite. Editors' and viewers' devices do not let people in any more. `member` does not depend on the invite, so when two of the owner's devices used one while apart, both people are listed. An invite's end date is stored as a negative number (`inviteEnds`), which versions up to 1.1.19 read as expired, so this holds for new links from the owner's update on. A file that moved answers nobody on its old links.

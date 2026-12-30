@@ -11,6 +11,7 @@ const createTestnet = require('@hyperswarm/testnet')
 const { signValue } = require('@peerloom/core/records')
 const { createSheetEngine } = require('../src/worklet/engine')
 const m = require('../src/worklet/membership')
+const { isInvite } = require('../src/shared/invite')
 const { tmpDir, cleanup, waitFor, call, grid } = require('./helpers')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
@@ -133,4 +134,19 @@ test('invites, roles and membership', async (t) => {
     await new Promise((resolve) => setTimeout(resolve, 1000))
     assert.equal((await call(owner, 'sheet:members', { sheetId })).members.find((x) => x.name === 'Eddie').role, 'editor')
   })
+})
+
+test('an invite link in both forms, also inside the message it came in', () => {
+  const link = m.inviteLink({ sheetId: 'a'.repeat(43), groupKey: '1'.repeat(64), inviteId: '2'.repeat(32), seed: b4a.alloc(32, 3), owner: '4'.repeat(64), role: 'editor', kind: 'doc' })
+  const want = m.parseInviteLink(link)
+  assert.equal(want.kind, 'doc')
+  const page = link.replace('pearoffice://join?', 'https://peerloomllc.com/office/join#')
+  for (const x of [page, page.replace('join#', 'join/#'), 'Get the app at https://peerloomllc.com/pearoffice and paste this message: ' + link, 'Here:' + page + ' see you']) {
+    assert.deepEqual(m.parseInviteLink(x), want, x)
+  }
+  assert.equal(isInvite(link) && isInvite(page) && isInvite(page.replace('join#', 'join/#')), true)
+  for (const x of [page.replace('peerloomllc.com', 'peerloomllc.example'), page.replace('https', 'http'), page.replace('/office/', '/note/'), 'pearoffice://link?x=1', '']) {
+    assert.throws(() => m.parseInviteLink(x), /not a PearOffice invite link/, x)
+    assert.equal(isInvite(x), false, x)
+  }
 })
