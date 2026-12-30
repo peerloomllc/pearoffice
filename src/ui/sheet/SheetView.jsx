@@ -572,6 +572,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   async function writeEntry (row, col, value, move, autoNumFmt = null, shown = value) {
     const before = cells.get(row + ',' + col)
     const f = (before && before.fmt) || {}
+    let saved = null
     const needNumFmt = autoNumFmt && (!f.num || (dateFormatKind(autoNumFmt) && dateFormatKind(f.num) !== dateFormatKind(autoNumFmt)))
     if ((before ? before.input : '') !== value || needNumFmt) {
       // Typing over a person or date chip makes it plain text again.
@@ -584,10 +585,13 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         ...v,
         cells: [...v.cells.filter((c) => c.row !== row || c.col !== col), { row, col, input: value, display: shown, kind: 'text', fmt: { ...f, ...patch } }]
       })
-      if ((before ? before.input : '') !== value) await run('sheet:setCell', { row, col, input: value })
+      if ((before ? before.input : '') !== value) saved = run('sheet:setCell', { row, col, input: value })
     }
-    if (move) moveAfterEntry(row, col, move)
-    focusGrid()
+    // After Enter or Tab the next cell takes the keys at once, before the save
+    // is done: anything typed in between would be lost.
+    if (move) { moveAfterEntry(row, col, move); focusGrid() }
+    await saved
+    if (!move) focusGrid()
   }
 
   // Enter after a run of Tabs goes to the next row in the column the run

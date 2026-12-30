@@ -342,6 +342,12 @@ module.exports = async function sheets (t) {
   await type('Typed fast 123', 0)
   await key('Enter')
   await waitFor('fast typing kept', "[...document.querySelectorAll('.cell')].some((c) => c.textContent === 'Typed fast 123')", 10000)
+  // Nor do keys wait for a cell to be saved: they go into the next one.
+  for (const text of ['Next one', '=7*6', 'And last']) {
+    await type(text, 0)
+    for (const kind of ['keyDown', 'keyUp']) wc.sendInputEvent({ type: kind, keyCode: 'Return' })
+  }
+  await waitFor('typed past Enter', "['Next one', '42', 'And last'].every((x) => [...document.querySelectorAll('.cell')].some((c) => c.textContent === x))", 10000)
   step('fast typing')
 
   // Zoom (bottom right) and Ctrl 0. The theme is in the app part.
