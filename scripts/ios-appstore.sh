@@ -3,7 +3,7 @@
 #
 # Same build as scripts/ios-dev-install.sh on the Mac Mini (sync, bundles,
 # prebuild, pods, Release archive), exported for the App Store with the
-# "PearOffice Distribution" profile (IOS_APP_STORE, created 2026-10-08 with
+# "PearOffice Distribution" profile (IOS_APP_STORE, created 2026-12-30 with
 # asc and installed on the Mac), then uploaded from here with asc (API key
 # in ~/.appstoreconnect). The build number is App Store Connect's next one.
 #
@@ -19,6 +19,9 @@ ARCHIVE=/tmp/PearOffice-store.xcarchive
 EXPORT=/tmp/PearOffice-store
 LOCAL_IPA=/tmp/PearOffice-store/PearOffice.ipa
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The App Store Connect key lets Xcode make a development profile with Associated Domains.
+if [ -f "$ROOT/scripts/.env" ]; then set -a; . "$ROOT/scripts/.env"; set +a; fi
+ASC_AUTH="-authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8 -authenticationKeyID ${ASC_KEY_ID} -authenticationKeyIssuerID ${ASC_ISSUER_ID}"
 RSYNC_PATH="/opt/homebrew/bin/rsync"
 BUILD=$(asc builds next-build-number --app "$ASC_APP_ID" --platform IOS 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print(d.get('nextBuildNumber') or d.get('data',{}).get('nextBuildNumber') or '')" 2>/dev/null || true)
 BUILD="${BUILD:-$(node -p "require('$ROOT/app.json').expo.ios.buildNumber")}"
@@ -52,7 +55,7 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
     rm -rf $ARCHIVE $EXPORT
     PATH=\"\$XCODE_PATH\" xcodebuild -workspace PearOffice.xcworkspace -scheme PearOffice -configuration Release \
       -destination generic/platform=iOS -archivePath $ARCHIVE DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=$BUILD \
-      -allowProvisioningUpdates archive 2>&1 | grep -E \"error:|ARCHIVE FAILED|ARCHIVE SUCCEEDED\" || true
+      -allowProvisioningUpdates $ASC_AUTH archive 2>&1 | grep -E \"error:|ARCHIVE FAILED|ARCHIVE SUCCEEDED\" || true
     printf \"%s\" \"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?><!DOCTYPE plist PUBLIC \\\"-//Apple//DTD PLIST 1.0//EN\\\" \\\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\\\"><plist version=\\\"1.0\\\"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>$TEAM_ID</string><key>provisioningProfiles</key><dict><key>com.pearoffice</key><string>PearOffice Distribution</string></dict><key>signingCertificate</key><string>Apple Distribution</string><key>signingStyle</key><string>manual</string></dict></plist>\" > /tmp/PearOfficeExportStore.plist
     PATH=\"\$XCODE_PATH\" xcodebuild -exportArchive -archivePath $ARCHIVE -exportPath $EXPORT \
       -exportOptionsPlist /tmp/PearOfficeExportStore.plist OTHER_CODE_SIGN_FLAGS=\"--keychain $KEYCHAIN\" 2>&1 | tail -2
