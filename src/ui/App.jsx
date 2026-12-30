@@ -571,7 +571,7 @@ export function App () {
     <button
       key={s.sheetId}
       className={'sheet-link' + (s.sheetId === current ? ' active' : '') + (s.joining ? ' joining' : '') + (s.waiting ? ' waiting' : '') + (s.removed ? ' removed' : '')}
-      title={s.waiting ? 'Waiting for someone in this file to come online' : s.removed ? 'You were removed from this file' : (s.title || untitled(s.kind))}
+      title={s.waiting ? 'Waiting for the person who invited you to open PearOffice' : s.removed ? 'You were removed from this file' : (s.title || untitled(s.kind))}
       onClick={() => (s.waiting ? setWaitingJoin(s.sheetId) : setCurrent(s.sheetId))}
       onAuxClick={(e) => { if (e.button === 1 && desktop && !s.waiting && !s.removed && !s.joining && !s.recovery) { e.preventDefault(); openWindow(s.sheetId) } }}
       onContextMenu={desktop && !s.waiting && !s.removed && !s.joining ? (e) => { e.preventDefault(); setCardMenu({ x: e.clientX, y: e.clientY, pointer: true, file: s }) } : undefined}

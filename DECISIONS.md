@@ -2,6 +2,14 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-30 - Someone is listed in a file before they get its key
+Tier: T3 (invites and keys), as in PearNote. Approved by Tim 2026-12-30. Amends section 5 of the wire protocol.
+Decision: A request to join carries the signed claim and device proof, and names the connection it goes out on, signed by the person who asks. A device of the owner appends `member`, `admit` and `inviteCancel`, checks that its own copy of the file lists the person, and then sends the key (`letIn` in `src/worklet/join.js`), one request at a time per invite. Editors' and viewers' devices do not let people in any more. `member` does not depend on the invite, so when two of the owner's devices used one while apart, both people are listed. An invite's end date is stored as a negative number (`inviteEnds`), which versions up to 1.1.19 read as expired, so this holds for new links from the owner's update on. A file that moved answers nobody on its old links.
+Alternatives: editors let people in too (the owner's devices would learn of them later); leaving the links as they were (each member's update would be needed first).
+Compat: No new ops or stored fields. The request's new fields are ignored by older versions. A request without a claim (1.1.19 and older) is answered for one release: the owner's device lists the person first and adds their device when their claim comes (`letInOld`). After that release it is refused with what to update. The owner's own devices with 1.1.19 list new links as expired and do not let anyone in.
+Consequences: a newcomer waits until a device of the owner is online, and the screens say so.
+Rollback: Revert the PR. People already let in stay. Open links made since then count as expired and have to be made again.
+
 ## 2026-12-30 - Linking a device asks first and shows the same number on both
 Tier: T3 (pairing between devices), as in PearPetal, PearList, PearCare and PearNote.
 Context: The device with the files answered a device link by itself. Nobody was asked, and it did not show which device had joined.

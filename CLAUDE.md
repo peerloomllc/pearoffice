@@ -153,7 +153,9 @@ Code that works for any kind of file sits apart from each editor's own
 - `src/worklet/` - the Bare program: `bare.js` entry, `engine.js` (core
   wiring), `sheetWire.js` (apply rules), `yOps.js` (edits over 1 MB split into parts; `fileOps` sends a whole
   file bigger than one change as several, cut by `splitUpdate.js`), `membership.js` (signed membership
-  ops, built and checked), `join.js` (the `pearoffice/join/1` handshake),
+  ops, built and checked), `join.js` (the `pearoffice/join/1` handshake: only the
+  owner's devices let people in, and list them before they send the key;
+  `letInOld` is for people joining with 1.1.19, for one release),
   `moves.js` (removal by moving to fresh keys), `seeding.js` (seeder client),
   `linking.js` (linking a person's devices, recovery phrase),
   `presence.js` (who has a sheet open, and their cell),
@@ -491,7 +493,8 @@ take five scenes: files, sheet, document, slides, sharing.
   golden file, the same corpus in four timezones, formula reference
   translation, Yjs merging, bad-update handling, a two-engine sync test and
   the invite and role rules (single use, expiry, viewers cannot write, forged
-  and replayed ops skipped), device names (`test/device-names.test.js`:
+  and replayed ops skipped; `test/listed-before-the-key.test.js`: with a joiner
+  that speaks the join channel by itself, `test/support/rawJoiner.js`), device names (`test/device-names.test.js`:
   the `deviceName` op's checks, renames reaching linked devices and every
   file, a viewer's rename appended by a writer), the seeder (pairing, sync from the seeder
   alone, no readable data on it, strangers refused) and removal (others
