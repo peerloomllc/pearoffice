@@ -318,7 +318,7 @@ function createSheetEngine (opts = {}) {
       profiles = createProfiles({ engine, getJoin: () => join, emit, log })
       devices = createDevices({ engine, getJoin: () => join, getPresence: () => presence, getOwnDevices: () => ownDevices, getKeyring: () => keyring, onSelfRemoved: signOutSelf, emit, log, platform })
       later(() => devices.pruneRemoved().catch(() => {}), 0)
-      join = createJoinService({ engine, emit, onProfile: (sheetId, op) => (op && op.type === 'deviceName' ? devices.take(sheetId, op) : profiles.take(sheetId, op)), kindOf: async (sheetId) => model.kind((await sheets.load(sheetId)).guarded.doc), onAdded: (sheetId) => { if (ownDevices) ownDevices.notify(sheetId); if (keyring) keyring.poke() }, log })
+      join = createJoinService({ engine, emit, onProfile: (sheetId, op) => (op && op.type === 'deviceName' ? devices.take(sheetId, op) : profiles.take(sheetId, op)), kindOf: async (sheetId) => model.kind((await sheets.load(sheetId)).guarded.doc), onAdded: (sheetId) => { if (ownDevices) ownDevices.notify(sheetId); if (keyring) keyring.poke() }, leaving: (sheetId) => !!moves && moves.leaving(sheetId), log })
       presence = createPresence({ engine, emit, onSeen: (identity, device) => devices.seen(identity, device), log })
       rediscover = createRediscover({ engine, log })
       // Let core attach replication first, then add our channels.

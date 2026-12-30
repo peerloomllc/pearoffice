@@ -27,6 +27,8 @@ const P = {
   invite: 'pearoffice/invite/v1',
   cancel: 'pearoffice/invite-cancel/v1',
   join: 'pearoffice/join/v1',
+  request: 'pearoffice/join-request/v1',
+  here: 'pearoffice/join-here/v1',
   role: 'pearoffice/role/v1',
   name: 'pearoffice/name/v1',
   avatar: 'pearoffice/avatar/v1',
@@ -109,6 +111,9 @@ function deviceProof ({ sheetId, identity, writerKey }) {
   return signValue({ purpose: P.device, sheetId, writerKey, identity: hex(identity.publicKey) }, identity.secretKey)
 }
 
+// The end date is stored as a negative number. Versions up to 1.1.19 read such
+// an invite as expired, so letting people in is left to the owner's devices
+// (join.js). Read it with inviteEnds.
 function inviteOp ({ sheetId, owner, role, expiresAt }) {
   if (!INVITE_ROLES.includes(role)) throw new Error('role must be editor or viewer')
   const seed = b4a.alloc(32)
@@ -116,9 +121,11 @@ function inviteOp ({ sheetId, owner, role, expiresAt }) {
   const inviteId = randomHex(16)
   const kp = inviteKeyPair(seed)
   const by = hex(owner.publicKey)
-  const invite = signValue({ purpose: P.invite, sheetId, inviteId, role, invitePub: hex(kp.publicKey), expiresAt, by }, owner.secretKey)
+  const invite = signValue({ purpose: P.invite, sheetId, inviteId, role, invitePub: hex(kp.publicKey), expiresAt: -expiresAt, by }, owner.secretKey)
   return { op: { type: 'invite', invite }, inviteId, seed }
 }
+
+const inviteEnds = (invite) => Math.abs(invite.expiresAt)
 
 function cancelOp ({ sheetId, owner, inviteId }) {
   const by = hex(owner.publicKey)
@@ -253,12 +260,39 @@ function deleteOp ({ sheetId, owner }) {
   return { type: 'delete', delete: signValue({ purpose: P.delete, sheetId, by: hex(owner.publicKey) }, owner.secretKey) }
 }
 
-// The joiner's half of an inviteUse: proof of the invite secret, and proof that
+// The joiner's claim on an invite: proof of the invite secret, and proof that
 // this identity owns the device's writer key.
 function claimFor ({ sheetId, inviteId, seed, identity, writerKey, name }) {
   const kp = inviteKeyPair(seed)
   const claim = signValue({ purpose: P.join, sheetId, inviteId, identity: hex(identity.publicKey), writerKey, name: cleanName(name), invitePub: hex(kp.publicKey) }, kp.secretKey)
   return { claim, device: deviceProof({ sheetId, identity, writerKey }) }
+}
+
+// The first message of a join (join.js): the person asking holds the invite's
+// secret. Versions up to 1.1.19 send only this.
+function requestProof ({ sheetId, inviteId, seed, identity }) {
+  const kp = inviteKeyPair(seed)
+  return signValue({ purpose: P.request, sheetId, inviteId, identity: hex(identity.publicKey), invitePub: hex(kp.publicKey) }, kp.secretKey)
+}
+
+// Names the connection a request goes out on (`node`, this device's public key
+// on the network), signed by the person who asks.
+function hereFor ({ sheetId, inviteId, identity, node }) {
+  return signValue({ purpose: P.here, sheetId, inviteId, identity: hex(identity.publicKey), node }, identity.secretKey)
+}
+
+// Is this a person's own claim on this invite, sent by them over this
+// connection? The claim and the device proof pass the checks apply makes.
+function validAsk ({ claim, device, here }, { sheetId, invite, node }) {
+  return signedBy(claim, 'invitePub', P.join, sheetId) && signedBy(device, 'identity', P.device, sheetId) && signedBy(here, 'identity', P.here, sheetId) &&
+    claim.inviteId === invite.inviteId && claim.invitePub === invite.invitePub && here.inviteId === invite.inviteId && !!node && here.node === node &&
+    isKey(claim.identity) && claim.identity === device.identity && claim.identity === here.identity &&
+    isKey(claim.writerKey) && claim.writerKey === device.writerKey
+}
+
+// Can a moved file's keys be sealed to this identity?
+function canSealTo (identityHex) {
+  try { return isKey(identityHex) && !!x25519(identityHex) } catch { return false }
 }
 
 function cleanName (name) {
@@ -541,6 +575,7 @@ module.exports = {
   deriveWriterKeyPair,
   derivedWriterKey,
   inviteOp,
+  inviteEnds,
   cancelOp,
   roleOp,
   nameOp,
@@ -560,6 +595,10 @@ module.exports = {
   seal,
   unseal,
   claimFor,
+  requestProof,
+  hereFor,
+  validAsk,
+  canSealTo,
   deviceProof,
   inviteKeyPair,
   inviteLink,

@@ -312,7 +312,8 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
       for await (const { value } of base.view.createReadStream({ gt: 'invite/', lt: 'invite/~' })) {
         const used = await base.view.get('invite-used/' + value.inviteId)
         if (used) continue
-        invites.push({ inviteId: value.inviteId, role: value.role, expiresAt: value.expiresAt, expired: Date.now() > value.expiresAt })
+        const expiresAt = m.inviteEnds(value)
+        invites.push({ inviteId: value.inviteId, role: value.role, expiresAt, expired: Date.now() > expiresAt })
       }
       return { members, invites, myRole: (members.find((x) => x.isMe) || {}).role || null }
     },

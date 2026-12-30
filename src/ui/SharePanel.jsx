@@ -87,7 +87,7 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
           <>
             {isOwner && (
               <div className='invite-actions'>
-                <p>Invite someone. Each link works once and expires after 24 hours.</p>
+                <p>Invite someone. Each link works once and expires after 24 hours. They get in while PearOffice is open on one of your devices.</p>
                 <div className='row'>
                   <button className='primary' onClick={() => invite('editor')}><PencilSimple size={16} /> Invite to edit</button>
                   <button onClick={() => invite('viewer')}><Eye size={16} /> Invite to view</button>

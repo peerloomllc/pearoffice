@@ -91,7 +91,7 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
     const base = engine.bases.get(sheetId)
     let n = 0
     for await (const { value } of base.view.createReadStream({ gt: 'invite/', lt: 'invite/~' })) {
-      if (value.expiresAt && value.expiresAt <= now) continue
+      if (m.inviteEnds(value) <= now) continue
       if (await viewGet(sheetId, 'invite-used/' + value.inviteId)) continue
       n++
     }

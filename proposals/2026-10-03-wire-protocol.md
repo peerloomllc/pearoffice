@@ -180,6 +180,12 @@ the `y/` entry, so a later Yjs fix can re-read it.
 
 ## 5. Invites and joining
 
+*Amended 2026-12-30 (DECISIONS.md, "Someone is listed in a file before they get
+its key"): only the owner's devices answer, the request carries the claim and
+device proof, and the person is listed (`member`, `admit`, `inviteCancel`)
+before `welcome` is sent. Steps 3 to 5 below are how versions up to 1.1.19 do
+it.*
+
 Owner only, single-use, valid for 24 hours. The link does **not** contain
 `encryptionKey`. The key is handed over inside an encrypted connection after
 the invite is checked.

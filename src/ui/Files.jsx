@@ -180,7 +180,7 @@ function FileCard ({ f, onOpen, onWaiting, onRecover, onMenu, onWindow, desktop,
     >
       <button
         className={'file-card' + (f.waiting ? ' waiting' : '') + (f.removed ? ' removed' : '')}
-        title={f.waiting ? 'Waiting for someone in this file to come online' : f.removed ? 'You were removed from this file' : (RECOVERY_TITLES[f.recovery] || f.title || untitled(f.kind))}
+        title={f.waiting ? 'Waiting for the person who invited you to open PearOffice' : f.removed ? 'You were removed from this file' : (RECOVERY_TITLES[f.recovery] || f.title || untitled(f.kind))}
         onClick={() => (f.waiting ? onWaiting(f.sheetId) : f.recovery === 'copy' ? onRecover(f) : onOpen(f.sheetId))}
         // A middle click opens it in its own window (desktop).
         onAuxClick={(e) => { if (e.button === 1 && onWindow && !f.waiting && !f.removed && !f.joining && !f.recovery) { e.preventDefault(); onWindow(f.sheetId) } }}

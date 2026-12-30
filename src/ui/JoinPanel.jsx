@@ -27,7 +27,7 @@ export const JoinPanel = guarded(function JoinPanel ({ initialLink = '', onStart
           <h2>Join a file</h2>
           <button type='button' className='close' aria-label='Close' onClick={onClose}><X size={18} /></button>
         </header>
-        <p>Paste the invite link someone sent you. It connects straight to their device, so one of the people already in the file needs to be online.</p>
+        <p>Paste the invite link someone sent you. It connects straight to their device, so they need to have PearOffice open.</p>
         <input
           autoFocus
           aria-label='Invite link'
@@ -60,7 +60,7 @@ export const JoinProgress = guarded(function JoinProgress ({ entry, onBackground
   // Two steps the app can tell apart: someone let us in, then the content.
   const letIn = !entry.waiting
   const steps = [
-    ['Reaching someone in the file', letIn ? 'done' : 'now'],
+    ['Reaching the person who invited you', letIn ? 'done' : 'now'],
     ['Getting the file', letIn ? 'now' : 'next']
   ]
   return (
@@ -81,7 +81,7 @@ export const JoinProgress = guarded(function JoinProgress ({ entry, onBackground
         </ul>
         {!letIn && waited > BACKGROUND_AFTER_MS && (
           <p className='small'>
-            The invite connects straight to the people already in the file, so one of them needs to be online with PearOffice open.
+            The person who invited you needs to have PearOffice open on one of their devices.
             {days ? ' Waiting for ' + days + (days === 1 ? ' day.' : ' days.') : ''} PearOffice stops waiting by itself after 7 days.
           </p>
         )}

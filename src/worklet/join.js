@@ -1,13 +1,18 @@
 // The join handshake, Protomux channel `pearoffice/join/1` (wire protocol
-// proposal, section 5). The invite link never contains the encryption key. A
-// member hands it over only after checking the invite.
+// proposal, section 5, as amended 2026-12-30). The invite link never contains
+// the encryption key. A device of the owner first puts the person in the list
+// of members, and hands over the key once its own copy of the file shows them.
 //
-//   joiner -> member   request  { inviteId, identity, name, proof }
-//   member -> joiner   welcome  { groupKey, bootstrap, encryptionKey, name, role }
+//   joiner -> member   request  { inviteId, identity, name, proof, claim, device, here }
+//   owner's device     appends  member, admit and inviteCancel
+//   it -> joiner       welcome  { groupKey, bootstrap, encryptionKey, name, role }
 //                      or reject { reason }
-//   joiner opens the base, then
+//   joiner opens the base and is done when it shows them as a member
+//
+// PearOffice 1.1.19 and older hand over the key first, and wait for
 //   joiner -> members  claim    { claim, device }      repeated until applied
-//   writer             appends  inviteUse { claim, device }
+// which any writer appends as inviteUse. They ask with { inviteId, identity,
+// name, proof } only.
 //
 // Members also use the channel to hand a writer something to append for
 // them: `device` (a new device after a move) and `profile` (a viewer's signed
@@ -20,13 +25,12 @@
 const Protomux = require('protomux')
 const c = require('compact-encoding')
 const b4a = require('b4a')
-const { signValue, verifyValueWithSigner } = require('@peerloom/core/records')
+const { verifyValueWithSigner } = require('@peerloom/core/records')
 const { topicForKey } = require('@peerloom/core/swarm')
 const { defaultEncodeInvite } = require('@peerloom/core/engine')
 const m = require('./membership')
 
 const PROTOCOL = 'pearoffice/join/1'
-const REQUEST_PURPOSE = 'pearoffice/join-request/v1'
 const CLAIM_RESEND_MS = 3000
 // Hyperswarm looks a topic up once and then waits minutes before looking
 // again. A joiner that looked before any member had announced would sit idle,
@@ -37,12 +41,24 @@ const LOOKUP_EVERY_MS = [3000, 5000, 10000, 15000]
 const GIVE_UP_MS = 7 * 24 * 3600 * 1000
 const hex = (buf) => b4a.toString(buf, 'hex')
 
+const ENDED = 'This link does not work any more. Ask for a new one'
+const BAD = 'This invite does not check out'
+const USED = 'This invite has already been used or was cancelled'
+const EXPIRED = 'This link has expired. Ask for a new one'
+const OWNER_NEEDED = 'The person who shared this file needs PearOffice open to let you in'
+const UPDATE = 'This link needs a newer PearOffice. Update the app, then open the link again'
+// What 1.1.19 and older answer to every link the owner's device has to answer
+// (membership.js, inviteOp).
+const EXPIRED_OLD = 'This invite has expired'
+
+// leaving(sheetId): this device is moving the file to new keys (moves.js).
 // onAdded(sheetId): this device created, joined or followed a file (for
 // ownDevices.js, which tells the person's other devices).
-function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf = async () => 'sheet', onAdded = () => {}, log = () => {}, now = () => Date.now() }) {
+function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf = async () => 'sheet', onAdded = () => {}, leaving = () => false, log = () => {}, now = () => Date.now() }) {
   const muxes = new Set()
   const joins = new Map() // sheetId -> { link, welcome, channels:Set, timer, done }
   const recentlyAppended = new Map() // inviteId -> time
+  const answering = new Map() // sheetId/inviteId -> the answer being worked on
 
   async function view (sheetId) {
     const base = engine.bases.get(sheetId)
@@ -99,15 +115,15 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
       }
     })
     if (!ch) return null
-    ch.msg = ch.addMessage({ encoding: c.json, onmessage: (msg) => onMessage(ch, sheetId, msg).catch((e) => log('join message failed: ' + e.message)) })
+    ch.msg = ch.addMessage({ encoding: c.json, onmessage: (msg) => onMessage(ch, mux, sheetId, msg).catch((e) => log('join message failed: ' + e.message)) })
     ch.open()
     return ch
   }
 
-  async function onMessage (ch, sheetId, msg) {
+  async function onMessage (ch, mux, sheetId, msg) {
     if (!msg || typeof msg.t !== 'string') return
-    if (msg.t === 'request') return answerRequest(ch, sheetId, msg)
-    if (msg.t === 'claim') return takeClaim(ch, sheetId, msg)
+    if (msg.t === 'request') return answerRequest(ch, mux, sheetId, msg)
+    if (msg.t === 'claim') return takeClaim(sheetId, msg)
     if (msg.t === 'device') return takeDevice(sheetId, msg)
     if (msg.t === 'profile') return onProfile(sheetId, msg.op)
     const j = joins.get(sheetId)
@@ -118,7 +134,7 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
       await persist(sheetId, j)
       emit('join:progress', { sheetId, stage: 'welcomed' })
       await openBase(sheetId, j)
-    } else if (msg.t === 'reject') {
+    } else if (msg.t === 'reject' && !j.welcome && msg.reason !== EXPIRED_OLD) {
       j.reason = String(msg.reason || '').slice(0, 200)
       emit('join:progress', { sheetId, stage: 'waiting', reason: j.reason })
     }
@@ -126,25 +142,87 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
 
   // --- member side ---------------------------------------------------------
 
-  async function answerRequest (ch, sheetId, msg) {
-    log('answer request ' + String(msg.inviteId).slice(0, 6))
-    const reject = (reason) => { log('reject: ' + reason); ch.msg.send({ t: 'reject', reason }) }
-    const invite = await get(sheetId, 'invite/' + msg.inviteId)
-    if (!invite) return reject('This device has not seen that invite yet')
-    if (await get(sheetId, 'invite-used/' + msg.inviteId)) return reject('This invite has already been used or was cancelled')
-    if (now() > invite.expiresAt) return reject('This invite has expired')
-    const p = msg.proof
-    if (!p || p.purpose !== REQUEST_PURPOSE || p.sheetId !== sheetId || p.inviteId !== msg.inviteId || p.invitePub !== invite.invitePub || !verifyValueWithSigner(p, 'invitePub')) {
-      return reject('This invite does not check out')
-    }
-    const mine = (await engine.localDb.get('groups:joined:' + sheetId))?.value
-    if (!mine || !mine.encryptionKey) return reject('This device cannot share that file')
-    log('welcome ' + String(msg.inviteId).slice(0, 8))
-    const kind = await kindOf(sheetId).catch(() => 'sheet')
-    ch.msg.send({ t: 'welcome', groupKey: mine.groupKey, bootstrap: mine.bootstrap, encryptionKey: mine.encryptionKey, name: mine.name || '', role: invite.role, kind })
+  // One at a time per invite, so it lets in one person.
+  async function answerRequest (ch, mux, sheetId, msg) {
+    if (typeof msg.inviteId !== 'string') return
+    const key = sheetId + '/' + msg.inviteId
+    const turn = (answering.get(key) || Promise.resolve()).then(() => answer(sheetId, msg, hex(mux.stream.remotePublicKey)))
+    const settled = turn.catch(() => {}).then(() => { if (answering.get(key) === settled) answering.delete(key) })
+    answering.set(key, settled)
+    const reply = await turn
+    log('answer request ' + msg.inviteId.slice(0, 6) + ': ' + (reply ? reply.reason || reply.t : 'left to the owner'))
+    if (reply && !ch.closed) ch.msg.send(reply)
   }
 
-  async function takeClaim (ch, sheetId, msg) {
+  // The reply, or null when this device is not the one to answer.
+  async function answer (sheetId, msg, node) {
+    const reject = (reason) => ({ t: 'reject', reason })
+    if (leaving(sheetId) || await get(sheetId, 'moved') || await get(sheetId, 'deleted')) return reject(ENDED)
+    // Only the owner's devices let people in. A newcomer's screen says so by
+    // itself, up to 1.1.19 it did not.
+    const me = await get(sheetId, 'member/' + hex(engine.identity.publicKey))
+    const owner = !!me && me.role === 'owner' && engine.bases.get(sheetId).writable
+    if (!owner && msg.claim) return null
+    const invite = await get(sheetId, 'invite/' + msg.inviteId)
+    if (!invite) return reject('This device has not seen that invite yet')
+    const p = msg.proof
+    if (!p || p.purpose !== m.P.request || p.sheetId !== sheetId || p.inviteId !== msg.inviteId || p.invitePub !== invite.invitePub || !verifyValueWithSigner(p, 'invitePub')) return reject(BAD)
+    if (!owner) return reject(OWNER_NEEDED)
+    const mine = (await engine.localDb.get('groups:joined:' + sheetId))?.value
+    if (!mine || !mine.encryptionKey) return reject('This device cannot share that file')
+    const refused = msg.claim ? await letIn(sheetId, invite, msg, node) : await letInOld(sheetId, invite, p, msg.name, node)
+    if (refused) return reject(refused)
+    const kind = await kindOf(sheetId).catch(() => 'sheet')
+    return { t: 'welcome', groupKey: mine.groupKey, bootstrap: mine.bootstrap, encryptionKey: mine.encryptionKey, name: mine.name || '', role: invite.role, kind }
+  }
+
+  const listed = async (sheetId, who) => !!(await get(sheetId, 'member/' + who))
+
+  // Put the person who asks in the list. Returns why they do not get the key,
+  // or null once this device's own copy of the file lists them. Someone listed
+  // already may ask again.
+  async function letIn (sheetId, invite, { claim, device, here }, node) {
+    if (!m.validAsk({ claim, device, here }, { sheetId, invite, node })) return BAD
+    if (!(await listed(sheetId, claim.identity))) return await over(sheetId, invite) || list(sheetId, invite, claim.identity, claim.name, device)
+    await takeDevice(sheetId, { device })
+    return null
+  }
+
+  // For people with PearOffice 1.1.19 or older, whose request has no claim:
+  // their device is added when they send it (takeClaim). Goes in the release
+  // after the first one with letIn (TODO.md); such a request is then answered
+  // with UPDATE.
+  async function letInOld (sheetId, invite, { identity: who }, name, node) {
+    const key = 'let-in-old:' + sheetId + ':' + invite.inviteId
+    const had = (await engine.localDb.get(key))?.value
+    if (await listed(sheetId, who)) return had && had.identity === who && had.node === node ? null : UPDATE
+    if (!m.canSealTo(who)) return BAD
+    const ended = await over(sheetId, invite)
+    if (ended) return ended
+    await engine.localDb.put(key, { identity: who, node })
+    return list(sheetId, invite, who, name)
+  }
+
+  // Why nobody new gets in with this invite, or null.
+  async function over (sheetId, invite) {
+    if (await get(sheetId, 'invite-used/' + invite.inviteId)) return USED
+    return now() > m.inviteEnds(invite) ? EXPIRED : null
+  }
+
+  // `member` does not depend on the invite, so when two of the owner's devices
+  // used one while apart, both people are listed.
+  async function list (sheetId, invite, who, name, device = null) {
+    const owner = engine.identity
+    await engine.append(sheetId, [
+      m.memberOp({ sheetId, owner, identity: who, role: invite.role, name }),
+      ...(device ? [m.admitOp({ device })] : []),
+      m.cancelOp({ sheetId, owner, inviteId: invite.inviteId })
+    ])
+    await engine.bases.get(sheetId).update()
+    return await listed(sheetId, who) ? null : USED
+  }
+
+  async function takeClaim (sheetId, msg) {
     const base = engine.bases.get(sheetId)
     if (!base || !base.writable) return
     const { claim, device } = msg
@@ -153,8 +231,10 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
     if (last && now() - last < 30000) return
     const invite = await get(sheetId, 'invite/' + claim.inviteId)
     if (!invite || invite.invitePub !== claim.invitePub) return
+    // Listed by letInOld: only their device is still to be added.
+    if (await listed(sheetId, claim.identity)) return takeDevice(sheetId, { device })
     if (await get(sheetId, 'invite-used/' + claim.inviteId)) return
-    if (now() > invite.expiresAt) return
+    if (now() > m.inviteEnds(invite)) return
     if (!verifyValueWithSigner(claim, 'invitePub') || !verifyValueWithSigner(device, 'identity')) return
     const me = await get(sheetId, 'member/' + hex(engine.identity.publicKey))
     if (!me || (me.role !== 'owner' && me.role !== 'editor')) return
@@ -205,10 +285,20 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
   // --- joiner side -----------------------------------------------------------
 
   function requestFor (sheetId, j) {
-    const kp = m.inviteKeyPair(j.link.seed)
-    const identity = hex(engine.identity.publicKey)
-    const proof = signValue({ purpose: REQUEST_PURPOSE, sheetId, inviteId: j.link.inviteId, identity, invitePub: hex(kp.publicKey) }, kp.secretKey)
-    return { t: 'request', inviteId: j.link.inviteId, identity, name: j.name, proof }
+    const { inviteId, seed } = j.link
+    const identity = engine.identity
+    const node = engine.swarm.keyPair.publicKey
+    // The key openBase will write with, known before the file is open.
+    const writerKey = m.derivedWriterKey(identity.secretKey.subarray(0, 32), node, sheetId, engine.store.manifestVersion)
+    return {
+      t: 'request',
+      inviteId,
+      identity: hex(identity.publicKey),
+      name: j.name,
+      proof: m.requestProof({ sheetId, inviteId, seed, identity }),
+      ...m.claimFor({ sheetId, inviteId, seed, identity, writerKey, name: j.name }),
+      here: m.hereFor({ sheetId, inviteId, identity, node: hex(node) })
+    }
   }
 
   async function persist (sheetId, j) {
@@ -240,7 +330,7 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
       if (joins.has(sheetId) || !value || !value.link) continue
       let link
       try { link = m.parseInviteLink(value.link) } catch { await engine.localDb.del(key); continue }
-      const j = { raw: value.link, link, name: value.name || '', welcome: value.welcomed ? {} : null, channels: new Set(), timer: null, done: false, claimMsg: null, startedAt: value.startedAt || now() }
+      const j = { raw: value.link, link, name: value.name || '', welcome: value.welcomed && engine.bases.get(sheetId) ? {} : null, channels: new Set(), timer: null, done: false, claimMsg: null, startedAt: value.startedAt || now() }
       if (!value.startedAt) await persist(sheetId, j)
       if (!j.welcome && now() - j.startedAt > GIVE_UP_MS) {
         await engine.localDb.del(key)
@@ -264,6 +354,7 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
       // A member that had not set up its listener yet rejects our channel,
       // and nothing reopens it on that connection. Try again.
       if (!j.welcome) for (const mux of muxes) openChannel(mux, sheetId)
+      if (!j.welcome) for (const ch of j.channels) ch.msg.send(requestFor(sheetId, j))
       j.lookup = setTimeout(again, LOOKUP_EVERY_MS[Math.min(n++, LOOKUP_EVERY_MS.length - 1)])
       if (j.lookup.unref) j.lookup.unref()
     }
