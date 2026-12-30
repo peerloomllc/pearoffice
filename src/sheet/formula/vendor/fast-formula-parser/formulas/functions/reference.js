@@ -1,5 +1,7 @@
 const FormulaError = require('../error');
-const {FormulaHelpers, Types, WildCard, Address} = require('../helpers');
+const {FormulaHelpers, Types, Address} = require('../helpers');
+const {wildcard, hasWildcard} = require('../../../../wildcard');
+const {rowsLike, rowsAround, goThrough} = require('../../../../kept');
 const Collection = require('../../grammar/type/collection');
 const H = FormulaHelpers;
 
@@ -110,6 +112,7 @@ const ReferenceFunctions = {
         if (tableArray[rowIndexNum - 1] === undefined)
             throw FormulaError.REF;
 
+        goThrough(tableArray, tableArray[0].length);
         const lookupType = typeof lookupValue; // 'number', 'string', 'boolean'
 
         // approximate lookup (assume the array is sorted)
@@ -140,10 +143,9 @@ const ReferenceFunctions = {
         // exact lookup with wildcard support
         else {
             let index = -1;
-            if (WildCard.isWildCard(lookupValue)) {
-                index = tableArray[0].findIndex(item => {
-                    return WildCard.toRegex(lookupValue, 'i').test(item);
-                });
+            if (hasWildcard(lookupValue)) {
+                const pattern = wildcard(lookupValue);
+                index = tableArray[0].findIndex(item => typeof item === 'string' && pattern.test(item));
             } else {
                 index = tableArray[0].findIndex(item => {
                     return item === lookupValue;
@@ -228,14 +230,14 @@ const ReferenceFunctions = {
                 range = range.ref;
                 if (range.to.row - range.from.row < rowNum - 1 || range.to.col - range.from.col < colNum - 1)
                     throw FormulaError.REF;
-                return {ref: {row: range.from.row + rowNum - 1, col: range.from.col + colNum - 1}};
+                return {ref: {sheet: range.sheet, row: range.from.row + rowNum - 1, col: range.from.col + colNum - 1}};
             }
             // cell reference
             else if (H.isCellRef(range)) {
                 range = range.ref;
                 if (rowNum > 1 || colNum > 1)
                     throw FormulaError.REF;
-                return {ref: {row: range.row + rowNum - 1, col: range.col + colNum - 1}};
+                return {ref: {sheet: range.sheet, row: range.row + rowNum - 1, col: range.col + colNum - 1}};
             }
             // array constant
             else if (Array.isArray(range)) {
@@ -305,7 +307,8 @@ const ReferenceFunctions = {
         return result;
     },
 
-    VLOOKUP: (lookupValue, tableArray, colIndexNum, rangeLookup) => {
+    // PearOffice: `table`, for a range: { width, at(row, col) }; tableArray is then its first column only.
+    VLOOKUP: (lookupValue, tableArray, colIndexNum, rangeLookup, table) => {
         // preserve type of lookupValue
         lookupValue = H.accept(lookupValue);
         try {
@@ -322,16 +325,19 @@ const ReferenceFunctions = {
         // check if colIndexNum out of bound
         if (colIndexNum < 1)
             throw FormulaError.VALUE;
-        if (tableArray[0][colIndexNum - 1] === undefined)
+        if (table ? !Number.isInteger(colIndexNum) || colIndexNum > table.width : tableArray[0][colIndexNum - 1] === undefined)
             throw FormulaError.REF;
+        const result = row => table ? table.at(row, colIndexNum - 1) : tableArray[row][colIndexNum - 1];
 
         const lookupType = typeof lookupValue; // 'number', 'string', 'boolean'
 
         // approximate lookup (assume the array is sorted)
         if (rangeLookup) {
-            let prevValue = lookupType === typeof tableArray[0][0] ? tableArray[0][0] : null;
-            for (let i = 1; i < tableArray.length; i++) {
-                const currRow = tableArray[i];
+            // PearOffice: only the rows around the value when the column is sorted
+            const {from, to} = rowsAround(tableArray, lookupValue);
+            goThrough(tableArray, to - from);
+            let prevValue = lookupType === typeof tableArray[from][0] ? tableArray[from][0] : null;
+            for (let i = from + 1; i < to; i++) {
                 const currValue = tableArray[i][0];
                 const type = typeof currValue;
                 // skip the value if type does not match
@@ -342,10 +348,10 @@ const ReferenceFunctions = {
                     throw FormulaError.NA;
                 }
                 if (currValue === lookupValue)
-                    return currRow[colIndexNum - 1];
+                    return result(i);
                 // if previous value <= lookup value and current value > lookup value
                 if (prevValue != null && currValue > lookupValue && prevValue <= lookupValue) {
-                    return tableArray[i - 1][colIndexNum - 1];
+                    return result(i - 1);
                 }
                 prevValue = currValue;
             }
@@ -356,18 +362,25 @@ const ReferenceFunctions = {
         // exact lookup with wildcard support
         else {
             let index = -1;
-            if (WildCard.isWildCard(lookupValue)) {
-                index = tableArray.findIndex(currRow => {
-                    return WildCard.toRegex(lookupValue, 'i').test(currRow[0]);
-                });
+            if (hasWildcard(lookupValue)) {
+                const pattern = wildcard(lookupValue);
+                goThrough(tableArray, tableArray.length);
+                index = tableArray.findIndex(currRow => typeof currRow[0] === 'string' && pattern.test(currRow[0]));
             } else {
-                index = tableArray.findIndex(currRow => {
-                    return currRow[0] === lookupValue;
-                });
+                const rows = rowsLike(tableArray, lookupValue);
+                if (rows) {
+                    const row = rows.find(r => tableArray[r][0] === lookupValue);
+                    if (row !== undefined) index = row;
+                } else {
+                    goThrough(tableArray, tableArray.length);
+                    index = tableArray.findIndex(currRow => {
+                        return currRow[0] === lookupValue;
+                    });
+                }
             }
             // the exact match is not found
             if (index === -1) throw FormulaError.NA;
-            return tableArray[index][colIndexNum - 1];
+            return result(index);
         }
     },
 };

@@ -22,4 +22,16 @@ Changes from upstream:
   cell holding an error return that error when arrays are allowed;
   `ROWS` and `COLUMNS` in `formulas/functions/reference.js` count arrays.
 
+- Counting the work of a formula (`src/sheet/formula/limits.js`): `spend` and
+  `costOf` in `grammar/hooks.js` (which also keeps the function's name in
+  `this.calling`), `spendBlock` in `grammar/utils.js`, `spendText` for `&` in
+  `formulas/operators.js`.
+- `formulas/functions/reference.js`: `VLOOKUP` and `HLOOKUP` take their
+  wildcards from `src/sheet/formula/wildcard.js`, and `VLOOKUP` finds rows with
+  `src/sheet/formula/kept.js` and reads only the cells it needs from a range.
+  `INDEX` keeps the tab of its range.
+- `formulas/functions/math.js`: factorials past the largest number are not
+  multiplied out. `formulas/functions/date.js`: holidays are looked up in a set.
+  `formulas/helpers.js`: `flattenDeep` works for lists of any length.
+
 `test/formula-vendor.test.js` fails if a `**` comes back.

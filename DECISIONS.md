@@ -2,6 +2,17 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-30 - Formulas stop after a number of steps
+Tier: T1. Approved by Tim 2026-12-30.
+Context: All files share one engine, and one formula could keep it busy for minutes.
+Decision: The engine counts steps while it works out formulas and stops at 25 million for one formula, 500 million for a file and 1,000,000 characters for a text (`src/sheet/formula/limits.js`). Steps and not seconds, so that a slow and a fast device stop the same formulas. The work of a function that depends on a number in it is counted before it starts (`costs.js`). A stopped formula shows `#LIMIT!`, and so does one that reads it, since IFERROR or SUM over it would give a wrong value. Brackets go 64 levels deep, as in Excel, and a chain of cells may have any length: the depth used to depend on how much room the program had on the device. Ranges that several formulas read are kept with an index (`kept.js`), and a formula that can only give one value (`oneValue.js`) is no longer worked out to see whether it fills an empty cell. That also fixes a total next to a spill, which showed 0 and turned the spill into `#CIRCULAR!`.
+COUNTIF, SUMIF and the others match `*`, `?` and `~` and ignore case, as in Excel (`criteria.js`, `wildcard.js`). INDEX reads the tab its range is on; it used to read the formula's own tab.
+On the desktop, an engine that gives no answer for 60 s is started again and the file it was working on stays closed, with a card that says so (`desktop/engine.js`, `src/ui/StuckFile.jsx`).
+Measured: 85 workbooks from a company (up to 176,000 formulas) and a public valuation model. All but three versions of one workbook stay below the limits; the highest are 245 million steps for a file and 260,000 for a formula. Those three did not finish before either.
+Alternatives: a time limit (two people could see different values in one cell); a separate process for each file (more memory, and phones cannot).
+Compat: Nothing stored changes. Until everyone has this version, a cell can look different in 1.1.19.
+Rollback: Revert the PR.
+
 ## 2026-12-30 - Invite links people can tap, and a word about earlier versions
 Tier: T2 (link format). Approved by Tim 2026-12-30.
 Decision: Besides `pearoffice://join?<fields>` the app reads `https://peerloomllc.com/office/join#<fields>` (`src/shared/invite.js`), pasted, scanned or tapped (an Android App Link and an iOS Universal Link). The fields sit after the `#`, which a browser does not send to the website. The page there has a button that opens `pearoffice://join?<fields>`, which every version reads. This version still makes the old form, and the next one makes the new form, so that people have a version that reads it by then. Join with a link takes the whole message a link came in, and phones get a Send button (the phone's share screen). Share says that newcomers can see earlier versions and links to Tidy up. A move to fresh keys starts the new file without deleted content that undo still held (`sheetModel.dropDeleted`).

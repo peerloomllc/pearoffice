@@ -34,6 +34,19 @@ test('formulas use names, on this tab and others', () => {
   assert.deepEqual(model.getNames(doc).map((n) => [n.name, n.tab, n.range]), [['Sales', 'Sheet1', 'B2:B4'], ['tax_rate', 'Rates', 'A1']])
 })
 
+test('INDEX reads the tab its range is on', () => {
+  const { doc, tab } = sheet()
+  const prices = model.addTab(doc, 'Prices').id
+  for (const [r, name, price] of [[1, 'Pear', '7'], [2, 'Plum', '8'], [3, 'Fig', '9']]) {
+    model.setCell(doc, prices, r, 1, name)
+    model.setCell(doc, prices, r, 2, price)
+  }
+  model.setName(doc, 'List', prices, 'A1:B3')
+  const cases = { '=INDEX(Prices!A1:B3,2,2)': 8, '=INDEX(List,3,1)': 'Fig', '=INDEX(Prices!B2,1,1)': 8, '=INDEX(Prices!B1:B3,MATCH("Fig",Prices!A1:A3,0))': 9, '=SUM(INDEX(Prices!A1:B3,0,2))': 24, '=SUM(Prices!B1:INDEX(Prices!B1:B3,2))': 15, '=INDEX(B2:B4,2)': 20 }
+  Object.keys(cases).forEach((f, i) => model.setCell(doc, tab, 10 + i, 5, f))
+  Object.entries(cases).forEach(([f, want], i) => assert.equal(value(doc, tab, 10 + i, 5), want, f))
+})
+
 test('names follow inserts, shrink at an edge and give #REF! when their cells go', () => {
   const { doc, tab } = sheet()
   model.setName(doc, 'Sales', tab, 'B2:B4')

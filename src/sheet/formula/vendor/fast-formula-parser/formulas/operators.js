@@ -1,5 +1,6 @@
 const FormulaError = require('../formulas/error');
 const {FormulaHelpers} = require('../formulas/helpers');
+const {spendText} = require('../../../limits');
 
 const Prefix = {
     unaryOp: (prefixes, value, isArray) => {
@@ -122,7 +123,9 @@ const Infix = {
             value1 = value1 ? 'TRUE' : 'FALSE';
         if (type2 === 'boolean')
             value2 = value2 ? 'TRUE' : 'FALSE';
-        return '' + value1 + value2;
+        const text = '' + value1 + value2;
+        spendText(text.length);
+        return text;
     },
 
     mathOp: (value1, infix, value2, isArray1, isArray2) => {

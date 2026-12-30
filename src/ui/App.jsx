@@ -13,6 +13,7 @@ import { JoinPanel, JoinProgress, JoinPill } from './JoinPanel.jsx'
 import { SeederPanel } from './SeederPanel.jsx'
 import { DevicesPanel } from './DevicesPanel.jsx'
 import { LinkConfirm } from './LinkConfirm.jsx'
+import { StuckFile } from './StuckFile.jsx'
 import { importFile, importPicked, pickAndImport, isMobile } from './sheet/xlsx.js'
 import { isInvite } from '../shared/invite.js'
 import { Avatar, MemberAvatar } from './Avatar.jsx'
@@ -170,6 +171,9 @@ export function App () {
     setLoaded((l) => l.filter((x) => x !== id))
     setCurrentNow(r.current)
   }, [])
+  // The file the desktop could not finish opening (StuckFile.jsx).
+  const [stuck, setStuck] = useState(null)
+  const stuckFile = stuck && sheets && sheets.find((x) => x.sheetId === stuck && !x.removed)
   const currentRef = useRef(null)
   currentRef.current = current
   const [error, setErrorNow] = useState(null)
@@ -365,10 +369,10 @@ export function App () {
   // The tabs come back after a restart (desktop): those still on this
   // device and not in a window of their own.
   const tabsReady = useRef(false)
-  function restoreTabs (list) {
+  function restoreTabs (list, stuck) {
     let saved = {}
     try { saved = JSON.parse(readPref(TABS_PREF) || '{}') || {} } catch {}
-    const ok = (x) => list && list.some((f) => f.sheetId === x && !f.removed && !f.waiting && !f.recovery) && !windowIds.current.includes(x)
+    const ok = (x) => list && list.some((f) => f.sheetId === x && !f.removed && !f.waiting && !f.recovery) && !windowIds.current.includes(x) && x !== stuck
     const ids = (Array.isArray(saved.tabs) ? saved.tabs : []).filter((x) => typeof x === 'string' && ok(x))
     setTabs(ids)
     if (ids.includes(saved.current)) setCurrentNow(saved.current)
@@ -411,8 +415,11 @@ export function App () {
 
   useEffect(() => {
     const id = reopen.current
-    refresh().then((list) => {
-      if (DESKTOP) restoreTabs(list)
+    const engine = DESKTOP ? call('app:engineState').catch(() => ({})) : {}
+    refresh().then(async (list) => {
+      const { stuck } = await engine
+      if (stuck) setStuck(stuck)
+      if (DESKTOP) restoreTabs(list, stuck)
       else if (id && list && list.some((x) => x.sheetId === id)) setCurrent(id)
     })
     loadMe()
@@ -442,7 +449,17 @@ export function App () {
       }),
       on('app:unlinked', () => { window.__pearRestarting = true }),
       on('restore:changed', (r) => { setRestore(r); refresh() }),
-      on('engine:state', ({ state }) => { if (state === 'running') refresh() }), // it started again (EngineStopped.jsx)
+      // It started again (EngineStopped.jsx), without the file it was stuck on (StuckFile.jsx).
+      on('engine:state', ({ state, stuck }) => {
+        if (stuck) {
+          closeTab(stuck)
+          setCurrentNow(null)
+          setStuck(stuck)
+          // Its page has just said the same in a line at the top.
+          setErrorNow((m) => (/^PearOffice had to start again/.test(m) ? null : m))
+        }
+        if (state === 'running') refresh()
+      }),
       on('join:progress', refresh),
       on('sheet:joined', async ({ sheetId, fromOtherDevice, title }) => {
         const list = await refresh()
@@ -846,6 +863,13 @@ export function App () {
       {toast && <div className='toast' role='status'>{toast}</div>}
       <AppMissing />
       <LinkConfirm />
+      {stuckFile && (
+        <StuckFile
+          title={stuckFile.title || untitled(stuckFile.kind)}
+          onClose={() => { call('app:stuckSeen').catch(() => {}); setStuck(null) }}
+          onOpen={() => { call('app:stuckSeen').catch(() => {}); setStuck(null); setCurrent(stuck) }}
+        />
+      )}
       {devices && <DevicesPanel initialLink={devices.link || ''} startWith={devices.startWith || null} onBack={devices.fromSettings ? () => { setDevices(null); setSettings(true) } : null} onClose={() => { setDevices(null); loadMe() }} onError={setError} />}
       {seeder && <SeederPanel initialLink={typeof seeder === 'string' && seeder !== 'fromSettings' ? seeder : ''} onBack={seeder === 'fromSettings' ? () => { setSeeder(false); setSettings(true) } : null} onClose={() => setSeeder(false)} onError={setError} />}
       {onboarding && (

@@ -142,11 +142,8 @@ function parseDate(serialOrString) {
     return parseDateWithExtra(serialOrString).date;
 }
 
-function compareDateIgnoreTime(date1, date2) {
-    return date1.getUTCFullYear() === date2.getUTCFullYear() &&
-        date1.getUTCMonth() === date2.getUTCMonth() &&
-        date1.getUTCDate() === date2.getUTCDate();
-}
+// PearOffice: the holidays were gone through for every day.
+const dayOf = date => Math.floor(date.getTime() / 86400000);
 
 function isLeapYear(year) {
     if (year === 1900) {
@@ -321,24 +318,17 @@ const DateFunctions = {
             startDate = endDate;
             endDate = temp;
         }
-        const holidaysArr = [];
+        const holidaysSet = new Set();
         if (holidays != null) {
             H.flattenParams([holidays], Types.NUMBER, false, item => {
-                holidaysArr.push(parseDate(item));
+                holidaysSet.add(dayOf(parseDate(item)));
             });
         }
         let numWorkDays = 0;
         while (startDate <= endDate) {
             // Skips Sunday and Saturday
             if (startDate.getUTCDay() !== 0 && startDate.getUTCDay() !== 6) {
-                let found = false;
-                for (let i = 0; i < holidaysArr.length; i++) {
-                    if (compareDateIgnoreTime(startDate, holidaysArr[i])) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) numWorkDays++;
+                if (!holidaysSet.has(dayOf(startDate))) numWorkDays++;
             }
             startDate.setUTCDate(startDate.getUTCDate() + 1);
         }
@@ -378,10 +368,10 @@ const DateFunctions = {
             weekend = WEEKEND_TYPES[weekend];
         }
 
-        const holidaysArr = [];
+        const holidaysSet = new Set();
         if (holidays != null) {
             H.flattenParams([holidays], Types.NUMBER, false, item => {
-                holidaysArr.push(parseDate(item));
+                holidaysSet.add(dayOf(parseDate(item)));
             });
         }
         let numWorkDays = 0;
@@ -395,14 +385,7 @@ const DateFunctions = {
             }
 
             if (!skip) {
-                let found = false;
-                for (let i = 0; i < holidaysArr.length; i++) {
-                    if (compareDateIgnoreTime(startDate, holidaysArr[i])) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) numWorkDays++;
+                if (!holidaysSet.has(dayOf(startDate))) numWorkDays++;
             }
             startDate.setUTCDate(startDate.getUTCDate() + 1);
         }
@@ -499,10 +482,10 @@ const DateFunctions = {
                 throw FormulaError.NUM;
         }
 
-        const holidaysArr = [];
+        const holidaysSet = new Set();
         if (holidays != null) {
             H.flattenParams([holidays], Types.NUMBER, false, item => {
-                holidaysArr.push(parseDate(item));
+                holidaysSet.add(dayOf(parseDate(item)));
             });
         }
         startDate.setUTCDate(startDate.getUTCDate() + 1);
@@ -517,14 +500,7 @@ const DateFunctions = {
             }
 
             if (!skip) {
-                let found = false;
-                for (let i = 0; i < holidaysArr.length; i++) {
-                    if (compareDateIgnoreTime(startDate, holidaysArr[i])) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) cnt++;
+                if (!holidaysSet.has(dayOf(startDate))) cnt++;
             }
             startDate.setUTCDate(startDate.getUTCDate() + 1);
         }

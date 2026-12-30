@@ -54,7 +54,14 @@ class FormulaHelpers {
      * @returns {*}
      */
     flattenDeep(arr1) {
-        return arr1.reduce((acc, val) => Array.isArray(val) ? acc.concat(this.flattenDeep(val)) : acc.concat(val), []);
+        // PearOffice: one list filled in place; joining lists again and again
+        // took time by the square of the number of rows.
+        const out = [];
+        const add = list => {
+            for (const val of list) Array.isArray(val) ? add(val) : out.push(val);
+        };
+        add(arr1);
+        return out;
     }
 
     /**

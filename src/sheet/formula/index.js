@@ -13,6 +13,9 @@ const { installPreciseStatistics } = require('./precise')
 const { fillFunctions } = require('./fills')
 const { makeRef } = require('./newer')
 const { LIFT } = require('./lift')
+const { keep } = require('./kept')
+const { givesOneValue } = require('./oneValue')
+const { LIMIT, Stopped, newMeter, metered, spend } = require('./limits')
 const refs = require('../refs')
 const model = require('../sheetModel')
 
@@ -53,12 +56,64 @@ function errorCode (err) {
 //   4. the block is larger than MAX_SPILL cells.
 // A blocked anchor shows #SPILL!. These depend only on the merged cells.
 const SPILL = '#SPILL!'
+const LIMITED = new FormulaError(LIMIT) // see limits.js
+const CIRCLE = new FormulaError(CIRCULAR)
 const MAX_SPILL = 100000
 
 // Thrown to stop evaluating a formula only to see whether it spills, when that
 // formula turns out to depend on a cell that is itself still being evaluated.
 // The candidate is then treated as unknown (see `skipped`).
-class ProbeAbort extends Error {}
+class ProbeAbort extends Error {
+  constructor (cell) { super(); this.cell = cell } // the one in progress, if known
+}
+
+// Formulas are worked out inside one another, and how deep that can go before
+// the program's stack is full differs between devices. So the depth is
+// counted: CELL_DEPTH for each formula being worked out, plus LEVEL_DEPTH for
+// each bracket level in it (measured: a computer and a phone have room for
+// about 1000). Where the next formula would go past MAX_DEPTH, the work is
+// put off (TooDeep) until that formula has been worked out from an empty stack
+// (`settle`), so a chain of cells may have any length. One formula with more
+// than 64 levels of its own, Excel's limit too, is stopped.
+const CELL_DEPTH = 4
+const LEVEL_DEPTH = 8
+const MAX_DEPTH = CELL_DEPTH + 64 * LEVEL_DEPTH
+const depthOf = (text) => CELL_DEPTH + levels(text) * LEVEL_DEPTH
+class TooDeep extends Error {
+  constructor (tab, row, col, place) {
+    super('too deep')
+    Object.assign(this, { tab, row, col, place, visiting: [], deciding: [], aborts: new Set() })
+  }
+}
+
+// How many brackets are open at once, at most, outside text in quotes.
+function levels (text) {
+  let open = 0
+  let most = 0
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i)
+    if (ch === 34) quoted = !quoted // "
+    else if (quoted) continue
+    else if (ch === 40) { if (++open > most) most = open } else if (ch === 41) open-- // ( )
+  }
+  return most
+}
+
+// Reading a formula takes longer the longer it is, more than in proportion.
+// The longest there can be is about 50,000 characters (Excel's is 8,192).
+const readingCost = (text) => Math.ceil(text.length * (1 + text.length / 100))
+
+// These get a kept block itself (kept.js) and count the steps they take in it.
+const LOOKUPS = new Set(['COUNTIF', 'COUNTIFS', 'SUMIF', 'SUMIFS', 'AVERAGEIF', 'AVERAGEIFS', 'MAXIFS', 'MINIFS',
+  'VLOOKUP', 'HLOOKUP', 'MATCH', 'XLOOKUP', 'XMATCH'])
+// These get it too: they only read it. The others may change what they are
+// given, so they get a copy.
+const READ_ONLY = new Set([...LOOKUPS, 'SUM', 'AVERAGE', 'COUNT', 'COUNTA'])
+const MAX_KEPT_CELLS = 2000000 // in the ranges kept for the next formula
+
+const readingOrder = (a, b) => a.row - b.row || a.col - b.col
+const width = (block) => block.reduce((n, line) => (line.length > n ? line.length : n), 0)
 
 // `A2#` (the whole spill from A2, proposals/2026-10-04-spill-reference.md)
 // is Excel's ANCHORARRAY(A2). Rewritten before parsing, outside text in quotes.
@@ -75,7 +130,7 @@ function isBlock (v) {
 function evaluateSheet (doc) {
   const tabs = model.tabsContext(doc)
   const index = refs.indexTabs(tabs)
-  const memo = new Map() // cell key -> value as formulas see it
+  const memo = new Map() // tab id -> [row][col] -> value as formulas see it
   const results = new Map() // formula cell key -> its raw result (value or block)
   const spills = new Map() // anchor key -> { rows, cols } | { blocked } | null
   const visiting = new Map() // formula cell key -> depth, while it is evaluated
@@ -84,9 +139,18 @@ function evaluateSheet (doc) {
   const probes = [] // depth at which each active probe started
   const evaluating = [] // formula cell keys, innermost last
   const links = new Map() // formula cell key -> the address its HYPERLINK gave
+  const meter = newMeter()
+  const stopped = new Map() // formula cell key -> why it was stopped: { kind, cell }
   let depth = 0
+  let stack = 0 // depth counted as for MAX_DEPTH
+  let base = null // what `settle` is working out: { depth, probes, aborts }
 
   const keyOf = (tab, row, col) => tab.id + '|' + row + ',' + col
+  const memoRow = (tabId, row) => {
+    let rows = memo.get(tabId)
+    if (!rows) memo.set(tabId, rows = [])
+    return rows[row] || (rows[row] = [])
+  }
 
   function rawAt (tab, row, col) {
     const rowId = tab.rows[row - 1]
@@ -105,6 +169,9 @@ function evaluateSheet (doc) {
     return names
   }
 
+  // A name nobody defined gives one error.
+  const isOneCell = (name) => { const n = namesOf().get(name.toUpperCase()); return !n || (!n.r1 || !n.tab || (n.r1 === n.r2 && n.c1 === n.c2)) }
+
   // Row ids hidden in each tab (hidden:<tabId>).
   const hiddenByTab = new Map()
   const hiddenRowsOf = (tab) => {
@@ -122,21 +189,58 @@ function evaluateSheet (doc) {
     return mergesByTab.get(tab.id)
   }
 
-  // Each tab's formula cells in reading order: the cells that can spill.
-  const formulaCellsByTab = new Map()
-  function formulaCells (tab) {
-    if (formulaCellsByTab.has(tab.id)) return formulaCellsByTab.get(tab.id)
-    const list = []
+  // Each tab's formula cells that can spill, by column. One is taken out once
+  // it is known how it spills, or that it does not.
+  const openByTab = new Map() // tab id -> col -> { col, rows, done }
+  function openColumns (tab) {
+    if (openByTab.has(tab.id)) return openByTab.get(tab.id)
+    const byCol = new Map()
     for (const [key, raw] of doc.getMap('tab:' + tab.id).get('cells').entries()) {
-      if (!isFormula(raw)) continue
+      if (!isFormula(raw) || givesOneValue(raw, isOneCell)) continue
       const [rowId, colId] = key.split(':')
       const row = tab.rowIndex.get(rowId)
       const col = tab.colIndex.get(colId)
-      if (row !== undefined && col !== undefined) list.push({ row, col })
+      if (row === undefined || col === undefined) continue
+      if (!byCol.has(col)) byCol.set(col, { col, rows: [], done: 0 })
+      byCol.get(col).rows.push(row)
     }
-    list.sort((a, b) => a.row - b.row || a.col - b.col)
-    formulaCellsByTab.set(tab.id, list)
-    return list
+    const sorted = new Map([...byCol].sort((a, b) => a[0] - b[0]))
+    for (const c of sorted.values()) c.rows.sort((a, b) => a - b)
+    openByTab.set(tab.id, sorted)
+    return sorted
+  }
+  const isOpen = (key) => !results.has(key) || (isBlock(results.get(key)) && !spills.has(key))
+  function noLongerOpen (tab, col) {
+    const c = openByTab.has(tab.id) && openByTab.get(tab.id).get(col)
+    if (c) c.done++
+  }
+  // Those in rows up to `row` and columns up to `col`, in reading order.
+  function openCells (tab, row, col) {
+    const out = []
+    let columns = 0
+    for (const c of openColumns(tab).values()) {
+      if (c.col > col) break
+      if (c.done * 2 > c.rows.length) { c.rows = c.rows.filter((r) => isOpen(keyOf(tab, r, c.col))); c.done = 0 }
+      const before = out.length
+      for (const r of c.rows) {
+        if (r > row) break
+        if (isOpen(keyOf(tab, r, c.col))) out.push({ row: r, col: c.col })
+      }
+      if (out.length > before) columns++
+    }
+    return columns > 1 ? out.sort(readingOrder) : out
+  }
+
+  // The cells each spill fills: tab id -> [row][col] -> its anchor.
+  const filled = new Map()
+  const filledBy = (tab, row, col) => { const rows = filled.get(tab.id); return rows && rows[row] && rows[row][col] }
+  function fill (tab, anchor, rows, cols) {
+    if (!filled.has(tab.id)) filled.set(tab.id, [])
+    const all = filled.get(tab.id)
+    for (let r = anchor.row; r < anchor.row + rows; r++) {
+      const line = all[r] || (all[r] = [])
+      for (let c = anchor.col; c < anchor.col + cols; c++) line[c] = anchor
+    }
   }
 
   function normal (v) {
@@ -145,6 +249,9 @@ function evaluateSheet (doc) {
     return v
   }
 
+  // A formula cell, with what is being worked out above it since `base`.
+  const placeOf = (key) => [key, probes.slice(base ? base.probes : 0), ...evaluating].join('<')
+
   // The raw result of a formula cell: a value, a FormulaError or a block.
   function resultOf (tab, row, col) {
     const key = keyOf(tab, row, col)
@@ -152,14 +259,27 @@ function evaluateSheet (doc) {
     if (visiting.has(key)) {
       // Asked again while it is being evaluated. Inside a probe that started
       // above this cell, stop the probe; otherwise it is a real cycle.
-      if (probes.length && visiting.get(key) < probes[probes.length - 1]) throw new ProbeAbort()
-      return new FormulaError(CIRCULAR)
+      if (probes.length && visiting.get(key) < probes[probes.length - 1]) throw new ProbeAbort(key)
+      return CIRCLE
     }
+    if (base && base.aborts.size && base.aborts.has(placeOf(key))) throw new ProbeAbort()
+    const raw = rawAt(tab, row, col)
+    const need = depthOf(raw)
+    if (need > MAX_DEPTH) {
+      stopped.set(key, { kind: 'levels' })
+      results.set(key, LIMITED)
+      return LIMITED
+    }
+    if (stack + need > MAX_DEPTH) throw new TooDeep(tab, row, col, placeOf(key))
+    stack += need
     visiting.set(key, depth++)
     evaluating.push(key)
+    const outer = meter.formula
+    meter.formula = 0
+    let putOff = false
     let v
     try {
-      const raw = rawAt(tab, row, col)
+      spend(readingCost(raw))
       const text = spillRefs(refs.toDisplay(raw.slice(1), { tabId: tab.id, tabs }, index))
       const parser = parserFor(tab)
       parseDepth++
@@ -176,35 +296,44 @@ function evaluateSheet (doc) {
         else v = v.map((line) => line.map((x) => (x === null || x === undefined ? 0 : x)))
       }
     } catch (err) {
-      if (err instanceof ProbeAbort || (err && err.details instanceof ProbeAbort)) {
-        visiting.delete(key)
-        depth--
-        throw err instanceof ProbeAbort ? err : err.details
-      }
-      v = new FormulaError(errorCode(err))
+      const why = err && err.details instanceof Error && !(err.details instanceof FormulaError) ? err.details : err
+      if (why instanceof TooDeep) { putOff = true; why.visiting.push(key) }
+      if (why instanceof ProbeAbort || why instanceof TooDeep) throw why
+      if (why instanceof Stopped) {
+        stopped.set(key, { kind: why.kind, cell: why.cell })
+        v = LIMITED
+      } else v = new FormulaError(errorCode(err))
     } finally {
       evaluating.pop()
+      meter.formula = outer
+      stack -= need
+      if (!putOff) { visiting.delete(key); depth-- }
     }
-    visiting.delete(key)
-    depth--
     results.set(key, v)
+    if (!isBlock(v)) noLongerOpen(tab, col)
     return v
   }
 
   // Run fn, or return ABORTED if it hit a cell still being evaluated by a
   // caller outside the probe.
   const ABORTED = {}
-  function probe (fn) {
+  function probe (fn, key) {
     probes.push(depth)
+    let putOff = false
     try {
       return fn()
     } catch (err) {
-      if (err instanceof ProbeAbort) return ABORTED
+      if (err instanceof ProbeAbort) { waitsFor.set(key, err.cell); return ABORTED }
+      putOff = err instanceof TooDeep
       throw err
     } finally {
-      probes.pop()
+      if (!putOff) probes.pop()
     }
   }
+
+  // Candidates that turned out to depend on a cell in progress: that cell.
+  // Until it is finished they would only be stopped at it again.
+  const waitsFor = new Map()
 
   function noteSkip (anchorKey, cellKey) {
     if (!skipped.has(anchorKey)) skipped.set(anchorKey, new Set())
@@ -221,8 +350,9 @@ function evaluateSheet (doc) {
     if (deciding.has(key)) return { blocked: { kind: 'circular' } }
     deciding.add(key)
     const rows = res.length
-    const cols = Math.max(...res.map((line) => line.length))
+    const cols = width(res)
     let state = { rows, cols }
+    let putOff = false
     try {
       if (row + rows - 1 > tab.rows.length || col + cols - 1 > tab.cols.length) {
         state = { blocked: { kind: 'edge', rows: Math.max(0, row + rows - 1 - tab.rows.length), cols: Math.max(0, col + cols - 1 - tab.cols.length) } }
@@ -242,16 +372,18 @@ function evaluateSheet (doc) {
         else if (merge) state = { blocked: { kind: 'merge', at: [merge.r1, merge.c1] } }
         else {
           // An earlier anchor whose spill reaches into this block wins.
-          for (const e of formulaCells(tab)) {
-            if (e.row > row + rows - 1) break
+          const earlier = new Set()
+          for (let r = row; r < row + rows; r++) {
+            for (let c = col; c < col + cols; c++) { const by = filledBy(tab, r, c); if (by) earlier.add(by) }
+          }
+          for (const e of openCells(tab, row, col + cols - 1).concat(...earlier).sort(readingOrder)) {
             if (e.row > row || (e.row === row && e.col >= col)) continue
-            if (e.col > col + cols - 1) continue
             const ekey = keyOf(tab, e.row, e.col)
             if (visiting.has(ekey) || deciding.has(ekey)) { state = { blocked: { kind: 'circular' } }; break }
             const eres = resultOf(tab, e.row, e.col)
             if (!isBlock(eres)) continue
             const eRows = eres.length
-            const eCols = Math.max(...eres.map((line) => line.length))
+            const eCols = width(eres)
             if (e.row + eRows - 1 < row || e.col + eCols - 1 < col) continue
             const es = spillOf(tab, e.row, e.col)
             if (es && !es.blocked) { state = { blocked: { kind: 'overlap', anchor: [e.row, e.col] } }; break }
@@ -262,41 +394,54 @@ function evaluateSheet (doc) {
       // being evaluated: its value depends on its own spill.
       if (!state.blocked && skipped.has(key)) {
         for (const ck of skipped.get(key)) {
-          if (!memo.has(ck)) continue
           const [r, c] = ck.slice(ck.indexOf('|') + 1).split(',').map(Number)
+          if (memoRow(tab.id, r)[c] === undefined) continue
           if (r >= row && r < row + rows && c >= col && c < col + cols) { state = { blocked: { kind: 'circular' } }; break }
         }
       }
+    } catch (err) {
+      if (err instanceof TooDeep) { putOff = true; err.deciding.push(key) }
+      throw err
     } finally {
-      deciding.delete(key)
+      if (!putOff) deciding.delete(key)
     }
     spills.set(key, state)
+    noLongerOpen(tab, col)
+    if (!state.blocked) fill(tab, { row, col }, rows, cols)
     return state
   }
 
   // The anchor whose spill covers an empty cell, if any.
   function coverOf (tab, row, col, cellKey) {
-    for (const cand of formulaCells(tab)) {
-      if (cand.row > row) break
-      if (cand.col > col) continue
+    const anchor = filledBy(tab, row, col)
+    for (const cand of openCells(tab, row, col)) {
+      if (anchor && readingOrder(cand, anchor) > 0) break
       const ckey = keyOf(tab, cand.row, cand.col)
-      if (visiting.has(ckey) || deciding.has(ckey)) { noteSkip(ckey, cellKey); continue }
-      const res = probe(() => resultOf(tab, cand.row, cand.col))
+      if (visiting.has(ckey) || deciding.has(ckey) || visiting.has(waitsFor.get(ckey))) { noteSkip(ckey, cellKey); continue }
+      const res = probe(() => resultOf(tab, cand.row, cand.col), ckey)
       if (res === ABORTED) { noteSkip(ckey, cellKey); continue }
       if (!isBlock(res)) continue
-      if (row - cand.row >= res.length || col - cand.col >= Math.max(...res.map((line) => line.length))) continue
-      const st = probe(() => spillOf(tab, cand.row, cand.col))
+      if (row - cand.row >= res.length || col - cand.col >= width(res)) continue
+      const st = probe(() => spillOf(tab, cand.row, cand.col), ckey)
       if (st === ABORTED) { noteSkip(ckey, cellKey); continue }
       if (st && !st.blocked) return { anchor: cand, block: res }
     }
-    return null
+    return anchor ? { anchor, block: results.get(keyOf(tab, anchor.row, anchor.col)) } : null
   }
 
   // Value of a cell as formulas see it: number, string, boolean, null or a
   // FormulaError.
   function valueAt (tab, row, col) {
+    const v = settledAt(tab, row, col)
+    // What a stopped formula would have given is not known, so neither is the
+    // answer of one that reads it.
+    if (v === LIMITED && evaluating.length) throw new Stopped('uses', { tab: tab.name, row, col })
+    return v
+  }
+  function settledAt (tab, row, col) {
+    const line = memoRow(tab.id, row)
+    if (line[col] !== undefined) return line[col]
     const key = keyOf(tab, row, col)
-    if (memo.has(key)) return memo.get(key)
     const raw = rawAt(tab, row, col)
     let v
     if (isFormula(raw)) {
@@ -314,8 +459,68 @@ function evaluateSheet (doc) {
     }
     // A cell read again while it is still being evaluated gets a cycle error
     // for that reader only; its own value is settled when it finishes.
-    if (!visiting.has(key)) memo.set(key, v)
+    if (!visiting.has(key)) line[col] = v
+    else unsettled++
     return v
+  }
+
+  // The value of a cell nothing else is waiting for. A formula that was put
+  // off is worked out next, and then what was waiting for it once more. What
+  // was in progress above it (visiting, deciding, probes) stays that way in
+  // the meantime, so a circle is still seen as one.
+  function settle (tab, row, col) {
+    const waiting = [{ depth, probes: probes.length, aborts: new Set() }]
+    for (;;) {
+      base = waiting[waiting.length - 1]
+      let aborted = false
+      try {
+        if (waiting.length === 1) return valueAt(tab, row, col)
+        resultOf(base.tab, base.row, base.col)
+      } catch (err) {
+        if (err instanceof TooDeep) { waiting.push(Object.assign(err, { depth, probes: probes.length })); continue }
+        if (!(err instanceof ProbeAbort)) throw err
+        aborted = true
+      }
+      waiting.pop()
+      for (const key of base.visiting) visiting.delete(key)
+      for (const key of base.deciding) deciding.delete(key)
+      const next = waiting[waiting.length - 1]
+      depth = next.depth
+      probes.length = next.probes
+      if (aborted) next.aborts.add(base.place) // for the probe that asked for it
+    }
+  }
+
+  // The values of a block. A block read a second time is kept: a column of
+  // COUNTIF or VLOOKUP reads the same one in every row.
+  const seen = new Set()
+  const kept = new Map()
+  let keptCells = 0
+  let unsettled = 0
+  function blockAt (tab, r1, c1, r2, c2, calling) {
+    const key = tab.id + '|' + r1 + ',' + c1 + ',' + r2 + ',' + c2
+    const cells = Math.max(0, r2 - r1 + 1) * Math.max(0, c2 - c1 + 1)
+    let block = kept.get(key)
+    if (!block || !LOOKUPS.has(calling)) spend(cells)
+    if (!block) {
+      const before = unsettled
+      block = []
+      for (let r = r1; r <= r2; r++) {
+        const have = memoRow(tab.id, r)
+        const line = []
+        for (let c = c1; c <= c2; c++) line.push(have[c] !== undefined && have[c] !== LIMITED ? have[c] : valueAt(tab, r, c))
+        block.push(line)
+      }
+      if (seen.has(key) && unsettled === before && cells <= MAX_KEPT_CELLS) {
+        if ((keptCells += cells) > MAX_KEPT_CELLS) { kept.clear(); keptCells = cells }
+        kept.set(key, block)
+        keep(block)
+      } else {
+        seen.add(key)
+        return block
+      }
+    }
+    return READ_ONLY.has(calling) ? block : block.map((line) => line.slice())
   }
 
   function tabByName (name) {
@@ -356,13 +561,7 @@ function evaluateSheet (doc) {
         // clamp to what the tab actually has.
         const toRow = Math.min(ref.to.row, t.rows.length)
         const toCol = Math.min(ref.to.col, t.cols.length)
-        const out = []
-        for (let r = ref.from.row; r <= toRow; r++) {
-          const line = []
-          for (let c = ref.from.col; c <= toCol; c++) line.push(valueAt(t, r, c))
-          out.push(line)
-        }
-        return out
+        return blockAt(t, ref.from.row, ref.from.col, toRow, toCol, p.calling)
       }
     })
     // ANCHORARRAY gets its reference unresolved, as OFFSET does, and returns
@@ -381,6 +580,25 @@ function evaluateSheet (doc) {
       if (!st || st.blocked) throw FormulaError.REF
       return makeRef(reference.ref.sheet, row, col, st.rows, st.cols)
     }
+    // VLOOKUP reads the first column of a range and the cell it returns, so a
+    // wide table takes no more steps than a narrow one.
+    p.funsNeedContextAndNoDataRetrieve.push('VLOOKUP')
+    const { VLOOKUP } = p.functions
+    p.functions.VLOOKUP = (context, lookup, table, col, approximate) => {
+      const given = (a) => {
+        if (a === undefined) return a
+        if (a === null) return { value: 0, isArray: false, omitted: true }
+        const { val, isArray } = context.utils.extractRefValue(a)
+        return { value: val, isArray }
+      }
+      if (!table || !table.ref || !table.ref.from) return VLOOKUP(given(lookup), given(table), given(col), given(approximate))
+      const { from, to, sheet } = table.ref
+      const t = sheet ? tabByName(sheet) : tab
+      if (!t) throw FormulaError.REF
+      const first = blockAt(t, from.row, from.col, Math.min(to.row, t.rows.length), from.col, 'VLOOKUP')
+      return VLOOKUP(given(lookup), { value: first, isArray: true }, given(col), given(approximate),
+        { width: Math.min(to.col, t.cols.length) - from.col + 1, at: (r, c) => valueAt(t, from.row + r, from.col + c) })
+    }
     // SUBTOTAL 101-111 and AGGREGATE with options 1, 3, 5 or 7 skip hidden
     // rows (proposals/2026-10-04-sheet-tools.md). Rows a filter hides do not
     // count: a filter is one person's own and every device must agree.
@@ -396,6 +614,7 @@ function evaluateSheet (doc) {
       const to = r.to || r
       const hidden = skipHidden ? hiddenRowsOf(t) : null
       const out = []
+      spend(Math.max(0, Math.min(to.row, t.rows.length) - from.row + 1) * Math.max(0, Math.min(to.col, t.cols.length) - from.col + 1))
       for (let row = from.row; row <= Math.min(to.row, t.rows.length); row++) {
         if (hidden && hidden.has(t.rows[row - 1])) continue
         const line = []
@@ -446,7 +665,8 @@ function evaluateSheet (doc) {
   // out the same on every device.
   const toCell = (v) => (v instanceof FormulaError ? { error: v.error } : { value: normal(v) })
   const result = new Map()
-  for (const tab of index.byId.values()) {
+  metered(meter, () => { for (const tab of index.byId.values()) evaluateTab(tab) })
+  function evaluateTab (tab) {
     const cells = doc.getMap('tab:' + tab.id).get('cells')
     const order = []
     for (const [key, raw] of cells.entries()) {
@@ -459,11 +679,12 @@ function evaluateSheet (doc) {
     order.sort((a, b) => a.row - b.row || a.col - b.col)
     const out = new Map()
     for (const { row, col, raw } of order) {
-      const cell = toCell(valueAt(tab, row, col))
+      const cell = toCell(settle(tab, row, col))
       if (isFormula(raw)) {
         if (VOLATILE.test(raw)) cell.volatile = true
         if (links.has(keyOf(tab, row, col)) && !cell.error) cell.link = links.get(keyOf(tab, row, col))
         const st = spills.get(keyOf(tab, row, col))
+        if (cell.error === LIMIT) cell.stopped = stopped.get(keyOf(tab, row, col))
         if (st && st.blocked) cell.blocked = st.blocked
         else if (st) cell.spill = { rows: st.rows, cols: st.cols }
       }
@@ -488,14 +709,19 @@ function evaluateSheet (doc) {
   }
   // A formula that is in no cell, worked out as if it sat in (row, col) of a
   // tab: conditional formatting's formula rules. text: A1 form, no "=".
-  result.evaluateAt = (tabId, row, col, text) => {
+  // `work` (newMeter) counts the steps of all the calls that share it;
+  // `work.over` once there were too many.
+  result.evaluateAt = (tabId, row, col, text, work = newMeter()) => {
     const tab = tabs.find((t) => t.id === tabId)
     if (!tab) return null
     parseDepth++
+    work.formula = 0
     try {
-      const v = parserFor(tab).parse(spillRefs(text), { row, col, sheet: tab.name }, true)
+      if (depthOf(text) > MAX_DEPTH) throw new Stopped('levels')
+      const v = metered(work, () => { spend(readingCost(text)); return parserFor(tab).parse(spillRefs(text), { row, col, sheet: tab.name }, true) })
       return isBlock(v) ? (v[0] && v[0][0]) : v
     } catch (err) {
+      if (err instanceof Stopped || err.details instanceof Stopped) work.over = true
       return new FormulaError(errorCode(err))
     } finally {
       parseDepth--

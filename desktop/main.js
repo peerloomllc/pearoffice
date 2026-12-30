@@ -212,7 +212,8 @@ function startWorklet () {
     barePath: paths.bare,
     bundlePath: paths.bundle,
     dataDir,
-    onLog: (kind, text) => log(kind, text.trimEnd())
+    onLog: (kind, text) => log(kind, text.trimEnd()),
+    stuckAfter: SMOKE && Number(process.env.PEAROFFICE_SMOKE_STUCK_AFTER)
   })
   // Events go to every window: the audience window of a slide show keeps
   // its own copy of the deck too.
@@ -238,6 +239,8 @@ function startWorklet () {
   worklet.on('state', (state) => {
     log('sync engine', state.state, state.error || '')
     if (!quitting) sendAll({ name: 'engine:state', data: state })
+    // A file it could not finish: the main window says so (src/ui/StuckFile.jsx).
+    if (state.stuck && fileWindows.ids().includes(state.stuck)) { fileWindows.gone(state.stuck); showWindow() }
   })
   return worklet.start()
 }
@@ -529,7 +532,8 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
     if (win && !win.isDestroyed()) win.webContents.reload()
     return { ok: true }
   }
-  if (method === 'app:engineState') return { state: worklet.state, error: worklet.error }
+  if (method === 'app:engineState') return { state: worklet.state, error: worklet.error, stuck: worklet.stuck }
+  if (method === 'app:stuckSeen') { worklet.stuckSeen(); return { ok: true } }
   if (method === 'app:restartEngine') { await worklet.restart(); return { ok: worklet.state === 'running' } }
   // The data folder was copied from another computer (src/ui/Copied.jsx).
   if (method === 'app:copied') { await worklet.ready(); return { copied: worklet.copied } }
@@ -685,7 +689,7 @@ function createWindow () {
   // again next time).
   win.on('closed', () => { if (!quitting) app.quit() })
   // The file windows open again once the main window shows.
-  const reopenWindows = async () => { await worklet.ready(); if (!worklet.copied) fileWindows.restore() }
+  const reopenWindows = async () => { await worklet.ready(); if (worklet.stuck) fileWindows.gone(worklet.stuck); if (!worklet.copied) fileWindows.restore() }
   if (win.isVisible() || SMOKE) win.webContents.once('did-finish-load', reopenWindows)
   else win.once('show', reopenWindows)
   win.loadFile(paths.ui)

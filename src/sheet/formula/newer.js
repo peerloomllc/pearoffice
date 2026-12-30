@@ -9,8 +9,9 @@
 // function of its arguments: no dates through the JS Date object, no locale.
 
 const FormulaError = require('./vendor/fast-formula-parser/formulas/error')
-const { FormulaHelpers: H, Criteria } = require('./vendor/fast-formula-parser/formulas/helpers')
-const { Infix } = require('./vendor/fast-formula-parser/formulas/operators')
+const { matcher } = require('./criteria')
+const { wildcard } = require('./wildcard')
+const { rowsLike, goThrough } = require('./kept')
 const { colToNum, MAX_ROWS, MAX_COLS } = require('../a1')
 
 const val = (a) => (a && typeof a === 'object' && !Array.isArray(a) && 'value' in a ? a.value : a)
@@ -32,6 +33,7 @@ const text = (a) => {
 const grid = (a) => {
   const v = val(a)
   if (!Array.isArray(v)) return [[v]]
+  if (Array.isArray(v[0])) return v
   return v.map((r) => (Array.isArray(r) ? r : [r]))
 }
 
@@ -54,70 +56,60 @@ function compare (a, b) {
   }
   return a < b ? -1 : a > b ? 1 : 0
 }
-function wildcard (pattern) {
-  let re = ''
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i]
-    if (ch === '~' && i + 1 < pattern.length) re += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    else if (ch === '*') re += '.*'
-    else if (ch === '?') re += '.'
-    else re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  }
-  return new RegExp('^' + re + '$', 'i')
-}
 
 // --- lookups -----------------------------------------------------------------
 
-// Position (0-based) of `lookup` in `list`, or -1. matchMode: 0 exact,
+// Position (0-based) of `lookup` in a vector, or -1. matchMode: 0 exact,
 // -1 exact or next smaller, 1 exact or next larger, 2 wildcard. searchMode:
 // 1 first to last, -1 last to first; 2 and -2 (binary search on sorted data)
 // give the same answer as 1 and -1 on sorted data, so they scan too.
-function find (lookup, list, matchMode, searchMode) {
+function find (lookup, { block, length, at }, matchMode, searchMode) {
   if (![0, -1, 1, 2].includes(matchMode) || ![1, -1, 2, -2].includes(searchMode)) throw FormulaError.VALUE
-  const order = []
-  if (searchMode > 0) for (let i = 0; i < list.length; i++) order.push(i)
-  else for (let i = list.length - 1; i >= 0; i--) order.push(i)
   const re = matchMode === 2 && typeof lookup === 'string' ? wildcard(lookup) : null
   let best = -1
-  for (const i of order) {
-    const v = list[i]
+  const step = searchMode > 0 ? 1 : -1
+  const rows = matchMode === 0 && length > 1 && block.length > 1 ? rowsLike(block, lookup) : null
+  if (!rows) goThrough(block, length)
+  const n = rows ? rows.length : length
+  for (let k = step > 0 ? 0 : n - 1; k >= 0 && k < n; k += step) {
+    const i = rows ? rows[k] : k
+    const v = at(i)
     if (v === null || v === undefined) continue
     if (re) { if (typeof v === 'string' && re.test(v)) return i; continue }
     if (rank(v) !== rank(lookup)) continue
     const c = compare(v, lookup)
     if (c === 0) return i
-    if (matchMode === -1 && c < 0 && (best === -1 || compare(v, list[best]) > 0)) best = i
-    if (matchMode === 1 && c > 0 && (best === -1 || compare(v, list[best]) < 0)) best = i
+    if (matchMode === -1 && c < 0 && (best === -1 || compare(v, at(best)) > 0)) best = i
+    if (matchMode === 1 && c > 0 && (best === -1 || compare(v, at(best)) < 0)) best = i
   }
   return best
 }
 
 function vector (a) {
   const g = grid(a)
-  if (g.length === 1) return { list: g[0], across: true }
-  if (g.every((r) => r.length === 1)) return { list: g.map((r) => r[0]), across: false }
+  if (g.length === 1) return { block: g, across: true, length: g[0].length, at: (i) => g[0][i] }
+  if (g[0].length === 1) return { block: g, across: false, length: g.length, at: (i) => g[i][0] }
   throw FormulaError.VALUE
 }
 
 function XLOOKUP (lookup, lookupArray, returnArray, ifNotFound, matchMode, searchMode) {
-  const { list, across } = vector(lookupArray)
+  const list = vector(lookupArray)
   const i = find(val(lookup), list, num(matchMode, 0), num(searchMode, 1))
   if (i === -1) {
     if (!left(ifNotFound)) return val(ifNotFound)
     throw FormulaError.NA
   }
   const out = grid(returnArray)
-  if (across) {
+  if (list.across) {
     if (out[0].length !== list.length) throw FormulaError.VALUE
     return out.length === 1 ? out[0][i] : out.map((r) => [r[i]])
   }
   if (out.length !== list.length) throw FormulaError.VALUE
-  return out[i].length === 1 ? out[i][0] : [out[i]]
+  return out[i].length === 1 ? out[i][0] : [out[i].slice()]
 }
 
 function XMATCH (lookup, lookupArray, matchMode, searchMode) {
-  const { list } = vector(lookupArray)
-  const i = find(val(lookup), list, num(matchMode, 0), num(searchMode, 1))
+  const i = find(val(lookup), vector(lookupArray), num(matchMode, 0), num(searchMode, 1))
   if (i === -1) throw FormulaError.NA
   return i + 1
 }
@@ -226,8 +218,8 @@ function INDIRECT (context, refText, a1) {
 // Dates are serial numbers (whole days); never JS Dates, whose arithmetic
 // depends on the device's timezone.
 function cashflows (values, dates) {
-  const v = [].concat(...grid(values)).filter((x) => x !== null && x !== undefined)
-  const d = [].concat(...grid(dates)).filter((x) => x !== null && x !== undefined).map((x) => (typeof x === 'number' ? Math.trunc(x) : NaN))
+  const v = grid(values).flat().filter((x) => x !== null && x !== undefined)
+  const d = grid(dates).flat().filter((x) => x !== null && x !== undefined).map((x) => (typeof x === 'number' ? Math.trunc(x) : NaN))
   if (v.length !== d.length || v.length < 2 || v.some((x) => typeof x !== 'number') || d.some((x) => !isFinite(x))) throw FormulaError.VALUE
   if (d.some((x) => x < d[0])) throw FormulaError.NUM
   return { v, d }
@@ -287,14 +279,12 @@ function XIRR (values, dates, guess) {
 // first row names fields and whose other rows are alternatives; within a row
 // every filled cell must hold. Plain text matches entries that start with it,
 // as in Excel's advanced filter; "=text" matches exactly.
-function matchesCell (value, crit) {
-  if (crit === null || crit === undefined || crit === '') return true
+function cellTest (crit) {
   if (typeof crit === 'string' && !/^(<=|>=|<>|=|<|>)/.test(crit)) {
-    return typeof value === 'string' && wildcard(crit + '*').test(value)
+    const start = wildcard(crit + '*')
+    return (value) => typeof value === 'string' && start.test(value)
   }
-  const c = Criteria.parse(H.accept({ value: crit, isArray: false }))
-  if (c.op === 'wc') return c.match === c.value.test(value)
-  return Infix.compareOp(value, c.op, c.value, false, false)
+  return matcher(crit)
 }
 
 function selected (database, field, criteria) {
@@ -309,8 +299,12 @@ function selected (database, field, criteria) {
   if (col < 0 || col >= heads.length) throw FormulaError.VALUE
   const crHeads = cr[0].map((h) => heads.indexOf(text(h).toUpperCase()))
   const out = []
+  // Per alternative: what each filled cell asks of its column. A filled cell
+  // under a name the database lacks matches nothing.
+  const empty = (c) => c === null || c === undefined || c === ''
+  const rows = cr.slice(1).map((crow) => crow.map((c, j) => (empty(c) ? null : { col: crHeads[j], test: cellTest(c) })).filter(Boolean))
   for (let r = 1; r < db.length; r++) {
-    const rowHit = cr.slice(1).some((crow) => crow.every((c, j) => (crHeads[j] === -1 ? (c === null || c === undefined || c === '') : matchesCell(db[r][crHeads[j]], c))))
+    const rowHit = rows.some((tests) => tests.every((t) => t.col !== -1 && t.test(db[r][t.col])))
     if (rowHit) out.push(db[r][col])
   }
   return out
@@ -326,8 +320,8 @@ const DB = {
   DCOUNT: (db, f, c) => numbersOf(selected(db, f, c)).length,
   DCOUNTA: (db, f, c) => selected(db, f, c).filter((x) => x !== null && x !== undefined && x !== '').length,
   DGET: (db, f, c) => { const xs = selected(db, f, c); if (xs.length === 0) throw FormulaError.VALUE; if (xs.length > 1) throw FormulaError.NUM; return xs[0] },
-  DMAX: (db, f, c) => { const xs = numbersOf(selected(db, f, c)); return xs.length ? Math.max(...xs) : 0 },
-  DMIN: (db, f, c) => { const xs = numbersOf(selected(db, f, c)); return xs.length ? Math.min(...xs) : 0 },
+  DMAX: (db, f, c) => { const xs = numbersOf(selected(db, f, c)); return xs.length ? xs.reduce((a, b) => (b > a ? b : a)) : 0 },
+  DMIN: (db, f, c) => { const xs = numbersOf(selected(db, f, c)); return xs.length ? xs.reduce((a, b) => (b < a ? b : a)) : 0 },
   DPRODUCT: (db, f, c) => { const xs = numbersOf(selected(db, f, c)); return xs.length ? xs.reduce((a, b) => a * b, 1) : 0 },
   DSTDEV: (db, f, c) => { const xs = numbersOf(selected(db, f, c)); if (xs.length < 2) throw FormulaError.DIV0; return Math.sqrt(sumsq(xs) / (xs.length - 1)) },
   DSTDEVP: (db, f, c) => { const xs = numbersOf(selected(db, f, c)); if (!xs.length) throw FormulaError.DIV0; return Math.sqrt(sumsq(xs) / xs.length) },

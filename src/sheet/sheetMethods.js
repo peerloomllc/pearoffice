@@ -7,6 +7,7 @@
 const b4a = require('b4a')
 const model = require('./sheetModel')
 const { displayNumber } = require('./formula')
+const { newMeter } = require('./formula/limits')
 const SSF = require('./formula/vendor/fast-formula-parser/ssf/ssf')
 const m = require('../worklet/membership')
 const { createFileHelpers } = require('../worklet/fileMethods')
@@ -116,20 +117,25 @@ function listFromRange (doc, tabId, source, allValues) {
 // Conditional formatting's formula rules (proposals/2026-10-05-formula-
 // rules-icon-sets.md): the cells each one matches, "row,col", worked out
 // by the formula engine with the rule's formula moved to each cell. A rule
-// over too many cells gets null (not applied).
+// over too many cells, or that takes too many steps (formula/limits.js),
+// gets null (not applied).
 function formulaMatches (tabId, rules, all) {
   const out = {}
+  const work = newMeter()
   for (const r of rules) {
     if (r.kind !== 'formula' || !all || typeof all.evaluateAt !== 'function') continue
     if ((r.r2 - r.r1 + 1) * (r.c2 - r.c1 + 1) > condFormat.MAX_FORMULA_CELLS) { out[r.id] = null; continue }
     const hits = []
     for (let row = r.r1; row <= r.r2; row++) {
       for (let col = r.c1; col <= r.c2; col++) {
-        const v = all.evaluateAt(tabId, row, col, refs.shiftA1(r.formula, row - r.r1, col - r.c1))
+        const v = all.evaluateAt(tabId, row, col, refs.shiftA1(r.formula, row - r.r1, col - r.c1), work)
+        if (work.over) break
         if (v === true || (typeof v === 'number' && v !== 0)) hits.push(row + ',' + col)
       }
+      if (work.over) break
     }
-    out[r.id] = hits
+    out[r.id] = work.over ? null : hits
+    work.over = false
   }
   return out
 }
@@ -333,7 +339,7 @@ function createSheetMethods (sheets, { getJoin }) {
         // A HYPERLINK formula's address, when the cell has no link of its own.
         const formulaLink = !fmt.link ? formulaLinkOf(doc, v.link) : undefined
         if (formulaLink && formulaLink.to) linkTo = formulaLink.to
-        cells.push({ row, col, input: model.getInput(doc, tab, row, col, pre()), ...present(v, fmt), volatile: v.volatile, fmt, linkTo, formulaLink: formulaLink && (formulaLink.url || '#'), spill: v.spill, blocked: v.blocked })
+        cells.push({ row, col, input: model.getInput(doc, tab, row, col, pre()), ...present(v, fmt), volatile: v.volatile, fmt, linkTo, formulaLink: formulaLink && (formulaLink.url || '#'), spill: v.spill, blocked: v.blocked, stopped: v.stopped })
       }
       // Cells a spilling formula fills (proposals/2026-10-04-spilling-formulas.md).
       // They take the anchor's number format unless they have their own.

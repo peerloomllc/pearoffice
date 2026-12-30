@@ -4,9 +4,11 @@ const {Prefix, Postfix, Infix, Operators} = require('../formulas/operators');
 const Collection = require('./type/collection');
 const MAX_ROW = 1048576, MAX_COLUMN = 16384;
 const {NotAllInputParsedException} = require('chevrotain');
+const {spendBlock} = require('../../../limits');
 
 // PearOffice: element-wise operators over arrays (rows of values).
 function mapArray(arr, fn) {
+    spendBlock(arr.length * arr[0].length);
     return arr.map(row => row.map(fn));
 }
 
@@ -16,6 +18,7 @@ function mapArray(arr, fn) {
 function broadcast(a, b, fn) {
     const rows = Math.max(a.length, b.length);
     const cols = Math.max(a[0].length, b[0].length);
+    spendBlock(rows * cols);
     const at = (m, r, c) => {
         const rr = m.length === 1 ? 0 : r;
         const cc = m[0].length === 1 ? 0 : c;

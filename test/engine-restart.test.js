@@ -21,6 +21,7 @@ process.stdin.on('data', (d) => {
     const { id, method, args } = JSON.parse(line)
     if (args.when && fs.existsSync(args.when)) { fs.rmSync(args.when); process.exit(3) }
     if (method === 'always') process.exit(4)
+    if (args.busy) { const end = Date.now() + (args.busy === true ? 1e9 : args.busy); while (Date.now() < end); }
     if (method === 'init' && fs.existsSync(args.dataDir + '/copied') && !args.startOver) { process.stdout.write(JSON.stringify({ id, error: 'Invalid device file, was modified', code: 'DEVICE_FILE' }) + '\\n'); continue }
     process.stdout.write(JSON.stringify({ id, result: { pid: process.pid, method, args } }) + '\\n')
   }
@@ -28,15 +29,16 @@ process.stdin.on('data', (d) => {
 process.stdin.on('end', () => process.exit(0))
 `
 
-function setup (t) {
+function setup (t, more = {}) {
   const dir = tmpDir()
   const bundlePath = path.join(dir, 'engine.js')
   fs.writeFileSync(bundlePath, script)
-  const engine = new Engine({ barePath: process.execPath, bundlePath, dataDir: dir, onLog: () => {} })
+  const opts = { barePath: process.execPath, bundlePath, dataDir: dir, onLog: () => {}, ...more }
+  const engine = new Engine(opts)
   const states = []
   engine.on('state', ({ state }) => states.push(state))
   t.after(async () => { await engine.stop(); cleanup() })
-  return { dir, engine, states }
+  return { dir, engine, states, opts }
 }
 
 test('a stopped engine starts again, and calls wait for it', async (t) => {
@@ -91,4 +93,40 @@ test('a copied data folder is told apart, and can be set aside', async (t) => {
   await engine.startOver()
   assert.equal(engine.copied, false)
   assert.equal((await engine.call('sheet:list')).method, 'sheet:list')
+})
+
+// An engine that is busy without end (it answers nothing, "busy" below).
+test('an engine that gives no answer is ended, and its file stays closed', async (t) => {
+  const { dir, engine, opts } = setup(t, { stuckAfter: 3 })
+  const file = 'A'.repeat(22)
+  const mark = path.join(dir, 'stuck.json')
+  const seen = []
+  engine.on('state', (s) => seen.push(s))
+  await engine.start()
+  await engine.call('sheet:view', { sheetId: 'B'.repeat(22) })
+  const view = engine.call('sheet:view', { sheetId: file, busy: true }, { timeoutMs: 500 })
+  const list = engine.call('sheet:list', {}, { timeoutMs: 500 })
+  await assert.rejects(view, /had to start again/) // not tried a second time
+  assert.deepEqual((await list).method, 'sheet:list') // asked again of the new one
+  await waitFor('running', async () => engine.state === 'running')
+  assert.deepEqual(seen.map((s) => [s.state, s.stuck]), [['restarting', file], ['running', file]])
+  assert.deepEqual(JSON.parse(fs.readFileSync(mark, 'utf8')), { sheetId: file })
+  assert.equal(new Engine(opts).stuck, file) // also when PearOffice was ended meanwhile
+  engine.stuckSeen()
+  assert.equal(engine.stuck, null)
+  assert.ok(!fs.existsSync(mark))
+})
+
+test('slow work that ends is left alone', async (t) => {
+  const { dir, engine } = setup(t, { stuckAfter: 6 })
+  await engine.start()
+  const first = await engine.call('sheet:list')
+  const slow = await engine.call('sheet:view', { sheetId: 'C'.repeat(22), busy: 3000 }, { timeoutMs: 500 })
+  assert.equal(slow.pid, first.pid)
+  // A person who has not answered yet: the engine itself still does.
+  engine._worklet.waiting.set('person', 'D'.repeat(22))
+  await new Promise((resolve) => setTimeout(resolve, 9000))
+  assert.equal((await engine.call('sheet:list')).pid, first.pid)
+  assert.equal(engine.stuck, null)
+  assert.ok(!fs.existsSync(path.join(dir, 'stuck.json')))
 })

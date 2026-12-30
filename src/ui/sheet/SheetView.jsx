@@ -136,6 +136,15 @@ function spillReason (b) {
   return 'The answer would cover a cell it depends on.'
 }
 
+// Why a formula shows #LIMIT! (src/sheet/formula/limits.js), in words.
+function stopReason (s, tabName) {
+  if (s.kind === 'uses') return 'This formula uses ' + (s.cell.tab === tabName ? '' : s.cell.tab + '!') + colName(s.cell.col) + s.cell.row + ', which PearOffice stopped. Select that cell to see why.'
+  if (s.kind === 'file') return 'The formulas in this file need too many steps together, so PearOffice stopped this one. Use smaller ranges.'
+  if (s.kind === 'text') return 'This formula makes a text of more than 1,000,000 characters, so PearOffice stopped it.'
+  if (s.kind === 'levels') return 'This formula has more than 64 levels of brackets, so PearOffice stopped it. Split the formula up.'
+  return 'This formula needs too many steps, so PearOffice stopped it. Use a smaller range or split the formula up.'
+}
+
 export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOpenFolder, onTitleChange, onError, onGone }) {
   const [view, setView] = useState(null)
   const fontsLoaded = useFileFonts(sheetId, view && view.fonts)
@@ -1651,6 +1660,9 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
           onClose={() => { setLinking(null); afterPanel() }}
           onError={onError}
         />
+      )}
+      {selected && selected.stopped && (
+        <div className='spill-note' role='status'>{stopReason(selected.stopped, (view.tabs.find((t) => t.id === view.tabId) || {}).name)}</div>
       )}
       {selected && selected.blocked && (
         <div className='spill-note' role='status'>
