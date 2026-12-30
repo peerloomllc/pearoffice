@@ -39,6 +39,21 @@
         },
         {
           "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "peerloomllc.com",
+              "pathPrefix": "/office/join"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        },
+        {
+          "action": "VIEW",
           "category": [
             "DEFAULT"
           ],
@@ -138,6 +153,9 @@
     },
     "ios": {
       "bundleIdentifier": "com.pearoffice",
+      "associatedDomains": [
+        "applinks:peerloomllc.com"
+      ],
       "buildNumber": "23",
       "supportsTablet": true,
       "infoPlist": {

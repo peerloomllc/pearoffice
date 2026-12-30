@@ -311,10 +311,16 @@ module.exports = async function app (t) {
   // Share: the owner gets a single-use invite link.
   await js("document.querySelector('.toolbar .share').click()")
   await waitFor('share panel', "!!document.querySelector('.panel .invite-actions')")
+  // It says that newcomers see earlier versions, and leads to Tidy up.
+  await js("document.querySelector('.panel .tidy-first').click()")
+  await waitFor('tidy up from share', "document.querySelector('.panel h2')?.textContent === 'Tidy up this sheet?'")
+  await js("document.querySelector('.panel .close').click(); document.querySelector('.toolbar .share').click()")
+  await waitFor('share panel again', "document.querySelector('.panel .invite-actions')?.textContent.includes('They can also see earlier versions of this sheet.')")
   await js("[...document.querySelectorAll('.panel button')].find((b) => b.textContent.trim() === 'Invite to edit').click()")
   await waitFor('invite link', "(document.querySelector('.invite-link input') || {}).value?.startsWith('pearoffice://join?')")
   await waitFor('invite QR', "!!document.querySelector('.invite-link .qr svg')")
   result.inviteLink = (await js("document.querySelector('.invite-link input').value")).slice(0, 24)
+  await t.shot('PEAROFFICE_SMOKE_SHARE_SHOT', 300)
   await waitFor('picture in the share panel', "!!document.querySelector('.people img.avatar')")
   step('invite link')
 

@@ -440,6 +440,8 @@ button, input, select { font: inherit; color: inherit; }
 .panel .row { display: flex; gap: 8px; align-items: center; }
 .panel .row.end { justify-content: flex-end; }
 .invite-actions { display: flex; flex-direction: column; gap: 10px; }
+/* 44 px to tap on, without moving the lines around it. */
+.invite-actions p .link-button { padding: 12px 4px; margin: -12px -4px; line-height: inherit; }
 .invite-link { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .invite-link input { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; }
 .people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

@@ -114,6 +114,12 @@ function encodeState (doc) {
   return Y.encodeStateAsUpdate(doc)
 }
 
+// Let go of deleted content that undo kept in the document. In place: a phone
+// may not have the memory for a second copy of a big file.
+function dropDeleted (doc) {
+  Y.tryGc(Y.createDeleteSetFromStructStore(doc.store), doc.store, () => true)
+}
+
 // What `from` has that `into` lacks, as one update, or null when nothing:
 // after a move each writer device sends the new sheet the edits only its copy
 // of the old one holds (proposals/2026-10-05-shared-compaction.md). The new
@@ -1530,6 +1536,7 @@ module.exports = {
   applyUpdate,
   checkUpdate,
   encodeState,
+  dropDeleted,
   missingFrom,
   initSheet,
   title,

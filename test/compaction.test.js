@@ -108,3 +108,34 @@ test('tidying up a sheet', async (t) => {
     })
   })
 })
+
+test('what was deleted stays behind when a file moves', { timeout: 60000 }, async (t) => {
+  const testnet = await createTestnet(3)
+  const e = createSheetEngine({ corestore: new Corestore(tmpDir()), createSwarm: ({ keyPair }) => new Hyperswarm({ keyPair, bootstrap: testnet.bootstrap }) })
+  t.after(async () => { await e.close(); await testnet.destroy(); cleanup() })
+  await e.init({})
+  // Is `word` in anything the new file starts with?
+  const holds = async (sheetId, word) => {
+    for await (const { value } of e.bases.get(sheetId).view.createReadStream({ gt: 'y/', lt: 'y/~' })) {
+      if (b4a.from(value.data, 'base64').includes(word)) return true
+    }
+    return false
+  }
+  const { sheetId } = await call(e, 'sheet:create', { title: 'First title' })
+  await call(e, 'sheet:setCell', { sheetId, row: 1, col: 1, input: 'cleared' })
+  await call(e, 'sheet:setCell', { sheetId, row: 1, col: 1, input: '' })
+  await call(e, 'sheet:setCell', { sheetId, row: 2, col: 1, input: 'undone' })
+  await call(e, 'sheet:undo', { sheetId })
+  await call(e, 'sheet:setCell', { sheetId, row: 3, col: 1, input: 'kept' })
+  await call(e, 'file:setTitle', { sheetId, title: 'Second title' })
+  const { sheetId: next } = await call(e, 'file:compact', { sheetId })
+  assert.deepEqual(await grid(e, next), { '3,1': 'kept' })
+  assert.equal((await call(e, 'file:list'))[0].title, 'Second title')
+  for (const word of ['kept', 'Second title']) assert.equal(await holds(next, word), true, word)
+  for (const word of ['cleared', 'undone', 'First title']) assert.equal(await holds(next, word), false, word)
+
+  // The title of a document is kept for undo the same way.
+  const { sheetId: doc } = await call(e, 'doc:create', { title: 'Old name' })
+  await call(e, 'file:setTitle', { sheetId: doc, title: 'New name' })
+  assert.equal(await holds((await call(e, 'file:compact', { sheetId: doc })).sheetId, 'Old name'), false)
+})

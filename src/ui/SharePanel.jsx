@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { Copy, Eye, PencilSimple, X } from '@phosphor-icons/react'
+import { Copy, Eye, PaperPlaneTilt, PencilSimple, X } from '@phosphor-icons/react'
 import { call, on } from './bridge.js'
 import { QrCode } from './Qr.jsx'
 import { MemberAvatar } from './Avatar.jsx'
 import { TagPill, tagsOf, useTags } from './Tags.jsx'
 import { guarded } from './ErrorBoundary.jsx'
 import { shownText } from '../shared/text.js'
+import { isMobile } from './save.js'
 
 const ROLE_LABEL = { owner: 'Owner', editor: 'Can edit', viewer: 'Can view' }
 
@@ -25,7 +26,13 @@ function leftOutText (name, noun, leftOut) {
     (names.length ? ': ' + names.slice(0, 5).join(', ') + (more > 0 ? ' and ' + more + ' more' : '') : '') + '.'
 }
 
-export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file', onClose, onError }) {
+// What Send puts around the link: the person may not have PearOffice yet, and
+// most chats do not let them tap a pearoffice:// link. Join with a link takes
+// the whole message (src/shared/invite.js).
+const inviteText = (link) => 'I shared a file with you in PearOffice. Get the app at https://peerloomllc.com/pearoffice, choose Join with a link and paste this message: ' + link
+
+// onTidy: open Tidy up, or null for a kind of file without earlier versions.
+export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file', onTidy, onClose, onError }) {
   const [data, setData] = useState(null)
   const [link, setLink] = useState(null) // { link, role }
   const [copied, setCopied] = useState(false)
@@ -59,6 +66,7 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
   }
 
   const isOwner = data && data.myRole === 'owner'
+  const copyButton = <button className={isMobile() ? undefined : 'primary'} onClick={copy}><Copy size={16} /> {copied ? 'Copied' : 'Copy'}</button>
 
   async function remove ({ identity, name }) {
     setRemoving(true)
@@ -88,6 +96,7 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
             {isOwner && (
               <div className='invite-actions'>
                 <p>Invite someone. Each link works once and expires after 24 hours. They get in while PearOffice is open on one of your devices.</p>
+                {onTidy && <p>They can also see earlier versions of this {noun}. To leave those out, <button className='link-button tidy-first' onClick={onTidy}>tidy it up</button> first.</p>}
                 <div className='row'>
                   <button className='primary' onClick={() => invite('editor')}><PencilSimple size={16} /> Invite to edit</button>
                   <button onClick={() => invite('viewer')}><Eye size={16} /> Invite to view</button>
@@ -97,8 +106,14 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
                     <label>Send this link to one person ({link.role === 'editor' ? 'can edit' : 'can view'}):</label>
                     <div className='row'>
                       <input readOnly value={link.link} onFocus={(e) => e.target.select()} aria-label='Invite link' />
-                      <button className='primary' onClick={copy}><Copy size={16} /> {copied ? 'Copied' : 'Copy'}</button>
+                      {!isMobile() && copyButton}
                     </div>
+                    {isMobile() && (
+                      <div className='row'>
+                        {copyButton}
+                        <button className='primary' onClick={() => call('app:share', { text: inviteText(link.link) }).catch(() => {})}><PaperPlaneTilt size={16} /> Send</button>
+                      </div>
+                    )}
                     <div className='pairing'>
                       <QrCode value={link.link} label='Invite QR code' />
                       <p className='muted small'>Or scan this with PearOffice on their phone.</p>

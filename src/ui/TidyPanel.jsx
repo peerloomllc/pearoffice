@@ -37,7 +37,7 @@ export const TidyPanel = guarded(function TidyPanel ({ sheetId, title, noun = 'f
           <strong>{title || 'This ' + noun}</strong> keeps every change ever made to it
           {history ? <> ({history.updates.toLocaleString()} so far)</> : null}. Tidying up keeps only the {noun} as it is now, so every device uses less space and new people join faster.
         </p>
-        <p className='muted small'>Everyone stays in the {noun} and their devices follow by themselves. Undo history starts again. PearOffice also does this by itself once a {noun} passes 50,000 changes.</p>
+        <p className='muted small'>Everyone stays in the {noun} and their devices follow by themselves. Earlier versions are gone for everyone and undo starts again. PearOffice also does this by itself once a {noun} passes 50,000 changes.</p>
         {blocked && <p className='small'>An invite link for this {noun} has not been used yet, and tidying up would stop it working. Cancel it in Share first, or wait until it has been used.</p>}
         <div className='row end'>
           <button onClick={onClose}>Not now</button>

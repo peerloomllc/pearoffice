@@ -12,6 +12,7 @@ const b4a = require('b4a')
 const sodium = require('sodium-universal')
 const Hypercore = require('hypercore')
 const { signValue, verifyValueWithSigner } = require('@peerloom/core/records')
+const { inviteFields } = require('../shared/invite')
 
 const WRITER_KEY_NS = 'pearoffice/writer-key/1'
 
@@ -311,9 +312,8 @@ function inviteLink ({ sheetId, groupKey, inviteId, seed, owner, role, kind = 's
 }
 
 function parseInviteLink (link) {
-  const m = /^pearoffice:\/\/join\?(.+)$/.exec(String(link).trim())
-  if (!m) throw new Error('That is not a PearOffice invite link')
-  const q = new URLSearchParams(m[1])
+  const q = inviteFields(link)
+  if (!q) throw new Error('That is not a PearOffice invite link')
   const out = { sheetId: q.get('s'), groupKey: q.get('t'), inviteId: q.get('i'), seed: q.get('k') ? fromB64url(q.get('k')) : null, owner: q.get('o'), role: q.get('r'), kind: q.get('f') || 'sheet', v: q.get('v') }
   if (out.v !== '1' || !LINK_KINDS.includes(out.kind)) throw new Error('This invite needs a newer version of PearOffice')
   if (!out.sheetId || !HEX64.test(out.groupKey || '') || !HEX32.test(out.inviteId || '') || !out.seed || out.seed.length !== 32 || !HEX64.test(out.owner || '')) {
