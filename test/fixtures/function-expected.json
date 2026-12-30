@@ -1,5 +1,5 @@
 {
- "source": "LibreOffice 26.2.6.3",
+ "source": "LibreOffice 26.8.4.1",
  "expected": {
   "H1": {
    "formula": "=ABS(-3.5)",
@@ -1652,6 +1652,106 @@
   "H411": {
    "formula": "=DVARP(V1:X7, \"Profit\", Z1:Z2)",
    "libreoffice": 600
+  },
+  "H412": {
+   "formula": "=COUNTIF(C1:C6, \"AP*\")",
+   "libreoffice": 2
+  },
+  "H413": {
+   "formula": "=COUNTIF(C1:C6, \"?ate\")",
+   "libreoffice": 1
+  },
+  "H414": {
+   "formula": "=COUNTIF(C1:C6, \"APPLE\")",
+   "libreoffice": 2
+  },
+  "H415": {
+   "formula": "=COUNTIF(C1:C6, \"*an*\")",
+   "libreoffice": 1
+  },
+  "H416": {
+   "formula": "=COUNTIF(C1:C6, \"a\")",
+   "libreoffice": 0
+  },
+  "H417": {
+   "formula": "=COUNTIF(C1:C6, \"<>a*\")",
+   "libreoffice": 4
+  },
+  "H418": {
+   "formula": "=COUNTIF(C1:C6, \">c\")",
+   "libreoffice": 3
+  },
+  "H419": {
+   "formula": "=COUNTIF(A1:A10, \"<>4\")",
+   "libreoffice": 8
+  },
+  "H420": {
+   "formula": "=COUNTIF(A1:A10, \"=4\")",
+   "libreoffice": 2
+  },
+  "H421": {
+   "formula": "=COUNTIF(A1:C10, \"<5\")",
+   "libreoffice": 6
+  },
+  "H422": {
+   "formula": "=COUNTIF(C1:C10, \"\")",
+   "libreoffice": 4
+  },
+  "H423": {
+   "formula": "=COUNTIF(C1:C10, \"<>\")",
+   "libreoffice": 6
+  },
+  "H424": {
+   "formula": "=COUNTIF(A1:A12, TRUE)",
+   "libreoffice": 1
+  },
+  "H425": {
+   "formula": "=SUMIF(C1:C6, \"a*\", D1:D6)",
+   "libreoffice": 50
+  },
+  "H426": {
+   "formula": "=SUMIF(C1:C6, \"APPLE\", D1:D6)",
+   "libreoffice": 50
+  },
+  "H427": {
+   "formula": "=SUMIFS(D1:D6, C1:C6, \"*e*\", D1:D6, \"<60\")",
+   "libreoffice": 130
+  },
+  "H428": {
+   "formula": "=SUMIFS(D1:D6, C1:C6, \"<>Apple\")",
+   "libreoffice": 160
+  },
+  "H429": {
+   "formula": "=COUNTIFS(C1:C6, \"?????\", D1:D6, \">=20\")",
+   "libreoffice": 2
+  },
+  "H430": {
+   "formula": "=AVERAGEIF(C1:C6, \"A*\", D1:D6)",
+   "libreoffice": 25
+  },
+  "H431": {
+   "formula": "=AVERAGEIFS(D1:D6, C1:C6, \"*a*\", D1:D6, \">10\")",
+   "libreoffice": 36.6666666666667
+  },
+  "H432": {
+   "formula": "=MAXIFS(D1:D6, C1:C6, \"APPLE\")",
+   "libreoffice": 40
+  },
+  "H433": {
+   "formula": "=MINIFS(D1:D6, C1:C6, \"?a*\")",
+   "libreoffice": 20
+  },
+  "H434": {
+   "formula": "=MATCH(\"B*\", C1:C6, 0)",
+   "libreoffice": 2
+  },
+  "H435": {
+   "formula": "=VLOOKUP(\"b*\", C1:D6, 2, FALSE)",
+   "libreoffice": 20
+  },
+  "H436": {
+   "formula": "=SEARCH(\"e*r\", C6)",
+   "libreoffice": 1
   }
  }
 }

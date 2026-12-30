@@ -1,5 +1,5 @@
 {
- "source": "LibreOffice 26.2.6.3",
+ "source": "LibreOffice 26.8.4.1",
  "expected": {
   "AH1": {
    "formula": "=ABS({-3.5;-3.5})",
@@ -2936,6 +2936,215 @@
     ],
     [
      146.063048258541
+    ]
+   ]
+  },
+  "AH799": {
+   "formula": "=COUNTIF(C1:C6, {\"AP*\";\"AP*\"})",
+   "libreoffice": [
+    [
+     2
+    ],
+    [
+     2
+    ]
+   ]
+  },
+  "AH802": {
+   "formula": "=COUNTIF(C1:C6, {\"?ate\";\"?ate\"})",
+   "libreoffice": [
+    [
+     1
+    ],
+    [
+     1
+    ]
+   ]
+  },
+  "AH805": {
+   "formula": "=COUNTIF(C1:C6, {\"APPLE\";\"APPLE\"})",
+   "libreoffice": [
+    [
+     2
+    ],
+    [
+     2
+    ]
+   ]
+  },
+  "AH808": {
+   "formula": "=COUNTIF(C1:C6, {\"*an*\";\"*an*\"})",
+   "libreoffice": [
+    [
+     1
+    ],
+    [
+     1
+    ]
+   ]
+  },
+  "AH811": {
+   "formula": "=COUNTIF(C1:C6, {\"a\";\"a\"})",
+   "libreoffice": [
+    [
+     0
+    ],
+    [
+     0
+    ]
+   ]
+  },
+  "AH814": {
+   "formula": "=COUNTIF(C1:C6, {\"<>a*\";\"<>a*\"})",
+   "libreoffice": [
+    [
+     4
+    ],
+    [
+     4
+    ]
+   ]
+  },
+  "AH817": {
+   "formula": "=COUNTIF(C1:C6, {\">c\";\">c\"})",
+   "libreoffice": [
+    [
+     3
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  "AH820": {
+   "formula": "=COUNTIF(A1:A10, {\"<>4\";\"<>4\"})",
+   "libreoffice": [
+    [
+     8
+    ],
+    [
+     8
+    ]
+   ]
+  },
+  "AH823": {
+   "formula": "=COUNTIF(A1:A10, {\"=4\";\"=4\"})",
+   "libreoffice": [
+    [
+     2
+    ],
+    [
+     2
+    ]
+   ]
+  },
+  "AH826": {
+   "formula": "=COUNTIF(A1:C10, {\"<5\";\"<5\"})",
+   "libreoffice": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  "AH829": {
+   "formula": "=COUNTIF(C1:C10, {\"\";\"\"})",
+   "libreoffice": [
+    [
+     4
+    ],
+    [
+     4
+    ]
+   ]
+  },
+  "AH832": {
+   "formula": "=COUNTIF(C1:C10, {\"<>\";\"<>\"})",
+   "libreoffice": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  "AH835": {
+   "formula": "=COUNTIF(A1:A12, {TRUE;TRUE})",
+   "libreoffice": [
+    [
+     1
+    ],
+    [
+     1
+    ]
+   ]
+  },
+  "AH838": {
+   "formula": "=SUMIF(C1:C6, {\"a*\";\"a*\"}, D1:D6)",
+   "libreoffice": [
+    [
+     50
+    ],
+    [
+     50
+    ]
+   ]
+  },
+  "AH841": {
+   "formula": "=SUMIF(C1:C6, {\"APPLE\";\"APPLE\"}, D1:D6)",
+   "libreoffice": [
+    [
+     50
+    ],
+    [
+     50
+    ]
+   ]
+  },
+  "AH844": {
+   "formula": "=AVERAGEIF(C1:C6, {\"A*\";\"A*\"}, D1:D6)",
+   "libreoffice": [
+    [
+     25
+    ],
+    [
+     25
+    ]
+   ]
+  },
+  "AH847": {
+   "formula": "=MATCH({\"B*\";\"B*\"}, C1:C6, 0)",
+   "libreoffice": [
+    [
+     2
+    ],
+    [
+     2
+    ]
+   ]
+  },
+  "AH850": {
+   "formula": "=VLOOKUP({\"b*\";\"b*\"}, C1:D6, 2, FALSE)",
+   "libreoffice": [
+    [
+     20
+    ],
+    [
+     20
+    ]
+   ]
+  },
+  "AH853": {
+   "formula": "=SEARCH({\"e*r\";\"e*r\"}, C6)",
+   "libreoffice": [
+    [
+     1
+    ],
+    [
+     1
     ]
    ]
   }

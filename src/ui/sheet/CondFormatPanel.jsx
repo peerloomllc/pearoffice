@@ -173,7 +173,7 @@ export const CondFormatPanel = guarded(function CondFormatPanel ({ rules, matche
                 {rules.map((r, i) => (
                   <li key={r.id}>
                     <Sample rule={r} />
-                    <span className='cf-what'><b>{describe(r)}</b><span className='muted'>{r.range}{r.kind === 'formula' && matches[r.id] === null ? ', too many cells: not applied' : ''}</span></span>
+                    <span className='cf-what'><b>{describe(r)}</b><span className='muted'>{r.range}{r.kind === 'formula' && matches[r.id] === null ? ', too many cells or steps: not applied' : ''}</span></span>
                     {canEdit && (
                       <span className='cf-tools'>
                         <button className='icon-button' aria-label='Move up' title='Move up' disabled={i === 0} onClick={() => act('moveCondFormat', { id: r.id, dir: -1 })}><ArrowUp size={16} /></button>

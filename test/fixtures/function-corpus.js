@@ -142,7 +142,14 @@ const formulas = [
   '=INDIRECT("R2C4", FALSE)', '=XNPV(0.09, G1:G4, AD1:AD4)', '=XIRR(G1:G4, AD1:AD4)',
   '=DSUM(V1:X7, "Profit", Z1:AA2)', '=DAVERAGE(V1:X7, 3, Z4:Z5)', '=DCOUNT(V1:X7, "Height", Z1:AA2)', '=DCOUNTA(V1:X7, "Tree", Z4:Z6)',
   '=DGET(V1:X7, "Profit", AF1:AF2)', '=DGET(V1:X7, "Profit", Z4:Z5)', '=DMAX(V1:X7, "Profit", Z4:Z6)', '=DMIN(V1:X7, "Height", Z1:AA2)', '=DPRODUCT(V1:X7, "Height", Z4:Z5)',
-  '=DSTDEV(V1:X7, "Profit", Z1:Z2)', '=DSTDEVP(V1:X7, "Profit", Z1:Z2)', '=DVAR(V1:X7, "Profit", Z1:Z2)', '=DVARP(V1:X7, "Profit", Z1:Z2)'
+  '=DSTDEV(V1:X7, "Profit", Z1:Z2)', '=DSTDEVP(V1:X7, "Profit", Z1:Z2)', '=DVAR(V1:X7, "Profit", Z1:Z2)', '=DVARP(V1:X7, "Profit", Z1:Z2)',
+
+  // Criteria (src/sheet/formula/criteria.js): * and ?, case, comparisons, empty cells
+  '=COUNTIF(C1:C6, "AP*")', '=COUNTIF(C1:C6, "?ate")', '=COUNTIF(C1:C6, "APPLE")', '=COUNTIF(C1:C6, "*an*")', '=COUNTIF(C1:C6, "a")', '=COUNTIF(C1:C6, "<>a*")',
+  '=COUNTIF(C1:C6, ">c")', '=COUNTIF(A1:A10, "<>4")', '=COUNTIF(A1:A10, "=4")', '=COUNTIF(A1:C10, "<5")', '=COUNTIF(C1:C10, "")', '=COUNTIF(C1:C10, "<>")', '=COUNTIF(A1:A12, TRUE)',
+  '=SUMIF(C1:C6, "a*", D1:D6)', '=SUMIF(C1:C6, "APPLE", D1:D6)', '=SUMIFS(D1:D6, C1:C6, "*e*", D1:D6, "<60")', '=SUMIFS(D1:D6, C1:C6, "<>Apple")', '=COUNTIFS(C1:C6, "?????", D1:D6, ">=20")',
+  '=AVERAGEIF(C1:C6, "A*", D1:D6)', '=AVERAGEIFS(D1:D6, C1:C6, "*a*", D1:D6, ">10")', '=MAXIFS(D1:D6, C1:C6, "APPLE")', '=MINIFS(D1:D6, C1:C6, "?a*")',
+  '=MATCH("B*", C1:C6, 0)', '=VLOOKUP("b*", C1:D6, 2, FALSE)', '=SEARCH("e*r", C6)'
 ]
 
 // Where LibreOffice is wrong or cannot answer, Excel's value, and why.

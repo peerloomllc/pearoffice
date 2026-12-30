@@ -11,6 +11,9 @@ const f = [], fd = [];
 function factorial(n) {
     if (n <= 100)
         return Factorials[n];
+    // PearOffice: too large for a number, and too many calls to get there.
+    if (n > 170)
+        return n % 1 ? NaN : Infinity;
     if (f[n] > 0)
         return f[n];
     return f[n] = factorial(n - 1) * n;
@@ -21,6 +24,8 @@ function factorialDouble(n) {
         return 1;
     if (n === 2)
         return 2;
+    if (n > 300) // PearOffice: as in factorial
+        return Infinity;
     if (fd[n] > 0)
         return fd[n];
     return fd[n] = factorialDouble(n - 2) * n;

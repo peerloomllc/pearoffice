@@ -13,6 +13,8 @@ const {FormulaHelpers} = require('../formulas/helpers');
 const {Parser, allTokens} = require('./parsing');
 const lexer = require('./lexing');
 const Utils = require('./utils');
+const {spend, spendBlock, spendText} = require('../../../limits');
+const {costOf} = require('../../../costs');
 
 /**
  * A Excel Formula Parser & Evaluator
@@ -153,6 +155,7 @@ class FormulaParser {
             rows = Math.max(rows, b.length);
             cols = Math.max(cols, b[0].length);
         }
+        spendBlock(rows * cols);
         const pick = (b, r, c) => {
             const rr = b.length === 1 ? 0 : r;
             const cc = b[0].length === 1 ? 0 : c;
@@ -182,7 +185,17 @@ class FormulaParser {
         name = name.toUpperCase();
         // if one arg is null, it means 0 or "" depends on the function it calls
         const nullValue = this.funsNullAs0.includes(name) ? 0 : '';
+        // PearOffice: the function a range is read for (index.js, onRange).
+        const outer = this.calling;
+        this.calling = name;
+        try {
+            return this._callCounted(name, args, nullValue);
+        } finally {
+            this.calling = outer;
+        }
+    }
 
+    _callCounted(name, args, nullValue) {
         // PearOffice: a block given where the function takes a single value
         // runs it once per value (Excel 365). See src/sheet/formula/lift.js.
         const lift = this.liftArgs && this.liftArgs[name];
@@ -211,6 +224,8 @@ class FormulaParser {
             });
         }
         // console.log('callFunction', name, args)
+        // PearOffice: count the work before it is done (src/sheet/formula/limits.js).
+        spend(costOf(name, args));
 
         if (this.functions[name]) {
             let res;
@@ -235,6 +250,7 @@ class FormulaParser {
                 }
                 throw FormulaError.NOT_IMPLEMENTED(name);
             }
+            if (typeof res === 'string') spendText(res.length);
             return res;
         } else {
             // console.log(`Function ${name} is not implemented`);

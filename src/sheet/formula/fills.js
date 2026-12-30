@@ -5,11 +5,13 @@
 
 const formulajs = require('@formulajs/formulajs')
 const FormulaError = require('./vendor/fast-formula-parser/formulas/error')
-const { FormulaHelpers: H, Criteria } = require('./vendor/fast-formula-parser/formulas/helpers')
-const { Infix } = require('./vendor/fast-formula-parser/formulas/operators')
 const engineering = require('./vendor/fast-formula-parser/formulas/functions/engineering')
+const lists = require('./lists')
 const { newerFunctions } = require('./newer')
 const { arrayFunctions } = require('./arrays')
+const { criteriaFunctions } = require('./criteria')
+const { wildcard, hasWildcard } = require('./wildcard')
+const { rowsLike, rowsAround, goThrough } = require('./kept')
 
 // formulajs returns lists flat; the parser wants rows of cells.
 function column (impl) {
@@ -34,14 +36,7 @@ function skipEmpty (impl) {
 
 // name -> formulajs implementation
 const FILLS = {
-  COUNTIF: formulajs.COUNTIF, // upstream counts text against numeric criteria
-  COUNTIFS: formulajs.COUNTIFS,
-  SUMIFS: formulajs.SUMIFS,
-  AVERAGEIFS: formulajs.AVERAGEIFS,
-  MAX: formulajs.MAX,
-  MIN: formulajs.MIN,
-  MAXIFS: formulajs.MAXIFS,
-  MINIFS: formulajs.MINIFS,
+  ...lists,
   UPPER: formulajs.UPPER,
   TEXTJOIN: formulajs.TEXTJOIN,
   STDEV: formulajs.STDEV.S,
@@ -64,15 +59,10 @@ const FILLS = {
   // 2026-10-04): every one of these returned #ERROR!.
   SWITCH: formulajs.SWITCH,
   SUBSTITUTE: formulajs.SUBSTITUTE,
-  SUBTOTAL: formulajs.SUBTOTAL,
-  AGGREGATE: formulajs.AGGREGATE,
   FREQUENCY: column(formulajs.FREQUENCY),
-  LARGE: formulajs.LARGE,
   SMALL: formulajs.SMALL,
-  MEDIAN: formulajs.MEDIAN,
-  MAXA: skipEmpty(formulajs.MAXA),
-  MINA: skipEmpty(formulajs.MINA),
-  PERMUT: formulajs.PERMUT,
+  MAXA: skipEmpty(lists.MAXA),
+  MINA: skipEmpty(lists.MINA),
   PERMUTATIONA: formulajs.PERMUTATIONA,
   LINEST: row(formulajs.LINEST),
   TREND: column(formulajs.TREND),
@@ -84,13 +74,9 @@ const FILLS = {
   STEYX: formulajs.STEYX,
   'PERCENTILE.EXC': formulajs.PERCENTILE.EXC,
   'PERCENTILE.INC': formulajs.PERCENTILE.INC,
-  'PERCENTRANK.EXC': formulajs.PERCENTRANK.EXC,
-  'PERCENTRANK.INC': formulajs.PERCENTRANK.INC,
   PROB: formulajs.PROB,
   'QUARTILE.EXC': formulajs.QUARTILE.EXC,
   'QUARTILE.INC': formulajs.QUARTILE.INC,
-  'RANK.AVG': formulajs.RANK.AVG,
-  'RANK.EQ': formulajs.RANK.EQ,
   SKEW: formulajs.SKEW,
   'SKEW.P': formulajs.SKEW.P,
   STDEVA: skipEmpty(formulajs.STDEVA),
@@ -104,7 +90,7 @@ const FILLS = {
   // runs of spaces, TRUNC ignored its digits, AVERAGEA skipped TRUE.
   TRIM: formulajs.TRIM,
   TRUNC: formulajs.TRUNC,
-  AVERAGEA: skipEmpty(formulajs.AVERAGEA),
+  AVERAGEA: skipEmpty(lists.AVERAGEA),
 
   // Not in fast-formula-parser at all.
   COUNTA: formulajs.COUNTA,
@@ -125,7 +111,15 @@ const FILLS = {
 
 // --- functions written here ----------------------------------------------
 
-const flatNumbers = (a) => [].concat(...[].concat(a).map((r) => [].concat(r))).filter((v) => typeof v === 'number')
+// A block as one list.
+function flat (a) {
+  if (!Array.isArray(a)) return [a]
+  if (a.length === 1 && Array.isArray(a[0])) return a[0]
+  const out = []
+  for (const r of a) if (Array.isArray(r)) for (const v of r) out.push(v); else out.push(r)
+  return out
+}
+const flatNumbers = (a) => flat(a).filter((v) => typeof v === 'number')
 
 // The parser hands CHOOSE a context first (it is one of its special cases).
 function CHOOSE (context, index, ...values) {
@@ -134,38 +128,15 @@ function CHOOSE (context, index, ...values) {
   return unwrap(values[i - 1])
 }
 
-// Also special: gets the context and unresolved references, like upstream
-// SUMIF. Averages the tested range when no average range is given.
-function AVERAGEIF (context, range, criteria, averageRange) {
-  const ranges = H.retrieveRanges(context, range, averageRange)
-  const tested = ranges[0]
-  const values = ranges[1]
-  criteria = H.retrieveArg(context, criteria)
-  const isArray = criteria.isArray
-  criteria = Criteria.parse(H.accept(criteria))
-  let sum = 0
-  let n = 0
-  tested.forEach((r, i) => r.forEach((v, j) => {
-    const x = values[i] && values[i][j]
-    if (typeof x !== 'number') return
-    const hit = criteria.op === 'wc' ? criteria.match === criteria.value.test(v) : Infix.compareOp(v, criteria.op, criteria.value, Array.isArray(v), isArray)
-    if (hit) { sum += x; n++ }
-  }))
-  if (n === 0) throw FormulaError.DIV0
-  return sum / n
-}
-
 // Case-insensitive, with Excel's * ? ~ wildcards.
 function SEARCH (find, within, start) {
   find = String(unwrap(find))
   within = String(unwrap(within))
   start = start === undefined || unwrap(start) === undefined ? 1 : Math.trunc(Number(unwrap(start)))
   if (!(start >= 1 && start <= within.length + 1)) throw FormulaError.VALUE
-  const src = wildcard(find).source.slice(1, -1) // unanchored
-  const re = new RegExp(src, 'i')
-  const m = re.exec(within.slice(start - 1))
-  if (!m) throw FormulaError.VALUE
-  return m.index + start
+  const at = wildcard(find).search(within, start - 1)
+  if (at === -1) throw FormulaError.VALUE
+  return at + 1
 }
 
 // LOGEST as Excel does it: a straight line through ln(y). formulajs rounds
@@ -300,9 +271,15 @@ function unwrap (arg) {
   return arg && typeof arg === 'object' && 'value' in arg ? arg.value : arg
 }
 
+// formulajs makes one list of a range by joining its rows again and again,
+// which took time by the square of their number, so it gets the list. These
+// two do not make a list.
+const KEEP_ROWS = new Set(['SWITCH', 'SUBSTITUTE'])
+
 function wrap (name, impl) {
+  const list = KEEP_ROWS.has(name) ? unwrap : (a) => { const v = unwrap(a); return Array.isArray(v) ? flat(v).slice() : v }
   return (...args) => {
-    const result = impl(...args.map(unwrap))
+    const result = impl(...args.map(list))
     if (result instanceof Error) {
       const code = ERRORS.has(result.message) ? result.message : '#VALUE!'
       throw new FormulaError(code)
@@ -334,24 +311,22 @@ function compare (a, b) {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-function wildcard (pattern) {
-  let re = ''
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i]
-    if (ch === '~' && i + 1 < pattern.length) re += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    else if (ch === '*') re += '.*'
-    else if (ch === '?') re += '.'
-    else re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  }
-  return new RegExp('^' + re + '$', 'i')
-}
+const isColumn = (block) => Array.isArray(block) && Array.isArray(block[0]) && block[0].length === 1
 
 function MATCH (lookup, array, type) {
   lookup = unwrap(lookup)
-  const list = [].concat(...[].concat(unwrap(array)).map((r) => [].concat(r)))
+  const block = unwrap(array)
   type = type === undefined ? 1 : Number(unwrap(type))
+  const re = type === 0 && hasWildcard(lookup) ? wildcard(lookup) : null
+  const rows = type === 0 && !re && isColumn(block) && rowsLike(block, lookup)
+  if (rows) {
+    const r = rows.find((r) => compare(block[r][0], lookup) === 0 && rank(block[r][0]) === rank(lookup))
+    if (r === undefined) throw FormulaError.NA
+    return r + 1
+  }
   if (type === 0) {
-    const re = typeof lookup === 'string' && /[*?~]/.test(lookup) ? wildcard(lookup) : null
+    const list = flat(block)
+    goThrough(block, list.length)
     for (let i = 0; i < list.length; i++) {
       const v = list[i]
       if (re ? typeof v === 'string' && re.test(v) : compare(v, lookup) === 0 && rank(v) === rank(lookup)) return i + 1
@@ -360,9 +335,12 @@ function MATCH (lookup, array, type) {
   }
   // Approximate match on a sorted list: last position that does not pass the
   // lookup value (ascending for 1, descending for -1).
+  const list = isColumn(block) ? block : flat(block)
+  const { from, to } = type > 0 && list === block ? rowsAround(block, lookup) : { from: 0, to: list.length }
+  goThrough(block, to - from)
   let found = -1
-  for (let i = 0; i < list.length; i++) {
-    const v = list[i]
+  for (let i = from; i < to; i++) {
+    const v = list === block ? block[i][0] : list[i]
     if (v === null || v === undefined || rank(v) !== rank(lookup)) continue
     const c = compare(v, lookup)
     if (type > 0 ? c <= 0 : c >= 0) found = i
@@ -373,7 +351,7 @@ function MATCH (lookup, array, type) {
 }
 
 function fillFunctions () {
-  const out = { MATCH, CHOOSE, AVERAGEIF, SEARCH, SEARCHB: SEARCH, LOGEST, 'T.TEST': TTEST, MDETERM, MINVERSE }
+  const out = { ...criteriaFunctions, MATCH, CHOOSE, SEARCH, SEARCHB: SEARCH, LOGEST, 'T.TEST': TTEST, MDETERM, MINVERSE }
   for (const name of COMPLEX_RESULTS) out[name] = complexOut(engineering[name])
   Object.assign(out, newerFunctions(), arrayFunctions())
   for (const [name, impl] of Object.entries(FILLS)) {

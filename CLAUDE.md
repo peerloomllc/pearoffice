@@ -225,6 +225,15 @@ Code that works for any kind of file sits apart from each editor's own
   `src/sheet/xlsxStyles.js` (SheetJS CE writes none).
 - `src/sheet/jsonImport.js` turns a .json file into the same import payload
   as an .xlsx (a tab per list of records, the rest on a Summary tab).
+- How much work a formula may do (DECISIONS.md 2026-12-30), all in
+  `src/sheet/formula/`: `limits.js` (steps, never time; `spend` before the work
+  is done, `Stopped`), `costs.js` (functions whose work depends on a number in
+  them: a new one goes in here, and `test/formula-limits.test.js` tries every
+  function with huge arguments), `kept.js` (ranges kept for the next formula),
+  `criteria.js`, `wildcard.js`, `lists.js` (functions over lists of any
+  length), `oneValue.js` (whether a formula can only give one value). A stopped
+  cell shows `#LIMIT!`; `stopped` in `sheet:view` says why (`stopReason` in
+  `SheetView.jsx`).
 - `src/ui/ErrorBoundary.jsx` - a part that cannot be drawn shows a message in
   its place and the rest goes on: around the file list, each open file and,
   through `guarded(...)`, each panel (new panels too).
@@ -281,7 +290,9 @@ Code that works for any kind of file sits apart from each editor's own
   (`desktop/engine.js`, around `desktop/worklet.js`): the windows are locked
   meanwhile (`src/ui/EngineStopped.jsx`), calls wait, a save in progress is
   sent once more and open editors resend what is missing (`useResend`). After
-  three stops in a minute there is a Restart button.
+  three stops in a minute there is a Restart button. One that gives no answer
+  for 60 s is ended too, and its file stays closed (`stuck`, `stuck.json` in the
+  data folder, `src/ui/StuckFile.jsx`).
 - `desktop/` - the Electron shell: `main.js` starts the worklet bundle with
   the bare-runtime binary and relays IPC to every window, `file-windows.js`
   opens a file in a window of its own (one per file, `?file=<id>` drawn by
@@ -507,7 +518,7 @@ take five scenes: files, sheet, document, slides, sharing.
   bundle must create, edit and read a sheet over stdin/stdout, and the seeder
   bundle must start and print a pairing link.
 - `npm run smoke:desktop`: drives the real UI in Electron with an offscreen
-  window and real key and mouse events, in thirty-two parts. Each part is its own
+  window and real key and mouse events, in thirty-three parts. Each part is its own
   launch with a throwaway data folder and a 60 s limit, and prints one
   `ok`/`not ok` line, then a summary line. `sheets` is the grid editor
   (typing, Enter after Tab going back to the first column, AutoComplete
@@ -653,7 +664,11 @@ take five scenes: files, sheet, document, slides, sharing.
   the page for that (about 11 s; `PEAROFFICE_SMOKE_COPIED_SHOT=<png>`).
   `engine-restart` stops the sync engine while typing in a sheet, a document
   and a deck, then three times in a row (about 14 s;
-  `PEAROFFICE_SMOKE_ENGINE_SHOT=<png>`). The other parts start with it done
+  `PEAROFFICE_SMOKE_ENGINE_SHOT=<png>`).
+  `heavy-formulas` is a stopped formula and its explanation, then a file that
+  keeps the engine busy: the card, a reload, Open again and Esc, and the file in
+  a window of its own (about 25 s; the engine is ended after 5 s there;
+  `PEAROFFICE_SMOKE_HEAVY_SHOTS=<folder>`). The other parts start with it done
   (`PEAROFFICE_NO_ONBOARDING=1`, honoured only in a smoke run). The parts are in
   `desktop/smoke/<part>.js`, `desktop/smoke-run.js` picks one from
   `PEAROFFICE_SMOKE_PART` and `desktop/smoke/launch.js` runs them in turn.

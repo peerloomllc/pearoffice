@@ -436,7 +436,7 @@ export const Grid = forwardRef(function Grid (props, ref) {
               if (endPress()) { e.preventDefault(); return }
               if (tap && !pinched.current && e.touches.length === 0 && onPoint(r, c, false)) { e.preventDefault(); return }
               if (!pinched.current && e.touches.length === 0 && sel.row === r && sel.col === c) { e.preventDefault(); onEdit(r, c) } }}
-            title={link ? linkLabel(link) + ' (' + (/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl') + '+click to open)' : cell && cell.volatile ? 'Changes on each device (time or random)' : cell && cell.blocked ? 'This answer cannot fill in. Select the cell to see why.' : undefined}
+            title={link ? linkLabel(link) + ' (' + (/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl') + '+click to open)' : cell && cell.volatile ? 'Changes on each device (time or random)' : cell && cell.blocked ? 'This answer cannot fill in. Select the cell to see why.' : cell && cell.stopped ? 'PearOffice stopped this formula. Select the cell to see why.' : undefined}
           >
             {cf && cf.bar && <span className='cf-bar' style={{ left: cf.bar.from * 100 + '%', width: Math.max(0, cf.bar.to - cf.bar.from) * 100 + '%', background: cf.bar.color }} />}
             {cf && cf.icon && <span className='cf-icon'><CfIcon set={cf.icon.set} index={cf.icon.index} size={Math.round(14 * zoom)} /></span>}

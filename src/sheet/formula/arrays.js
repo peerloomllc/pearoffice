@@ -11,14 +11,14 @@
 
 const FormulaError = require('./vendor/fast-formula-parser/formulas/error')
 const { helpers } = require('./newer')
+const { spendBlock } = require('./limits')
 
 const { val, left, num, text, grid, compare } = helpers
 const CALC = new FormulaError('#CALC!')
-const MAX_CELLS = 10000000
 
 const isErr = (v) => v instanceof FormulaError
 const blank = (v) => v === null || v === undefined
-const width = (g) => Math.max(...g.map((r) => r.length))
+const width = (g) => g.reduce((n, r) => (r.length > n ? r.length : n), 0)
 // A block with every row the same length, short rows padded.
 function square (g, pad = FormulaError.NA) {
   const w = width(g)
@@ -41,9 +41,6 @@ function flat (args) {
   for (const a of args) for (const r of grid(a)) for (const v of r) out.push(v)
   return out
 }
-function checkSize (rows, cols) {
-  if (rows * cols > MAX_CELLS) throw FormulaError.NUM
-}
 
 // Excel orders numbers, text, booleans, then errors; blanks go last.
 function order (a, b) {
@@ -54,13 +51,12 @@ function order (a, b) {
   return compare(a, b)
 }
 
-// Equal as UNIQUE sees it: same type, text without case.
-function same (a, b) {
-  if (blank(a) || blank(b)) return blank(a) && blank(b)
-  if (isErr(a) || isErr(b)) return isErr(a) && isErr(b) && a.error === b.error
-  if (typeof a !== typeof b) return false
-  if (typeof a === 'string') return a.toUpperCase() === b.toUpperCase()
-  return a === b
+// The same for every value UNIQUE sees as equal: same type, text without case.
+function sameKey (v) {
+  if (blank(v)) return ''
+  if (isErr(v)) return 'e' + v.error
+  if (typeof v === 'string') { const up = v.toUpperCase(); return 's' + up.length + ':' + up }
+  return (typeof v)[0] + (v === 0 ? 0 : v)
 }
 
 function truthy (v) {
@@ -148,13 +144,14 @@ function UNIQUE (array, byColArg, exactlyOnceArg) {
   const byCol = bool(byColArg, false)
   const exactlyOnce = bool(exactlyOnceArg, false)
   const lines = byCol ? transpose(g) : g
-  const groups = []
+  const groups = new Map()
   for (const line of lines) {
-    const hit = groups.find((x) => x.line.length === line.length && x.line.every((v, i) => same(v, line[i])))
+    const key = line.map(sameKey).join('|')
+    const hit = groups.get(key)
     if (hit) hit.count++
-    else groups.push({ line, count: 1 })
+    else groups.set(key, { line, count: 1 })
   }
-  const out = groups.filter((x) => !exactlyOnce || x.count === 1).map((x) => x.line)
+  const out = [...groups.values()].filter((x) => !exactlyOnce || x.count === 1).map((x) => x.line)
   if (!out.length) throw CALC
   return byCol ? transpose(out) : out
 }
@@ -166,7 +163,7 @@ function SEQUENCE (rowsArg, colsArg, startArg, stepArg) {
   const step = num(stepArg, 1)
   if (rows < 0 || cols < 0) throw FormulaError.VALUE
   if (rows === 0 || cols === 0) throw CALC
-  checkSize(rows, cols)
+  spendBlock(rows * cols)
   const out = []
   for (let r = 0; r < rows; r++) {
     const line = []
@@ -258,7 +255,7 @@ function HSTACK (...arrays) {
   const out = []
   for (let r = 0; r < rows; r++) {
     const line = []
-    for (const p of parts) line.push(...(r < p.length ? p[r] : Array(p[0].length).fill(FormulaError.NA)))
+    for (const p of parts) for (let c = 0; c < p[0].length; c++) line.push(r < p.length ? p[r][c] : FormulaError.NA)
     out.push(line)
   }
   return out
@@ -325,7 +322,7 @@ function EXPAND (array, rowsArg, colsArg, padWith) {
   const rows = left(rowsArg) ? g.length : int(rowsArg)
   const cols = left(colsArg) ? g[0].length : int(colsArg)
   if (rows < g.length || cols < g[0].length) throw FormulaError.VALUE
-  checkSize(rows, cols)
+  spendBlock(rows * cols)
   const pad = left(padWith) ? FormulaError.NA : val(padWith)
   const out = []
   for (let r = 0; r < rows; r++) {
@@ -346,7 +343,7 @@ function RANDARRAY (rowsArg, colsArg, minArg, maxArg, integerArg) {
   if (rows < 0 || cols < 0 || min > max) throw FormulaError.VALUE
   if (rows === 0 || cols === 0) throw CALC
   if (integer && (min !== Math.trunc(min) || max !== Math.trunc(max))) throw FormulaError.VALUE
-  checkSize(rows, cols)
+  spendBlock(rows * cols)
   const out = []
   for (let r = 0; r < rows; r++) {
     const line = []

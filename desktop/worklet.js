@@ -37,9 +37,12 @@ class Worklet extends EventEmitter {
     this._buf = ''
     this._nextId = 1
     this._pending = new Map()
+    this.waiting = new Map() // calls not answered yet, timed out or not: id -> its file, or null
+    this.signs = 0 // of life: counts what it sent
     this._readyP = null
     this._initError = null
     this.stopping = false // stop() was called
+    this.killed = false // kill() was
   }
 
   get running () { return !!this._proc }
@@ -71,7 +74,8 @@ class Worklet extends EventEmitter {
 
   _init (args = {}) {
     this._initError = null
-    this._readyP = this.call('init', { dataDir: this._dataDir, ...args }, { timeoutMs: 60000 }).catch((err) => {
+    this.started = false // init is done
+    this._readyP = this.call('init', { dataDir: this._dataDir, ...args }, { timeoutMs: 60000 }).then((r) => { this.started = true; return r }).catch((err) => {
       // Every later call would fail with a confusing error from deep inside
       // ("Cannot read properties of null"), so they get this one instead.
       this._initError = startError(err)
@@ -90,17 +94,25 @@ class Worklet extends EventEmitter {
     if (this._initError && method !== 'init') return Promise.reject(this._initError)
     if (!this._proc) return Promise.reject(new Error('worklet not running'))
     const id = this._nextId++
+    this.waiting.set(id, (args && args.sheetId) || null)
+    const signs = this.signs
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const pending = { resolve, reject, timer: null }
+      const late = () => {
+        // Silent since this was asked: busy with one long piece of work. It
+        // answers after that, or is started again (engine.js).
+        if (this.signs === signs && this.started && !this.stopping) { pending.timer = setTimeout(late, timeoutMs); return }
         this._pending.delete(id)
         reject(new Error(`worklet ${method} timed out after ${timeoutMs}ms`))
-      }, timeoutMs)
-      this._pending.set(id, { resolve, reject, timer })
+      }
+      pending.timer = setTimeout(late, timeoutMs)
+      this._pending.set(id, pending)
       this._proc.stdin.write(JSON.stringify({ id, method, args }) + '\n')
     })
   }
 
   _onStdout (chunk) {
+    this.signs++
     this._buf += chunk
     let nl
     while ((nl = this._buf.indexOf('\n')) !== -1) {
@@ -116,6 +128,7 @@ class Worklet extends EventEmitter {
         this.emit('event', { name: msg.event, data: msg.data })
         continue
       }
+      this.waiting.delete(msg.id)
       const pending = msg.id != null && this._pending.get(msg.id)
       if (!pending) { this._onLog('worklet', line); continue }
       this._pending.delete(msg.id)
@@ -131,6 +144,13 @@ class Worklet extends EventEmitter {
       reject(err)
     }
     this._pending.clear()
+  }
+
+  // For one that no longer answers: ends it at once, as a crash would.
+  kill () {
+    if (!this._proc) return
+    this.killed = true
+    this._proc.kill('SIGKILL')
   }
 
   // Ask the worklet to close its stores cleanly, then make sure it is gone.
