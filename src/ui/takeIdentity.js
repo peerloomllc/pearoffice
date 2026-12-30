@@ -20,23 +20,38 @@ async function takeThenRestart (method, args, before) {
   const r = await call(method, args)
   if (r && r.restart) {
     if (before) await before()
-    // Calls in flight fail while the worklet restarts: keep their errors
-    // out of the banner (App.jsx). The page reloads after the restart.
-    window.__pearRestarting = true
-    try { await call('app:restart') } catch (err) { window.__pearRestarting = false; throw err }
+    await restart()
   }
   return r
 }
 
-// Waits up to 2 minutes for the other device (src/worklet/linking.js).
+async function restart () {
+  // Calls in flight fail while the worklet restarts: keep their errors
+  // out of the banner (App.jsx). The page reloads after the restart.
+  window.__pearRestarting = true
+  try { await call('app:restart') } catch (err) { window.__pearRestarting = false; throw err }
+}
+
+// Waits up to 2 minutes for the other device, then for the person there to
+// answer (src/worklet/linking.js).
 // replace: remove this device's own files first (only once the other device
 // has answered).
 export function linkDevice (link, { before, replace = false } = {}) {
-  return takeThenRestart('link:join', { link: String(link || '').trim(), replace }, before)
+  linking = true
+  return takeThenRestart('link:join', { link: String(link || '').trim(), replace }, before).finally(() => { linking = false })
 }
 
-// Stops a linkDevice that is still looking for the other device; it then
-// throws CANCELLED.
+// The device was linked, but the page that asked for it was loaded again
+// meanwhile: do the rest of linkDevice here.
+let linking = false
+export async function finishLink () {
+  if (linking) return
+  linking = true
+  try { await call('app:onboarded'); await restart() } catch {} finally { linking = false }
+}
+
+// Stops a linkDevice until the other device has answered; it then throws
+// CANCELLED.
 export const CANCELLED = 'Linking was cancelled'
 export function cancelLink () {
   return call('link:cancel').catch(() => {})

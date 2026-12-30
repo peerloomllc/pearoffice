@@ -10,7 +10,7 @@ const createTestnet = require('@hyperswarm/testnet')
 const { createSheetEngine } = require('../src/worklet/engine')
 const { cleanFolders, cleanPlaces, mergeRecords, view, cleanName, TOMBSTONE_MS } = require('../src/worklet/folders')
 const keyring = require('../src/worklet/keyring')
-const { tmpDir, cleanup, waitFor, call } = require('./helpers')
+const { tmpDir, cleanup, waitFor, call, linkDevice } = require('./helpers')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 const F1 = '1'.repeat(32)
@@ -110,7 +110,7 @@ test('your devices keep the same folders', async (t) => {
   let B = await device(null, dirB)
   {
     const { link } = await call(A, 'link:start')
-    await call(B, 'link:join', { link })
+    await linkDevice(A, B, { link })
     await B.close()
     B = await device(null, dirB)
     assert.equal(hex(B.identity.publicKey), hex(A.identity.publicKey))

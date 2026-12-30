@@ -557,10 +557,12 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
 })
 
 // Calls that wait on another device or do heavy work get longer than the
-// default 15 s: linking waits up to 2 minutes for the other device, pairing with a
+// default 15 s: linking waits up to 2 minutes for the other device and then for
+// the person there, until its link's 5 minutes are over, pairing with a
 // seeder up to its 5 minute window (src/seeder/protocol.js).
 const CALL_TIMEOUTS = {
-  'link:join': 135000,
+  'link:join': 600000,
+  'link:answer': 60000,
   'seeder:pair': 330000,
   'file:compact': 180000,
   'sheet:compact': 180000,

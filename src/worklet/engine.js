@@ -181,7 +181,9 @@ function createSheetEngine (opts = {}) {
     },
     'sheet:deleteForEveryone': async ({ sheetId }) => deleting.deleteForEveryone(sheetId),
     'link:start': async () => linking.start(),
+    'link:answer': async ({ id, yes }) => linking.decide(id, yes === true),
     'link:join': async ({ link, replace }) => linking.join(link, { replace: replace === true }),
+    'link:status': async () => linking.status(),
     // What taking on another identity would remove from this device: every
     // file here, and which of them nobody else is in (those are gone for good).
     'link:filesHere': async (args, ctx) => {

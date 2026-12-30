@@ -3,7 +3,8 @@ import { ArrowCounterClockwise, CaretLeft, Check, DeviceMobile, Key, Laptop, Pen
 import { QrCode, ScanButton } from './Qr.jsx'
 import { call, on } from './bridge.js'
 import { PhraseInput } from './PhraseInput.jsx'
-import { hasFilesError, linkDevice, phraseWordCount, restorePhrase } from './takeIdentity.js'
+import { CANCELLED, hasFilesError, linkDevice, phraseWordCount, restorePhrase } from './takeIdentity.js'
+import { askToLink } from './LinkConfirm.jsx'
 import { guarded } from './ErrorBoundary.jsx'
 
 // "5 minutes ago", for last seen.
@@ -122,6 +123,7 @@ export const DevicesPanel = guarded(function DevicesPanel ({ initialLink = '', s
   const [mode, setMode] = useState(startWith || (initialLink ? 'use' : 'menu'))
   const [link, setLink] = useState(null) // the link this device shows
   const [linked, setLinked] = useState(false)
+  const [closed, setClosed] = useState(false) // the link this device shows no longer works
   const [input, setInput] = useState(initialLink)
   const [phrase, setPhrase] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -130,6 +132,7 @@ export const DevicesPanel = guarded(function DevicesPanel ({ initialLink = '', s
   const [backedUp, setBackedUp] = useState(0) // seeders holding your file list
 
   useEffect(() => on('link:done', () => setLinked(true)), [])
+  useEffect(() => on('link:closed', () => setClosed(true)), [])
   useEffect(() => {
     const load = () => call('app:keyring').then((r) => setBackedUp(r.seeders || 0)).catch(() => {})
     load()
@@ -151,8 +154,20 @@ export const DevicesPanel = guarded(function DevicesPanel ({ initialLink = '', s
       if (how && hasFilesError(err)) {
         try { setReplacing({ how, back, take, files: await call('link:filesHere') }); setMode('replace'); return } catch {}
       }
-      onError(err.message)
+      if (err.message !== CANCELLED) onError(err.message)
     }
+  }
+
+  async function makeLink () {
+    setMode('show')
+    try {
+      const l = await call('link:start')
+      setLink(l); setClosed(false); setCopied(false)
+    } catch (err) { onError(err.message) }
+  }
+
+  async function useLink (l) {
+    if (await askToLink()) restartAfter(link1(l), 'link', 'use')
   }
 
   const link1 = (l) => (replace) => linkDevice(l, { replace, before: () => call('app:onboarded') })
@@ -174,7 +189,7 @@ export const DevicesPanel = guarded(function DevicesPanel ({ initialLink = '', s
             <h3>Add a device</h3>
             <p>Use PearOffice on another phone or computer as the same person, with all your files. Before you reset your old phone, link the new one.</p>
             <div className='row'>
-              <button className='primary' onClick={async () => { setMode('show'); try { setLink(await call('link:start')) } catch (err) { onError(err.message) } }}><DeviceMobile size={16} /> Link a new device</button>
+              <button className='primary' onClick={makeLink}><DeviceMobile size={16} /> Link a new device</button>
               <button onClick={() => setMode('use')}>This is the new device</button>
             </div>
             <h3>Recovery phrase</h3>
@@ -189,9 +204,19 @@ export const DevicesPanel = guarded(function DevicesPanel ({ initialLink = '', s
           </>
         )}
 
-        {mode === 'show' && (
+        {mode === 'show' && closed && !linked && (
           <>
-            <p>Open this link on your new device within 5 minutes. It gives that device your identity, so only use it on your own device.</p>
+            <p className='center-text'>The link is closed.</p>
+            <div className='row equal'>
+              <button onClick={onClose}>Close</button>
+              <button className='primary' onClick={makeLink}>New link</button>
+            </div>
+          </>
+        )}
+
+        {mode === 'show' && (linked || !closed) && (
+          <>
+            <p>Open this link on your new device within 5 minutes. Both devices then show a number to compare. The link gives that device your identity, so only use it on your own device.</p>
             <p className='muted'>Keep PearOffice open on this screen until the new device has joined. If you leave to send the link, come back here.</p>
             {link && (
               <div className='row'>
@@ -210,10 +235,10 @@ export const DevicesPanel = guarded(function DevicesPanel ({ initialLink = '', s
         )}
 
         {mode === 'use' && (
-          <form className='stack' onSubmit={(e) => { e.preventDefault(); restartAfter(link1(input), 'link', 'use') }}>
+          <form className='stack' onSubmit={(e) => { e.preventDefault(); useLink(input) }}>
             <p>Paste the link from your other device. This device takes on your identity and gets your files.</p>
             <input aria-label='Device link' placeholder='pearoffice://link?...' value={input} onChange={(e) => setInput(e.target.value)} autoFocus />
-            <ScanButton prefix='pearoffice://link?' what='a PearOffice device link' onError={onError} onLink={(l) => { setInput(l); restartAfter(link1(l), 'link', 'use') }} />
+            <ScanButton prefix='pearoffice://link?' what='a PearOffice device link' onError={onError} onLink={(l) => { setInput(l); useLink(l) }} />
             <div className='row end'>
               <button type='button' onClick={() => setMode('menu')}>Back</button>
               <button className='primary' type='submit' disabled={busy || !input.trim()}>{busy ? 'Linking...' : 'Link'}</button>

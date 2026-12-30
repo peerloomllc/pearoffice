@@ -14,7 +14,7 @@ const { createSheetEngine } = require('../src/worklet/engine')
 const { createSeeder } = require('../src/seeder/seeder')
 const { deriveKeys, open, clean, merge, devices: devicesOf, MAX_DEVICES } = require('../src/worklet/keyring')
 const { deriveWriterKeyPair, derivedWriterKey } = require('../src/worklet/membership')
-const { tmpDir, cleanup, waitFor, call, grid } = require('./helpers')
+const { tmpDir, cleanup, waitFor, call, linkDevice, grid } = require('./helpers')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 const listed = async (e) => (await call(e, 'file:list')).map((f) => f.sheetId)
@@ -99,7 +99,7 @@ test('a linked phone edits a newly created file via seeder without the creator r
   // Link Phone (B) directly to Laptop (A), then close Phone so it is offline.
   const { link } = await call(A, 'link:start')
   let B = await mk(dirB)
-  const joined = await call(B, 'link:join', { link })
+  const joined = await linkDevice(A, B, { link })
   assert.equal(joined.restart, true)
   await B.close()
   B = await mk(dirB)

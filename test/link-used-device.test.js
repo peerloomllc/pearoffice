@@ -9,7 +9,7 @@ const Hyperswarm = require('hyperswarm')
 const Corestore = require('corestore')
 const createTestnet = require('@hyperswarm/testnet')
 const { createSheetEngine } = require('../src/worklet/engine')
-const { tmpDir, cleanup, waitFor, call, grid } = require('./helpers')
+const { tmpDir, cleanup, waitFor, call, linkDevice, grid } = require('./helpers')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
@@ -59,7 +59,7 @@ test('linking or restoring on a device that already has files', async (t) => {
   })
 
   await t.test('a link that fails removes nothing', async () => {
-    const dead = 'pearoffice://link?rv=' + 'A'.repeat(43) + '&k=' + 'B'.repeat(43) + '&a=' + 'c'.repeat(64) + '&v=1'
+    const dead = 'pearoffice://link?rv=' + 'A'.repeat(43) + '&k=' + 'B'.repeat(43) + '&a=' + 'c'.repeat(64) + '&v=2'
     const pending = call(laptop, 'link:join', { link: dead, replace: true })
     await new Promise((resolve) => setTimeout(resolve, 1000))
     await call(laptop, 'link:cancel')
@@ -69,7 +69,7 @@ test('linking or restoring on a device that already has files', async (t) => {
 
   await t.test('with replace: its files go, it becomes Ann and gets her files', async () => {
     const { link } = await call(ann, 'link:start')
-    assert.equal((await call(laptop, 'link:join', { link, replace: true })).restart, true)
+    assert.equal((await linkDevice(ann, laptop, { link, replace: true })).restart, true)
     await laptop.close()
     laptop = await device(null, dirL)
     assert.equal(hex(laptop.identity.publicKey), hex(ann.identity.publicKey))
