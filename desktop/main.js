@@ -12,6 +12,8 @@ const { createLoginItem } = require('./login')
 const { startUpdates } = require('./updates')
 const { installMenuEntry } = require('./appimage')
 const { createFileWindows } = require('./file-windows')
+const { createMainPlace } = require('./main-window')
+const spelling = require('./spellcheck')
 const { urlKind, openUrl } = require('./open-url')
 const { portableRoot, usePortableRoot } = require('./portable')
 const { fileIn } = require('./open-types')
@@ -658,10 +660,19 @@ function guard (w) {
   })
 }
 
+// As Electron's own, without the developer tools.
+const MAC_MENU = [
+  { role: 'appMenu' },
+  { role: 'fileMenu' },
+  { role: 'editMenu' },
+  { label: 'View', submenu: [{ role: 'reload' }, { role: 'forceReload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+  { role: 'windowMenu' }
+]
+
 function createWindow () {
+  const place = createMainPlace({ screen, dataDir, log })
   win = new BrowserWindow({
-    width: 1280,
-    height: 820,
+    ...place.bounds(),
     minWidth: 640,
     minHeight: 400,
     title: 'PearOffice',
@@ -678,6 +689,7 @@ function createWindow () {
     }
   })
   guard(win)
+  place.follow(win, () => presenting)
   win.on('close', (e) => {
     if (presenting && presenter === win) presentEnd()
     if (!quitting && stayRunning()) {
@@ -697,6 +709,10 @@ function createWindow () {
 }
 
 app.whenReady().then(async () => {
+  if (process.platform !== 'darwin') spelling.neverFetch()
+  // Electron's own menu has the developer tools. Windows have no menu bar
+  // (guard), so the keys in a menu work on a Mac only.
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(MAC_MENU) : null)
   if (MOVING) return // desktop/moving.js
   // The chosen data folder is not there (a drive unplugged): never start
   // fresh, which would make a new identity. Ask instead.
@@ -737,6 +753,7 @@ app.whenReady().then(async () => {
     if (SMOKE) throw err
   })
   syncLoginItem()
+  if (process.platform !== 'darwin') try { spelling.useOwnLists(paths.spelling) } catch (err) { log('spelling lists:', err.message) }
   createWindow()
   if (stayRunning()) createTray()
   if (!SMOKE) log(win.isVisible() ? 'window shown' : 'started hidden in the tray')

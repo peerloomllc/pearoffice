@@ -21,7 +21,8 @@ import { isDocFile, importDocument } from '../doc/docFiles.js'
 import { isPptxFile, importPresentation } from '../slides/pptxImport.js'
 import { isOdpFile, readOdp } from '../slides/odp.js'
 import { checkZip } from '../slides/importOoxml.js'
-import { borderCss, fontPx, fontCss, BASE_FONT_PX } from './cellStyle.js'
+import { borderCss, colorCss, alignCss, valignCss, fontPx, fontCss, BASE_FONT_PX } from './cellStyle.js'
+import { printPage } from '../printPage.js'
 import { embedFonts } from '../fileFonts.js'
 import { linkOf } from './links.jsx'
 import { chipsOf, ruleFor, CHIP_COLORS } from '../../sheet/validation.js'
@@ -202,7 +203,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 export function tabHtml (view, chartSvgs = []) {
   const { rows, cols, at } = usedBlock(view)
   const tab = (view.tabs.find((t) => t.id === view.tabId) || {}).name
-  const width = (c) => (view.widths && view.widths[c]) || 100
+  const width = (c) => Number(view.widths && view.widths[c]) || 100
   // Merged cells: one table cell spanning the block; the cells it covers are left out.
   const spans = new Map()
   const covered = new Set()
@@ -220,16 +221,16 @@ export function tabHtml (view, chartSvgs = []) {
       const f = (x && x.fmt) || {}
       const m = spans.get(r + ',' + c)
       const style = [
-        f.align ? 'text-align:' + f.align : x && (x.kind === 'number' || x.kind === 'bool') ? 'text-align:right' : '',
-        'vertical-align:' + (f.valign || 'bottom'),
+        alignCss(f.align) ? 'text-align:' + f.align : x && (x.kind === 'number' || x.kind === 'bool') ? 'text-align:right' : '',
+        'vertical-align:' + (valignCss(f.valign) || 'bottom'),
         f.wrap ? 'white-space:pre-wrap' : '',
         f.size ? 'font-size:' + Math.round(fontPx(f) * PRINT * 10) / 10 + 'px' : '',
         f.font ? 'font-family:' + fontCss(f.font).replace(/"/g, "'") : '',
         f.u || f.s ? 'text-decoration:' + [f.u && 'underline', f.s && 'line-through'].filter(Boolean).join(' ') : '',
         f.b ? 'font-weight:bold' : '',
         f.i ? 'font-style:italic' : '',
-        f.color ? 'color:' + f.color : '',
-        f.fill ? 'background:' + f.fill : '',
+        colorCss(f.color) ? 'color:' + f.color : '',
+        colorCss(f.fill) ? 'background:' + f.fill : '',
         f.bt ? 'border-top:' + borderCss(f.bt) : '',
         f.br ? 'border-right:' + borderCss(f.br) : '',
         f.bb ? 'border-bottom:' + borderCss(f.bb) : '',
@@ -262,5 +263,5 @@ export function tabHtml (view, chartSvgs = []) {
 export async function printTab (view, how, chartSvgs = []) {
   const tab = (view.tabs.find((t) => t.id === view.tabId) || {}).name
   const name = fileName(view.title + (view.tabs.length > 1 ? ' - ' + tab : '')) + '.pdf'
-  return call(how === 'pdf' ? 'app:savePdf' : 'app:print', { html: await embedFonts(tabHtml(view, chartSvgs), view.sheetId, view.fonts), name })
+  return printPage(how, { html: await embedFonts(tabHtml(view, chartSvgs), view.sheetId, view.fonts), name })
 }

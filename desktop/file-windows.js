@@ -10,6 +10,18 @@ const ID = /^[A-Za-z0-9_-]{16,64}$/
 const STEP = 30 // each new window a little down and right of the last
 const SAVE_MS = 500
 
+// Saved bounds that still land on a screen, or null.
+function onScreen (screen, b) {
+  if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null
+  const seen = screen.getAllDisplays().some((d) => {
+    const a = d.workArea
+    const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)
+    const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+    return w >= 100 && h >= 50
+  })
+  return seen ? b : null
+}
+
 function createFileWindows ({ BrowserWindow, screen, uiFile, dataDir, preload, icon, smoke, guard, mainWindow, isQuitting, onChange = () => {}, log = () => {} }) {
   const file = path.join(dataDir, 'windows.json')
   const open = new Map() // sheetId -> BrowserWindow
@@ -49,17 +61,6 @@ function createFileWindows ({ BrowserWindow, screen, uiFile, dataDir, preload, i
     if (saved.length !== before) saveSoon()
   }
 
-  // Saved bounds that still land on a screen, or null.
-  function onScreen (b) {
-    if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null
-    const seen = screen.getAllDisplays().some((d) => {
-      const a = d.workArea
-      const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)
-      const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
-      return w >= 100 && h >= 50
-    })
-    return seen ? b : null
-  }
   // A new window: down and right of the newest one (or the main window),
   // kept on that screen.
   function nextBounds () {
@@ -82,7 +83,7 @@ function createFileWindows ({ BrowserWindow, screen, uiFile, dataDir, preload, i
       have.focus()
       return have
     }
-    const bounds = (place && onScreen(place.bounds)) || nextBounds()
+    const bounds = (place && onScreen(screen, place.bounds)) || nextBounds()
     const w = new BrowserWindow({
       ...bounds,
       minWidth: 480,
@@ -180,4 +181,4 @@ function createFileWindows ({ BrowserWindow, screen, uiFile, dataDir, preload, i
   }
 }
 
-module.exports = { createFileWindows }
+module.exports = { createFileWindows, onScreen }

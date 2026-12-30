@@ -39,6 +39,8 @@
       "engine.js",
       "seeder-process.js",
       "file-windows.js",
+      "main-window.js",
+      "spellcheck.js",
       "open-url.js",
       "portable.js",
       "data-folder.js",

@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MagnifyingGlassMinus, MagnifyingGlassPlus, ArrowsIn } from '@phosphor-icons/react'
 import { call, on } from '../bridge.js'
+import { printPage } from '../printPage.js'
 import { FileBar, useMembers } from '../FileBar.jsx'
 import { nounOf } from '../Files.jsx'
 import { fileName, saveFile, isMobile } from '../save.js'
@@ -298,5 +299,5 @@ async function printMedia (kind, bytes, mime, title) {
     }
   }
   const html = '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + css + '</style></head><body>' + imgs + '</body></html>'
-  return call('app:print', { html, name: fileName(title) + '.pdf' })
+  return printPage('print', { html, name: fileName(title) + '.pdf' })
 }

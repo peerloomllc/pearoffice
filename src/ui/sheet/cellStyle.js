@@ -25,6 +25,13 @@ const WIDTHS = { thin: 1, medium: 2, thick: 3, dashed: 1, double: 3 }
 // Font size in pixels at 100% (sizes are points).
 export const fontPx = (fmt) => (fmt && fmt.size ? Math.round(fmt.size * 4 / 3 * 10) / 10 : BASE_FONT_PX)
 
+// Formats come from other people's devices, so what goes into a page's style
+// text is only ever one of these.
+const HEX = /^#[0-9a-f]{6}$/i
+export const colorCss = (value) => (HEX.test(value) ? value : undefined)
+export const alignCss = (value) => (['left', 'center', 'right'].includes(value) ? value : undefined)
+export const valignCss = (value) => (['top', 'middle', 'bottom'].includes(value) ? value : undefined)
+
 // 'medium:#cc0000' -> CSS for one side, or undefined. With no colour the
 // border takes the text colour.
 export function borderCss (value) {
@@ -32,7 +39,7 @@ export function borderCss (value) {
   const [kind, color] = String(value).split(':')
   const w = WIDTHS[kind] || 1
   const style = kind === 'dashed' ? 'dashed' : kind === 'double' ? 'double' : 'solid'
-  return w + 'px ' + style + ' ' + (color || 'currentColor')
+  return w + 'px ' + style + ' ' + (colorCss(color) || 'currentColor')
 }
 
 export const hasBorder = (fmt) => !!(fmt && (fmt.bt || fmt.br || fmt.bb || fmt.bl))

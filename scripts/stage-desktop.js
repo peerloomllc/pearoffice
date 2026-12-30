@@ -2,6 +2,7 @@
 //   desktop/build/resources/bare/bare(.exe)       the Bare runtime
 //   desktop/build/resources/worklet/              worklet bundle + its addons
 //   desktop/build/resources/ui/                   the built web UI
+//   desktop/build/resources/spelling/             every language's spelling list (not on a Mac)
 //   desktop/build/resources/LICENSE.txt, THIRD-PARTY-NOTICES.txt
 // electron-builder copies that folder into the app's resources (see
 // desktop/package.json "build.extraResources" and desktop/paths.js).
@@ -69,12 +70,19 @@ for (const b of ['worklet/worklet.bundle', 'seeder/seeder.bundle']) assertAddons
 execFileSync(process.execPath, [path.join(root, 'scripts', 'build-ui.mjs'), '--minify'], { cwd: root, stdio: 'inherit' })
 fs.cpSync(path.join(root, 'dist', 'ui'), path.join(out, 'ui'), { recursive: true })
 
-// 5. Licences: PearOffice's own and every bundled package's.
+// 5. The spelling lists. A Mac checks spelling itself.
+if (platform !== 'darwin') {
+  execFileSync(process.execPath, [path.join(root, 'scripts', 'spelling-lists.js')], { cwd: root, stdio: 'inherit' })
+  fs.cpSync(path.join(root, 'dist', 'spelling'), path.join(out, 'spelling'), { recursive: true })
+}
+
+// 6. Licences: PearOffice's own and every bundled package's.
 const { notices } = require('./third-party-notices')
 const n = notices(['worklet/worklet.bundle', 'seeder/seeder.bundle'].map((b) => path.join(out, b)).concat(path.join(root, 'dist', 'ui-meta.json')), {
   extraDirs: [runtimeDir, path.join(root, 'node_modules', 'bare-runtime')]
 })
-fs.writeFileSync(path.join(out, 'THIRD-PARTY-NOTICES.txt'), n.text)
+const lists = platform === 'darwin' ? '' : "\n\nThe spelling lists in the folder spelling are Chromium's, from https://chromium.googlesource.com/chromium/deps/hunspell_dictionaries. Their licences (COPYING and LICENSE) are in that folder.\n"
+fs.writeFileSync(path.join(out, 'THIRD-PARTY-NOTICES.txt'), n.text + lists)
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(out, 'LICENSE.txt'))
 console.log('third-party notices: ' + n.count + ' packages' + (n.missing.length ? ', no licence file in ' + n.missing.join(', ') : ''))
 

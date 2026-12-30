@@ -14,4 +14,5 @@ if (!fs.existsSync(path.join(root, 'desktop', 'node_modules', 'electron'))) {
   console.error('not ok - desktop smoke: run `npm install --prefix desktop` first')
   process.exit(1)
 }
+if (process.platform !== 'darwin') execFileSync(process.execPath, [path.join(root, 'scripts', 'spelling-lists.js')], { cwd: root, stdio: 'inherit' })
 execFileSync(process.execPath, [path.join(root, 'desktop', 'smoke.js')], { stdio: 'inherit' })

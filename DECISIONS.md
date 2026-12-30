@@ -2,6 +2,16 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-30 - The spelling lists are part of the app, and a print page loads nothing
+Tier: T1. Approved by Tim 2026-12-30.
+Decision: `scripts/spelling-lists.js` takes every language's list from the Electron release the app is built with, and `desktop/spellcheck.js` copies the person's into Electron's `Dictionaries` folder before Electron looks for it. The address Electron would fetch from is replaced by one that never answers. Same as PearNote, without its Windows part, which PearOffice's own menu does not need. A Mac checks spelling itself.
+Every page for a PDF or the printer goes through `src/ui/printPage.js`, which gives it a policy to load nothing: its pictures and fonts are inside it. A sheet's page takes only known colours, alignments and borders.
+The Electron program cannot be started as plain Node or with a debugger (`desktop/build/afterPack.js`, as in PearCal), and the Mac's View menu has no developer tools.
+Alternatives: only the 34 common languages (25 MB instead of 31, but Greek, Hebrew, Korean, Hindi and others would lose their check on Linux); naming Google on the privacy page.
+Consequence: a download is about 31 MB larger, an installed app 104 MB. The lists change with Electron; the smoke part `spelling` fails when a language has none.
+Compat: No change to files.
+Rollback: Revert the PR.
+
 ## 2026-12-30 - Formulas stop after a number of steps
 Tier: T1. Approved by Tim 2026-12-30.
 Context: All files share one engine, and one formula could keep it busy for minutes.
