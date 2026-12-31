@@ -238,6 +238,10 @@ function fixOdsWorkbook (XLSX, fflate, wb, bytes) {
   return wb
 }
 
+// Without these LibreOffice takes * and ? as plain characters, tells capitals
+// apart in ="a"="A" and takes a column's title in a formula for its cells.
+const LIKE_EXCEL = '<table:calculation-settings table:case-sensitive="false" table:automatic-find-labels="false" table:use-regular-expressions="false" table:use-wildcards="true"/>'
+
 // A workbook as .ods bytes: SheetJS writes it with each formula replaced by a
 // marker, then the markers are swapped for the formulas converted here, and
 // the looks and the charts are added (src/sheet/odsStyles.js,
@@ -281,6 +285,7 @@ function writeOds (XLSX, fflate, wb, tabs = []) {
   const files = fflate.unzipSync(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'ods' })))
   const xml = fflate.strFromU8(files['content.xml'])
   files['content.xml'] = fflate.strToU8(xml
+    .replace('<office:spreadsheet>', '<office:spreadsheet>' + LIKE_EXCEL)
     .replace(/table:formula="of:=(?:&quot;|")PEAROFFICEF(\d+)(?:&quot;|")"/g, (m, n) => 'table:formula="' + escapeXml(formulas[Number(n)]) + '"')
     // Notes stay hidden until hovered, as in the app and in .xlsx files.
     .replace(/<office:annotation office:display="true"/g, '<office:annotation office:display="false"'))

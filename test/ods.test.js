@@ -152,6 +152,31 @@ test('LibreOffice knows the functions in our .ods and .xlsx', { skip: !soffice &
   }
 })
 
+test('LibreOffice compares text in our .ods as PearOffice does', { skip: !soffice && 'needs soffice' }, () => {
+  const formulas = ['=COUNTIF(A2:A7,"a*")', '=COUNTIF(A2:A7,"a?c")', '=COUNTIF(A2:A7,"a~*c")', '=COUNTIF(A2:A7,"a.c")', '=COUNTIF(A2:A7,"[ab].*")', '=COUNTIF(A2:A7,"pie")',
+    '=SUMIF(A2:A7,"*PIE",B2:B7)', '=MATCH("a?c",A2:A7,0)', '=VLOOKUP("b*",A2:B7,2,FALSE)', '=SEARCH("p?e","an apple")',
+    '="a"="A"', '=A2=A4', '=IF("Yes"="YES",1,2)', '=SUMPRODUCT((A2:A7="apple")*1)', '=EXACT("a","A")', '=SUM(Cost)']
+  const doc = model.createDoc()
+  model.initSheet(doc, { title: 'Text' })
+  const tab = model.tabIds(doc)[0]
+  model.setCells(doc, tab, 1, 1, [['Name', 'Cost'], ...['Apple', 'apple pie', 'APPLE', 'abc', 'a*c', 'b(1)'].map((t, i) => [t, String(i + 1)])])
+  model.setCells(doc, tab, 1, 4, formulas.map((f) => [f]))
+  const shown = (v) => v.error || v.value
+  const ours = evaluateSheet(doc).get(tab)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pearoffice-odst-'))
+  try {
+    // Without our answers in the file LibreOffice works them out.
+    const file = dump(doc)
+    for (const c of file.tabs[0].cells) if (c.col === 4) Object.assign(c, { value: null, error: undefined })
+    fs.writeFileSync(path.join(dir, 'text.ods'), odsBytes(XLSX, fflate, file))
+    execFileSync('soffice', ['--headless', '-env:UserInstallation=file://' + path.join(dir, 'profile'), '--convert-to', 'xlsx', '--outdir', dir, path.join(dir, 'text.ods')], { stdio: 'ignore', timeout: 120000 })
+    const ws = XLSX.read(fs.readFileSync(path.join(dir, 'text.xlsx')), { type: 'array' }).Sheets.Sheet1
+    assert.deepEqual(formulas.map((f, i) => [f, ws['D' + (i + 1)].t === 'e' ? ws['D' + (i + 1)].w : ws['D' + (i + 1)].v]), formulas.map((f, i) => [f, shown(ours.get((i + 1) + ',4'))]))
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('named ranges in an .ods come in', () => {
   const named = (name, at) => '<table:named-range table:name="' + name + '" table:base-cell-address="$S.$A$1" table:cell-range-address="' + at + '"/>'
   const row = (cells) => '<table:table-row>' + cells + '</table:table-row>'
