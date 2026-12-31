@@ -6,6 +6,7 @@
 //   node scripts/spelling-lists.js
 const fs = require('fs')
 const path = require('path')
+const { pathToFileURL } = require('url')
 const { unzipSync } = require('fflate')
 
 const root = path.join(__dirname, '..')
@@ -15,7 +16,7 @@ const stamp = path.join(out, 'electron-version')
 
 async function spellingLists () {
   if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === version) return out
-  const { downloadArtifact } = await import(require.resolve('@electron/get', { paths: [path.join(root, 'desktop')] }))
+  const { downloadArtifact } = await import(pathToFileURL(require.resolve('@electron/get', { paths: [path.join(root, 'desktop')] })))
   const zip = await downloadArtifact({ isGeneric: true, version, artifactName: 'hunspell_dictionaries.zip' })
   const files = unzipSync(fs.readFileSync(zip))
   fs.rmSync(out, { recursive: true, force: true })
