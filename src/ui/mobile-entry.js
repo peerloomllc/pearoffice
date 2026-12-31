@@ -37,6 +37,20 @@ if (!window.pearoffice) {
   }
 }
 
+// --kb: how much of the page's end the keyboard covers, with the bar above an
+// iPhone's keys. A phone moves the page up itself, but not always far enough.
+// Android also says how high the keyboard is (mobile/App.js).
+const page = document.documentElement
+const vv = window.visualViewport
+let keys = 0
+const update = () => {
+  const covered = vv.scale > 1.01 ? keys : Math.max(page.clientHeight - vv.height, keys) - vv.offsetTop
+  page.style.setProperty('--kb', Math.max(0, Math.round(covered)) + 'px')
+}
+window.__pearKeyboard = (height) => { keys = height; update() }
+vv.addEventListener('resize', update)
+vv.addEventListener('scroll', update)
+
 // An iPhone zooms in by itself on text under 16 px that gets the focus, such as
 // a document's. Zooming is off for that moment.
 if (window.__pearPlatform === 'ios') {

@@ -241,8 +241,11 @@ Code that works for any kind of file sits apart from each editor's own
 - `src/ui/windows.jsx` - everything that opens over the app: `Backdrop` around a
   panel, `Popup` for a question and `ErrorPopup` for an error (each view's
   `onError` ends there). They take and give back the focus, keep Tab inside and
-  close with Esc and Android's Back (`closeTop`); a new panel goes in a
-  `Backdrop`, and one made without React calls `addWindow` (`scanQr.js`).
+  close with Esc and Android's Back (`closeTop`), and the panel opened last is
+  on top; a new panel goes in a `Backdrop`, and one made without React calls
+  `addWindow` (`scanQr.js`). On phones `--kb` is how much of the page's end
+  the keyboard covers (`mobile-entry.js`): what sits at the bottom with a text
+  field leaves that much room.
 - `src/ui/ErrorBoundary.jsx` - a part that cannot be drawn shows a message in
   its place and the rest goes on: around the file list, each open file and,
   through `guarded(...)`, each panel (new panels too).

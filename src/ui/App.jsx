@@ -498,6 +498,7 @@ export function App () {
   }, [refresh, refreshSoon])
 
   function openLink (url) {
+    setNavOpen(false)
     if (isInvite(url)) setJoining(url)
     else if (/^pearoffice:\/\/seeder\?/.test(url)) setSeeder(url)
     else if (/^pearoffice:\/\/link\?/.test(url)) setDevices({ link: url })
