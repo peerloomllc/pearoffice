@@ -2,6 +2,15 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-31 - An imported cell that reads another workbook keeps its saved value
+Tier: T1. Approved by Tim 2026-12-31 (`../proposals/2026-12-31-pearoffice-import-and-lookups.md`, part 1).
+Context: PearOffice cannot open the other file, so such a formula gave `#REF!`, and since 2026-12-30 every total over it did too.
+Decision: On import, a formula that reads another workbook, wholly or in part, is replaced by the value the file has saved for it, and a note says how many cells that were. If the saved value is an error, the formula stays. An empty text is kept as one (`'`), so comparisons with it stay right. In .xlsx and .ods.
+Measured: 32 public workbooks with such links, 26,274 formula cells: 13,859 differed from the saved values, now 93.
+Alternatives: keep the formula in a comment; ask for the other file.
+Compat: Nothing stored changes. Files imported before keep their formulas.
+Rollback: Revert the PR.
+
 ## 2026-12-30 - hypercore 11.43.2
 Tier: T2 (the library that stores and encrypts everything). Approved by Tim 2026-12-30 (`../proposals/2026-12-30-pearoffice-totals-and-storage.md`).
 Decision: hypercore 11.37.1 to 11.43.2 and hypercore-storage 3.3.1 to 3.6.0, as in the other apps. A core that is truncated and appended to in one batch, as Autobase does when it rewinds a view, now encrypts the new blocks with the new fork (hypercore 970c366), and the proofs in data from other devices are checked more closely (43aaf3d). Our two patches (`hypercoreSnapshotPatch.js`, `hypercoreEncryptionPatch.js`) are gone: the new version has both fixes. The native addons stay at the versions BareKit links, `rocksdb-native` at 3.17.2 through `overrides`.

@@ -233,3 +233,5 @@ async function run (t) {
   step('reopened')
   return true
 }
+
+module.exports.zip = zip

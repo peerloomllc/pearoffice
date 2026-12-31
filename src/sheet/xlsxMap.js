@@ -54,6 +54,12 @@ function textInput (s) {
   return t
 }
 
+// A sheet named in a formula. Another workbook's has its file in brackets:
+// [1]Sheet!A1, '[1]My sheet'!A1, [1]!Name. A table's column, Table1[Sales],
+// has no "!" after it.
+const SHEET_REF = /'(?:[^']|'')*'!|\[[^[\]]+\][^\s'"!()+\-*/^&=<>,;:{}[\]]*!/g
+const readsOtherFile = (f) => (String(f).replace(/"(?:[^"]|"")*"/g, '""').match(SHEET_REF) || []).some((x) => x.includes('['))
+
 function decodeRef (XLSX, ref) {
   return XLSX.utils.decode_cell(ref)
 }
@@ -63,10 +69,12 @@ function decodeRef (XLSX, ref) {
 const READ_OPTIONS = { cellFormula: true, cellNF: true, cellStyles: true }
 
 // Workbook (from XLSX.read with READ_OPTIONS) -> import payload:
-// { tabs: [{ name, cells: [[row, col, input, numFmt?]], widths: { col: px } }] }
+// { tabs: [{ name, cells: [[row, col, input, numFmt?]], widths: { col: px } }],
+//   names, otherFiles: how many cells took their value from another workbook }
 function workbookToTabs (XLSX, wb) {
   const tabs = []
   let total = 0
+  let otherFiles = 0
   for (const name of wb.SheetNames) {
     const ws = wb.Sheets[name]
     const cells = []
@@ -74,12 +82,16 @@ function workbookToTabs (XLSX, wb) {
     // formula sits in the top-left cell and spills; the rest of its range is
     // the formula's answer, not input.
     const covered = new Set()
+    // PearOffice cannot read another workbook: a formula that does gives way
+    // to the value the file has for it.
+    const saved = new Set()
     for (const ref of Object.keys(ws)) {
       const cell = ws[ref]
-      if (ref[0] === '!' || !cell.F || !cell.f) continue
-      const range = XLSX.utils.decode_range(cell.F)
+      if (ref[0] === '!' || !cell.f) continue
+      const range = XLSX.utils.decode_range(cell.F || ref)
+      const into = cell.v !== undefined && cell.t !== 'e' && readsOtherFile(cell.f) ? saved : covered
       for (let r = range.s.r; r <= range.e.r; r++) {
-        for (let c = range.s.c; c <= range.e.c; c++) if (r !== range.s.r || c !== range.s.c) covered.add(r + ',' + c)
+        for (let c = range.s.c; c <= range.e.c; c++) if (into === saved || r !== range.s.r || c !== range.s.c) into.add(r + ',' + c)
       }
     }
     for (const ref of Object.keys(ws)) {
@@ -90,14 +102,16 @@ function workbookToTabs (XLSX, wb) {
       const col = c + 1
       if (row > MAX_ROWS || col > MAX_COLS) continue
       if (covered.has(r + ',' + c)) continue
+      const old = saved.has(r + ',' + c)
       let input
-      if (cell.f) input = '=' + fromFile(cell.f)
+      if (cell.f && !old) input = '=' + fromFile(cell.f)
       else if (cell.t === 'n') input = String(cell.v)
       else if (cell.t === 'b') input = cell.v ? 'TRUE' : 'FALSE'
       else if (cell.t === 'e') input = cell.w || '#N/A'
       else if (cell.t === 'd') input = String(cell.v)
-      else if (cell.t === 's') input = textInput(cell.v)
+      else if (cell.t === 's') input = old && cell.v === '' ? "'" : textInput(cell.v)
       else continue // 'z' stub cells
+      if (old) otherFiles++
       const num = cell.z && cell.z !== 'General' ? String(cell.z) : undefined
       cells.push(num ? [row, col, input, num] : [row, col, input])
       if (++total > MAX_IMPORT_CELLS) throw new Error('This file has more than ' + MAX_IMPORT_CELLS + ' cells, which is more than PearOffice can import for now')
@@ -148,7 +162,7 @@ function workbookToTabs (XLSX, wb) {
     if (!box || box.spill || tab < 0 || /^_xl/i.test(n.Name) || n.Hidden) continue
     names.push({ name: n.Name, tab, range: numToCol(box.c1) + box.r1 + ':' + numToCol(box.c2) + box.r2 })
   }
-  return { tabs, names }
+  return { tabs, names, otherFiles }
 }
 
 // Where a link inside a workbook goes: Sheet2!B4, 'My tab'!B4:C9, a tab's
