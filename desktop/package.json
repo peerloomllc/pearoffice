@@ -11,7 +11,7 @@
     "dist": "electron-builder --publish never"
   },
   "devDependencies": {
-    "electron": "^44.5.1",
+    "electron": "^44.13.4",
     "electron-builder": "^26.15.3"
   },
   "author": {
