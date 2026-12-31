@@ -34,6 +34,19 @@ test('formulas use names, on this tab and others', () => {
   assert.deepEqual(model.getNames(doc).map((n) => [n.name, n.tab, n.range]), [['Sales', 'Sheet1', 'B2:B4'], ['tax_rate', 'Rates', 'A1']])
 })
 
+test('a name of one to three letters is a name, and a column only in a range', () => {
+  const { doc, tab } = sheet()
+  model.setCell(doc, tab, 1, 1, '0.5')
+  model.setName(doc, 'tax', tab, 'A1')
+  model.setName(doc, 'b', tab, 'B2:B4')
+  const formulas = { '=B2*tax': 5, '=SUM(b)': 60, '=TAX': 0.5, '=SUM(B:B)': 60, '=SUM(tax,B2)': 10.5, '=IF(tax>0,"yes","no")': 'yes', '=vat+1': '#NAME?', '=SUM(vat)': '#NAME?' }
+  Object.keys(formulas).forEach((f, i) => model.setCell(doc, tab, 11 + i, 5, f))
+  assert.deepEqual(Object.keys(formulas).map((f, i) => value(doc, tab, 11 + i, 5)), Object.values(formulas))
+  model.renameName(doc, 'tax', 'vat')
+  assert.equal(model.getInput(doc, tab, 11, 5), '=B2*vat')
+  assert.equal(value(doc, tab, 11, 5), 5)
+})
+
 test('INDEX reads the tab its range is on', () => {
   const { doc, tab } = sheet()
   const prices = model.addTab(doc, 'Prices').id

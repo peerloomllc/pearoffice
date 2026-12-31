@@ -2,6 +2,16 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-31 - An empty cell is 0, "" or FALSE, and short names are names
+Tier: T1. Approved by Tim 2026-12-31 (`../proposals/2026-12-31-pearoffice-import-and-lookups.md`).
+Context: `=B2=""` was FALSE for an empty B2, `ROUND`, `ABS` and others gave an error for one, a lookup that found one gave `#NULL!`, and since 2026-12-30 such an error is also the answer of every total over it. `=A1*tax` was 0 for a cell named `tax`, because one to three letters were read as a column, and `=SUM($A:$A)` was 0.
+Decision: An empty cell is whichever of 0, "" and FALSE the formula needs, named directly or found by a function. One to three letters are a column only beside a colon, else a name; without such a name they give `#NAME?`.
+A formula whose answer is an empty cell shows nothing, where Excel shows 0, as `=B2` always has here.
+Measured: 220 public workbooks with Excel's own values, 132,929 formula cells: 329 more are right, none was lost.
+Alternatives: only the lookups. The empty cell a lookup finds goes through the same comparison and the same functions as one named directly.
+Compat: Nothing stored changes. Until everyone has this version, a cell can look different in 1.1.19.
+Rollback: Revert the PR.
+
 ## 2026-12-30 - hypercore 11.43.2
 Tier: T2 (the library that stores and encrypts everything). Approved by Tim 2026-12-30 (`../proposals/2026-12-30-pearoffice-totals-and-storage.md`).
 Decision: hypercore 11.37.1 to 11.43.2 and hypercore-storage 3.3.1 to 3.6.0, as in the other apps. A core that is truncated and appended to in one batch, as Autobase does when it rewinds a view, now encrypts the new blocks with the new fork (hypercore 970c366), and the proofs in data from other devices are checked more closely (43aaf3d). Our two patches (`hypercoreSnapshotPatch.js`, `hypercoreEncryptionPatch.js`) are gone: the new version has both fixes. The native addons stay at the versions BareKit links, `rocksdb-native` at 3.17.2 through `overrides`.

@@ -16,6 +16,11 @@ const Utils = require('./utils');
 const {spend, spendBlock, spendText} = require('../../../limits');
 const {costOf} = require('../../../costs');
 
+// PearOffice: what a function gives when its answer is an empty cell, such as
+// VLOOKUP on one. It goes on like a reference to an empty cell: 0 in a sum,
+// "" in a text.
+const EMPTY_CELL = {ref: {}};
+
 /**
  * A Excel Formula Parser & Evaluator
  */
@@ -118,6 +123,8 @@ class FormulaParser {
      * @return {*}
      */
     retrieveRef(valueOrRef) {
+        if (valueOrRef === EMPTY_CELL)
+            return null;
         if (FormulaHelpers.isRangeRef(valueOrRef)) {
             return this.getRange(valueOrRef.ref);
         }
@@ -276,7 +283,7 @@ class FormulaParser {
             return this.callFunctionAsync(name, args);
         } else {
             const res = this._callFunction(name, args);
-            return FormulaHelpers.checkFunctionResult(res);
+            return res === null ? EMPTY_CELL : FormulaHelpers.checkFunctionResult(res);
         }
     }
 
