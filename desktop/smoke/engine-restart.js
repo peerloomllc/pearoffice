@@ -1,7 +1,8 @@
 // Smoke test part "engine-restart": the sync engine is stopped while someone
 // types in a sheet, a document and a deck (desktop/engine.js,
 // src/ui/EngineStopped.jsx). The window locks, the engine starts again and
-// nothing typed is lost. After three stops there is a Restart button.
+// nothing typed is lost, also when an edit is refused for a moment. After
+// three stops there is a Restart button.
 // PEAROFFICE_SMOKE_ENGINE_SHOT=<png> saves the locked window.
 
 const fs = require('node:fs')
@@ -67,6 +68,26 @@ module.exports = async function engineRestart (t) {
   await waitFor('reopened', "!window.__old && (document.querySelector('.ProseMirror') || {}).textContent === 'before the stop and after'")
   step('a document')
 
+  // Edits it refuses for a moment are kept and sent again, with one message
+  // when that takes longer.
+  const popups = "document.querySelectorAll('.popup').length"
+  await js("document.querySelector('.doc-body').editor.commands.focus('end'); true")
+  await ask('app:smokeRefuse', { times: 1 })
+  await type(' refused', 10)
+  await sleep(600)
+  await type(' once', 10)
+  await sleep(1500)
+  result.refusedQuietly = await js(popups + ' === 0')
+  await ask('app:smokeRefuse', { times: 3 })
+  await type(' or more', 10)
+  await waitFor('one message', popups + ' === 1', 5000)
+  await js("document.querySelector('.popup button').click(); true")
+  await sleep(2500)
+  result.refusedOnce = await js(popups + ' === 0')
+  await js('window.__old = true'); wc.reload()
+  await waitFor('refused typing kept', "!window.__old && (document.querySelector('.ProseMirror') || {}).textContent === 'before the stop and after refused once or more'")
+  step('a refused edit in a document')
+
   await newFile('slides')
   const count = "document.querySelectorAll('.slide-thumbs .slide-thumb[data-id]').length"
   await waitFor('deck', `!!document.querySelector('.slides .slide-stage .slide') && ${count} === 1`)
@@ -78,6 +99,15 @@ module.exports = async function engineRestart (t) {
   await waitFor('deck reopened', "!window.__old && !!document.querySelector('.slides .slide-stage .slide')")
   await waitFor('two slides', count + ' === 2')
   step('a deck')
+
+  await ask('app:smokeRefuse', { times: 1 })
+  await js("document.querySelector('.slide-add .add-slide').click(); true")
+  await sleep(600)
+  await js("document.querySelector('.slide-add .add-slide').click(); true")
+  await sleep(1500)
+  await js('window.__old = true'); wc.reload()
+  await waitFor('refused slide kept', '!window.__old && ' + count + ' === 4')
+  step('a refused edit in a deck')
 
   // Three stops in a minute: it waits for the button.
   for (let i = 0; i < 3 && !(await js("!!document.querySelector('.engine-stopped button')")); i++) {
@@ -92,5 +122,5 @@ module.exports = async function engineRestart (t) {
   step('the Restart button')
 
   return result.entered === 'one,two' && result.message === 'PearOffice is starting again. One moment.' && result.halfTyped === 'three' &&
-    result.docText === 'before the stop and after' && result.docKept && result.listAfter === 3
+    result.docText === 'before the stop and after' && result.docKept && result.refusedQuietly && result.refusedOnce && result.listAfter === 3
 }
