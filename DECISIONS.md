@@ -2,6 +2,15 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-31 - Older function names work, and exported files carry the marks Excel needs
+Tier: T1. Approved by Tim 2026-12-31.
+Context: `NORMDIST`, `QUARTILE`, `RANK`, `STDEVP` and 32 other names from before Excel 2010 gave `#NAME?`, though Excel still takes them. A formula with `IFS`, `TEXTJOIN`, `STDEV.S` or another function newer than Excel 2007 was exported to .xlsx without its `_xlfn.` mark, and Excel shows `#NAME?` for it. A named range in an .ods was lost when the tab's name has a space or a sign.
+Decision: An older name is worked out as the function that replaced it (`src/sheet/formula/older.js`), so limits, ranges and errors go by that one. They are not suggested while typing. The marks follow Microsoft's list ([MS-XLSX] 2.2.2), and in .ods the names LibreOffice writes itself, `LEGACY.CHIDIST` and the like included.
+Measured: 220 public workbooks with Excel's own values: 63 more cells are right, none was lost. All 435 names, exported and read by LibreOffice: it knew 336 in .xlsx before and 424 now, in .ods 364 before and 433 now. Eight of the rest, such as `IMSINH`, it takes only without the mark that Excel needs. Not tried in Excel itself.
+Alternatives: turn an older name into the newer one on import. A file would then come back from PearOffice with other formulas than it had.
+Compat: Nothing stored changes. Until everyone has this version, 1.1.19 shows `#NAME?` for an older name.
+Rollback: Revert the PR.
+
 ## 2026-12-31 - Basic functions give Excel's answers
 Tier: T1. Approved by Tim 2026-12-31 (`../proposals/2026-12-31-pearoffice-import-and-lookups.md`, part 3).
 Context: Comparing thousands of small formulas with LibreOffice showed wrong answers without an error, all of them from the libraries: `ROUNDUP(5,0)` was 6, `IF` took any cell as TRUE, `SUBTOTAL` counted other subtotals again, `MEDIAN` took text as 0, `EDATE` from January 31 gave March, `ISOWEEKNUM` read the date in the device's own timezone.

@@ -5,6 +5,7 @@
 
 const { FUNCTIONS } = require('./catalog')
 const { LIFT } = require('./lift')
+const { OLDER } = require('./older')
 
 // Several values from any arguments, or a reference to a block.
 const SEVERAL = new Set(['ANCHORARRAY', 'CHOOSECOLS', 'CHOOSEROWS', 'DROP', 'EXPAND', 'FILTER', 'FREQUENCY', 'GROWTH', 'HSTACK',
@@ -14,7 +15,7 @@ const SEVERAL = new Set(['ANCHORARRAY', 'CHOOSECOLS', 'CHOOSEROWS', 'DROP', 'EXP
 const EACH = new Set(['CHOOSE', 'IFS', 'SWITCH', 'ROW', 'COLUMN', 'N', 'T'])
 // The others in the catalog: one value when the arguments that take a single
 // value (LIFT) get one, whatever the rest are.
-const KNOWN = new Set(FUNCTIONS.map((f) => f.name).filter((n) => !SEVERAL.has(n)))
+const KNOWN = new Set(FUNCTIONS.map((f) => f.name).filter((n) => !SEVERAL.has(n)).concat('TDIST'))
 
 const TOKEN = new RegExp([
   '\\s+',
@@ -99,6 +100,7 @@ function givesOneValue (raw, isOneCell = () => false) {
 }
 
 function oneFrom (name, args) {
+  if (Object.hasOwn(OLDER, name)) name = OLDER[name][0]
   if (name === 'INDEX') return args.length > 2 && args.slice(1).every((a) => a.one && a.only && (/^[1-9]\d*$/.test(a.only.text) || /^X?MATCH$/.test(a.only.called)))
   if (name === 'XLOOKUP') {
     const lines = [1, 2].map((i) => args[i] && args[i].only && args[i].only.range && lineOf(args[i].only.range))

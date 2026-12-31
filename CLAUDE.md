@@ -234,7 +234,8 @@ Code that works for any kind of file sits apart from each editor's own
   `criteria.js`, `wildcard.js`, `lists.js` (functions over lists of any
   length), `errors.js` (functions over cells that give the first error in them:
   a new one goes in here), `near.js` (a number at Excel's 15 digits) and
-  `rounding.js`, `oneValue.js` (whether a formula can only give one value). A stopped
+  `rounding.js`, `oneValue.js` (whether a formula can only give one value),
+  `older.js` (names from before Excel 2010, not suggested while typing). A stopped
   cell shows `#LIMIT!`; `stopped` in `sheet:view` says why (`stopReason` in
   `SheetView.jsx`).
 - `src/ui/windows.jsx` - everything that opens over the app: `Backdrop` around a

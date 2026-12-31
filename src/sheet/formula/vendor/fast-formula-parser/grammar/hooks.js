@@ -15,6 +15,7 @@ const lexer = require('./lexing');
 const Utils = require('./utils');
 const {spend, spendBlock, spendText} = require('../../../limits');
 const {costOf} = require('../../../costs');
+const {OLDER} = require('../../../older');
 
 // PearOffice: what a function gives when its answer is an empty cell, such as
 // VLOOKUP on one. It goes on like a reference to an empty cell: 0 in a sum,
@@ -190,6 +191,12 @@ class FormulaParser {
         if (name.indexOf('_xlfn.') === 0)
             name = name.slice(6);
         name = name.toUpperCase();
+        // PearOffice: an older name is the function that replaced it (src/sheet/formula/older.js).
+        if (Object.hasOwn(OLDER, name)) {
+            const [newer, given] = OLDER[name];
+            name = newer;
+            if (given) args = given(...args);
+        }
         // if one arg is null, it means 0 or "" depends on the function it calls
         const nullValue = this.funsNullAs0.includes(name) ? 0 : '';
         // PearOffice: the function a range is read for (index.js, onRange).
