@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { Check, FolderPlus, FolderSimple, X } from '@phosphor-icons/react'
 import { call, on } from './bridge.js'
 import { guarded } from './ErrorBoundary.jsx'
+import { Backdrop, Popup } from './windows.jsx'
 
 // { folders: [{ id, name }], places: { sheetId: folderId }, loaded }, kept live.
 export function useFolders () {
@@ -37,7 +38,7 @@ export const FolderNamePanel = guarded(function FolderNamePanel ({ title, initia
     try { await onSave(name) } finally { setBusy(false) }
   }
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel folder-name' role='dialog' aria-label={title}>
         <header>
           <h2>{title}</h2>
@@ -57,7 +58,7 @@ export const FolderNamePanel = guarded(function FolderNamePanel ({ title, initia
           <button className='primary' disabled={!ok || busy} onClick={save}>{action}</button>
         </div>
       </section>
-    </div>
+    </Backdrop>
   )
 })
 
@@ -65,22 +66,12 @@ export const FolderNamePanel = guarded(function FolderNamePanel ({ title, initia
 export const DeleteFolderPanel = guarded(function DeleteFolderPanel ({ folder, count, onDelete, onClose }) {
   const [busy, setBusy] = useState(false)
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <section className='panel' role='dialog' aria-label='Delete folder'>
-        <header>
-          <h2>Delete this folder?</h2>
-          <button className='close' aria-label='Close' onClick={onClose}><X size={18} /></button>
-        </header>
-        <p>
-          <strong>{folder.name}</strong> will be deleted from all your devices.
-          {count > 0 ? (count === 1 ? ' The file in it moves back to Your files.' : ' The ' + count + ' files in it move back to Your files.') : ''}
-        </p>
-        <div className='row equal'>
-          <button onClick={onClose}>Keep it</button>
-          <button className='danger' disabled={busy} onClick={async () => { setBusy(true); try { await onDelete() } finally { setBusy(false) } }}>Delete</button>
-        </div>
-      </section>
-    </div>
+    <Popup title='Delete this folder?' confirm='Delete' danger disabled={busy} onConfirm={async () => { setBusy(true); try { await onDelete() } finally { setBusy(false) } }} onClose={onClose}>
+      <p>
+        <strong>{folder.name}</strong> will be deleted from all your devices.
+        {count > 0 ? (count === 1 ? ' The file in it moves back to Your files.' : ' The ' + count + ' files in it move back to Your files.') : ''}
+      </p>
+    </Popup>
   )
 })
 
@@ -113,7 +104,7 @@ export const MoveToFolderPanel = guarded(function MoveToFolderPanel ({ sheetId, 
     )
   }
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel move-folder' role='dialog' aria-label='Move to folder'>
         <header>
           <h2>Move to folder</h2>
@@ -142,6 +133,6 @@ export const MoveToFolderPanel = guarded(function MoveToFolderPanel ({ sheetId, 
           <button onClick={() => setNaming(true)}><FolderPlus size={18} aria-hidden='true' /> New folder</button>
         </div>
       </section>
-    </div>
+    </Backdrop>
   )
 })

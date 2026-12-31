@@ -12,6 +12,7 @@ import { CHIP_NAMES } from '../../sheet/validation.js'
 import { Dropdown, dropdownText } from './extensions.js'
 import { LISTS, readLists, itemOf, renameList, deleteList, setItem, deleteItem, moveItem, MAX_TEXT } from './lists.js'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop } from '../windows.jsx'
 
 // What the pills need from the editor around them: { ydoc, canEdit, phone,
 // onEditList(listId) }. Each pill watches the lists itself.
@@ -74,7 +75,7 @@ function DropdownPill ({ node, updateAttributes }) {
       {open && createPortal(
         phone
           ? (
-            <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(null) }}>
+            <Backdrop onClose={() => setOpen(null)}>
               <section className='panel' role='dialog' aria-label='Pick a choice'>
                 <header>
                   <h2>{list ? list.name : 'Choices'}</h2>
@@ -82,7 +83,7 @@ function DropdownPill ({ node, updateAttributes }) {
                 </header>
                 <ul className='pick-list doc-choices' role='listbox'>{choices}</ul>
               </section>
-            </div>
+            </Backdrop>
             )
           : (
             <>
@@ -176,7 +177,7 @@ export const ListPanel = guarded(function ListPanel ({ ydoc, listId, lists, onCl
   const saveName = () => act(() => renameList(ydoc, listId, name))
   const chosen = choosing && list.items.find((it) => it.id === choosing)
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) { saveName(); onClose() } }}>
+    <Backdrop onClose={() => { saveName(); onClose() }}>
       <section className='panel list-panel' role='dialog' aria-label='Edit choices'>
         <header>
           <h2>Edit choices</h2>
@@ -225,7 +226,7 @@ export const ListPanel = guarded(function ListPanel ({ ydoc, listId, lists, onCl
             </div>
             )}
       </section>
-    </div>
+    </Backdrop>
   )
 })
 

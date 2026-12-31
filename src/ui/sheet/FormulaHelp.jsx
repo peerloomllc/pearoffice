@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { X } from '@phosphor-icons/react'
 import { FUNCTIONS, search } from '../../sheet/formula/catalog.js'
 import { analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText } from '../../sheet/formula/help.js'
+import { Backdrop } from '../windows.jsx'
 
 export { analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText }
 
@@ -35,7 +36,6 @@ export function FunctionPicker ({ onPick, onClose }) {
   }, [selected])
 
   function onKeyDown (e) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return }
     if (!items.length) return
     if (e.key === 'ArrowDown') { e.preventDefault(); setSelected((i) => (i + 1) % items.length) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setSelected((i) => (i - 1 + items.length) % items.length) }
@@ -43,7 +43,7 @@ export function FunctionPicker ({ onPick, onClose }) {
   }
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel function-picker' role='dialog' aria-label='Insert function'>
         <header>
           <h2>Insert function</h2>
@@ -83,7 +83,7 @@ export function FunctionPicker ({ onPick, onClose }) {
             ))}
         </div>
       </section>
-    </div>
+    </Backdrop>
   )
 }
 

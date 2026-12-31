@@ -3,12 +3,12 @@
 // number. Rendered once in App.jsx: the question can come on any screen, and
 // the page may have been loaded again since (link:status).
 
-import React, { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useEffect, useState } from 'react'
 import { call, on } from './bridge.js'
 import { haptic } from './haptic.js'
 import { isMobile } from './save.js'
 import { cancelLink, finishLink } from './takeIdentity.js'
+import { Popup } from './windows.jsx'
 
 const ASK = 'pearoffice:askToLink'
 
@@ -17,23 +17,12 @@ export function askToLink () {
   return new Promise((resolve) => window.dispatchEvent(new CustomEvent(ASK, { detail: resolve })))
 }
 
-// Android's Back button presses the `close` button of what is on top (App.jsx).
-function Modal ({ title, text, number, no, yes, onNo, onYes }) {
-  const box = useRef(null)
-  useEffect(() => { if (box.current) box.current.focus() }, [])
-  return createPortal(
-    <div className='panel-backdrop link-modal-backdrop'>
-      <div className='seeder-modal link-modal' role='alertdialog' aria-modal='true' aria-label={title} tabIndex={-1} ref={box}>
-        <h3>{title}</h3>
-        <p className='muted'>{text}</p>
-        {number && <div className='link-number'>{number.slice(0, 3)} {number.slice(3)}</div>}
-        <div className='actions pair'>
-          <button type='button' className={no === 'OK' ? 'close primary' : 'close'} onClick={onNo}>{no}</button>
-          {yes && <button type='button' className='primary' data-haptic='success' onClick={onYes}>{yes}</button>}
-        </div>
-      </div>
-    </div>,
-    document.body
+function Ask ({ title, text, number, yes, onNo, onYes }) {
+  return (
+    <Popup title={title} className='link-popup' confirm={yes} haptic='success' cancel={yes || number ? 'Cancel' : 'OK'} onConfirm={onYes} onClose={onNo}>
+      <p>{text}</p>
+      {number && <div className='link-number'>{number.slice(0, 3)} {number.slice(3)}</div>}
+    </Popup>
   )
 }
 
@@ -70,24 +59,24 @@ export function LinkConfirm () {
 
   if (ask) {
     return (
-      <Modal
+      <Ask
         key={'ask' + ask.id} title='Link this device?' number={ask.number}
         text={(ask.name || 'Another device') + ' wants to join your PearOffice. Only choose Link if it shows the same number:'}
-        no='Cancel' onNo={() => answer(false)} yes='Link' onYes={() => answer(true)}
+        onNo={() => answer(false)} yes='Link' onYes={() => answer(true)}
       />
     )
   }
   if (number) {
-    return <Modal key='number' title='Almost done' text='Check that your other device shows the same number, then choose Link there.' number={number} no='Cancel' onNo={() => { setNumber(null); cancelLink() }} />
+    return <Ask key='number' title='Almost done' text='Check that your other device shows the same number, then choose Link there.' number={number} onNo={() => { setNumber(null); cancelLink() }} />
   }
-  if (info) return <Modal key='info' {...info} no='OK' onNo={() => setInfo(null)} />
+  if (info) return <Ask key='info' {...info} onNo={() => setInfo(null)} />
   if (first) {
     const go = (yes) => { setFirst(null); first.answer(yes) }
     return (
-      <Modal
+      <Ask
         key='first' title={'Link this ' + (isMobile() ? 'phone' : 'computer') + ' to another device?'}
         text='Only go on if you made this link yourself on your own device. The two will then share everything in PearOffice.'
-        no='Cancel' onNo={() => go(false)} yes='Link' onYes={() => go(true)}
+        onNo={() => go(false)} yes='Link' onYes={() => go(true)}
       />
     )
   }

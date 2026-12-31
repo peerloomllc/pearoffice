@@ -7,6 +7,7 @@ import { X, ArrowUp, ArrowDown, PencilSimple, Trash, Plus } from '@phosphor-icon
 import { describe } from '../../sheet/condFormat.js'
 import { CfIcon, ICON_SETS } from './cfIcons.jsx'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop, ErrorPopup } from '../windows.jsx'
 
 // Excel's own presets, so files look the same there.
 export const STYLES = [
@@ -158,7 +159,7 @@ export const CondFormatPanel = guarded(function CondFormatPanel ({ rules, matche
     else setEditing(null)
   }
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel cf-panel' role='dialog' aria-label='Conditional formatting'>
         <header>
           <h2>{editing ? (editing.id ? 'Change rule' : 'New rule') : 'Conditional formatting'}</h2>
@@ -189,8 +190,8 @@ export const CondFormatPanel = guarded(function CondFormatPanel ({ rules, matche
               {canEdit && <div className='row'><button onClick={() => setEditing({ range: selection })}><Plus size={16} /> Add a rule</button></div>}
             </>
             )}
-        {error && <p className='error'>{error}</p>}
+        <ErrorPopup text={error} onClose={() => setError('')} />
       </section>
-    </div>
+    </Backdrop>
   )
 })

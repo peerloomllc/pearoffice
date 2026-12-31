@@ -361,13 +361,15 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
       {history && <History sheetId={sheetId} members={members} canEdit={canEdit} editor={editorRef.current} phone={phone} onError={onError} onClose={(msg) => { setHistory(false); if (msg) { setRestored(msg); setTimeout(() => setRestored(null), 4000) } }} />}
       {/* The editor stays while version history is open, hidden. */}
       <div className={'doc-live' + (history ? ' hidden' : '')}>
-      <DocEditor files={files} folders={folders} members={members} onOpenFile={onOpenFile} onOpenFolder={onOpenFolder} sheetId={sheetId} pictures={pictures} ydoc={ydoc} canEdit={canEdit} phone={phone} finding={finding} setFinding={setFinding} outline={outline} toggleOutline={toggleOutline} editorRef={editorRef} onBlur={() => flushRef.current()} cursors={cursors} onCursor={onCursor} showPages={showPages} showMarks={showMarks} toggleMarks={() => setShowMarks(!showMarks)} pageSize={pageSize || defaultPageSize()} threads={threads} commentsPanel={commentsPanel} setCommentsPanel={setCommentsPanel} commentsList={commentsList} setCommentsList={setCommentsList} fonts={fonts} fontsLoaded={fontsLoaded} />
+      <DocEditor files={files} folders={folders} members={members} onOpenFile={onOpenFile} onOpenFolder={onOpenFolder} sheetId={sheetId} pictures={pictures} ydoc={ydoc} canEdit={canEdit} phone={phone} finding={finding} setFinding={setFinding} outline={outline} toggleOutline={toggleOutline} editorRef={editorRef} onBlur={() => flushRef.current()} cursors={cursors} onCursor={onCursor} showPages={showPages} showMarks={showMarks} toggleMarks={() => setShowMarks(!showMarks)} pageSize={pageSize || defaultPageSize()} threads={threads} commentsPanel={commentsPanel} setCommentsPanel={setCommentsPanel} commentsList={commentsList} setCommentsList={setCommentsList} fonts={fonts} fontsLoaded={fontsLoaded} onError={onError} />
       </div>
     </div>
   )
 }
 
-function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder, pictures, ydoc, canEdit, phone, finding, setFinding, outline, toggleOutline, editorRef, onBlur, cursors, onCursor, showPages, showMarks, toggleMarks, pageSize, threads, commentsPanel, setCommentsPanel, commentsList, setCommentsList, fonts, fontsLoaded }) {
+function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder, pictures, ydoc, canEdit, phone, finding, setFinding, outline, toggleOutline, editorRef, onBlur, cursors, onCursor, showPages, showMarks, toggleMarks, pageSize, threads, commentsPanel, setCommentsPanel, commentsList, setCommentsList, fonts, fontsLoaded, onError }) {
+  const errorRef = useRef(onError)
+  errorRef.current = onError
   const toolRow = useToolOverflow(!phone)
   const canEditRef = useRef(canEdit)
   canEditRef.current = canEdit
@@ -391,7 +393,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
   const addRef = useRef(null)
   addRef.current = async (files, at = null, aim = null) => {
     const list = [...files].filter((f) => isPicture(f.type))
-    if (!list.length) { showToast.current('This kind of picture cannot be added.'); return }
+    if (!list.length) { errorRef.current('This kind of picture cannot be added.'); return }
     for (const file of list) {
       try {
         const p = await preparePicture(file)
@@ -404,7 +406,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         if (aim && dropNewPicture(ed.view, aim, ed.schema.nodeFromJSON(node))) continue
         const c = ed.chain().focus()
         ;(at === null ? c.insertContent(node) : c.insertContentAt(at, node)).run()
-      } catch (err) { showToast.current(err.message) }
+      } catch (err) { errorRef.current(err.message) }
     }
   }
   // Pictures pasted from another document: stored again in this one, and
@@ -671,7 +673,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
     // Dropdown: the @ goes and the dropdown menu opens at the caret.
     if (it.kind === 'pageBreak') {
       editor.chain().focus().deleteRange({ from: at.from, to: at.to }).run()
-      insertPageBreak(editor, showToast.current)
+      insertPageBreak(editor, errorRef.current)
       return
     }
     if (it.kind === 'dropdown') {
@@ -707,7 +709,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       const id = newList(ydoc, 'Choices')
       addDropdown(id)
       setEditingList(id)
-    } catch (err) { showToast.current(err.message) }
+    } catch (err) { errorRef.current(err.message) }
   }
   const chipCtx = useMemo(() => ({ sheetId, members, placeOf: links.placeOf, canEdit }), [sheetId, members, files, folders, canEdit]) // eslint-disable-line react-hooks/exhaustive-deps
   const openHref = (href) => { const p = pearLink(href); links.open(p || { url: href }) }
@@ -734,7 +736,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       if (!picked || picked.canceled) return
       const type = picked.mime || ({ png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic' }[(/\.([^.]+)$/.exec(picked.name || '') || [])[1]?.toLowerCase()] || 'image/jpeg')
       await addRef.current([new File([fromB64(picked.base64)], picked.name || 'picture', { type })])
-    } catch (err) { showToast.current(err.message) }
+    } catch (err) { errorRef.current(err.message) }
   }
   // The selected picture's bubble follows it when the page scrolls.
   const [, rescrolled] = useState(0)
@@ -772,7 +774,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
   function startComment () {
     if (!canEditRef.current || !editor) return false
     const { from, to, empty } = editor.state.selection
-    if (empty || !editor.state.doc.textBetween(from, to, ' ', ' ').trim()) { showToast.current('Select the text to comment on first.'); return true }
+    if (empty || !editor.state.doc.textBetween(from, to, ' ', ' ').trim()) { errorRef.current('Select the text to comment on first.'); return true }
     setDraftRange({ from, to })
     setPhoneThread(null)
     if (!phone) setCommentsPanel(true)
@@ -788,11 +790,11 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       else if (now && now.draft) markThread(editor, now.draft.from, now.draft.to, commentId)
       setSelThread(commentId)
       if (phone) setPhoneThread(commentId)
-    } catch (err) { showToast.current(err.message) }
+    } catch (err) { errorRef.current(err.message) }
   }
   const actComment = (what, args) => call('doc:' + what, { sheetId, ...args })
     .then((r) => { if (what === 'deleteComment' && r && r.gone && canEditRef.current) unmarkThread(editor, args.id) })
-    .catch((err) => showToast.current(err.message))
+    .catch((err) => errorRef.current(err.message))
   // A thread picked in the panel or the list: its text selected.
   function selectThread (t) {
     setSelThread(t.id)
@@ -848,7 +850,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         <select aria-label='Paragraph style' title='Paragraph style' className='style-select' value={s.style} onChange={(e) => run((c) => c.setBlockStyle(e.target.value))}>
           {STYLES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
-        <FontSelect builtin={FONTS} className='font-select' value={s.font} sheetId={sheetId} fonts={fonts} onPick={(v) => run((c) => (v ? c.setFontFamily(v) : c.unsetFontFamily()))} onError={(m) => showToast.current(m)} />
+        <FontSelect builtin={FONTS} className='font-select' value={s.font} sheetId={sheetId} fonts={fonts} onPick={(v) => run((c) => (v ? c.setFontFamily(v) : c.unsetFontFamily()))} onError={onError} />
         <select aria-label='Font size' title='Font size' className='size-select' value={s.size} onChange={(e) => run((c) => (e.target.value === DEFAULT_SIZE ? c.unsetFontSize() : c.setFontSize(e.target.value + 'pt')))}>
           {(SIZES.includes(Number(s.size)) ? SIZES : [...SIZES, Number(s.size)].sort((a, b) => a - b)).map((n) => <option key={n} value={String(n)}>{n}</option>)}
         </select>
@@ -880,7 +882,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         {btn('Quote', Quotes, s.quote, () => editor.chain().focus().toggleBlockquote().run())}
         {btn('Code block', CodeBlock, s.code, () => editor.chain().focus().toggleCodeBlock().run())}
         {btn('Horizontal line', Minus, undefined, () => editor.chain().focus().setHorizontalRule().run())}
-        {btn('Page break (Ctrl+Enter)', FileDashed, undefined, () => insertPageBreak(editor, showToast.current), { className: 'page-break-button' })}
+        {btn('Page break (Ctrl+Enter)', FileDashed, undefined, () => insertPageBreak(editor, errorRef.current), { className: 'page-break-button' })}
         {btn('Columns', ColumnsIcon, !!s.columns, (e) => openMenu('columns', e.currentTarget), { 'aria-haspopup': 'menu', className: 'columns-button' + (s.columns ? ' on' : '') })}
         {btn('Insert a picture', ImageIcon, undefined, pickPicture, { className: 'picture-button', 'aria-haspopup': phone ? 'menu' : undefined })}
         <input ref={fileRef} type='file' accept='image/*' multiple hidden className='picture-input' onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addRef.current(files) }} />
@@ -925,7 +927,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
         <ul className='menu doc-pop columns-menu' role='menu' style={menu.style}>
           {[1, 2, 3].map((n) => {
             const on = (s.columns ? s.columns.count : 1) === n
-            return <li key={n} role='menuitemradio' aria-checked={on} className={on ? 'on' : ''} onClick={() => setColumns(editor, n, showToast.current, () => setMenu(null))}>{on ? <Check size={14} /> : <span className='menu-gap' />} {['One column', 'Two columns', 'Three columns'][n - 1]}</li>
+            return <li key={n} role='menuitemradio' aria-checked={on} className={on ? 'on' : ''} onClick={() => setColumns(editor, n, errorRef.current, () => setMenu(null))}>{on ? <Check size={14} /> : <span className='menu-gap' />} {['One column', 'Two columns', 'Three columns'][n - 1]}</li>
           })}
           {s.columns && <li role='menuitemcheckbox' aria-checked={s.columns.line} className='columns-line' onClick={() => run((c) => c.toggleColumnLine())}>{s.columns.line ? <Check size={14} /> : <span className='menu-gap' />} Line between</li>}
         </ul>
@@ -964,7 +966,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       {picLinking !== null && canEdit && s.picture && <LinkBar editor={editor} initial={s.picture.href} files={links.usable.filter((f) => f.sheetId !== sheetId)} folders={folders} placeOf={links.placeOf} onSet={(href) => editor.chain().focus().setNodeSelection(picLinking).updateAttributes('image', { href }).setNodeSelection(picLinking).run()} onClose={() => setPicLinking(null)} />}
       {linking !== null && canEdit && <LinkBar editor={editor} initial={linking} files={links.usable.filter((f) => f.sheetId !== sheetId)} folders={folders} placeOf={links.placeOf} onClose={() => setLinking(null)} />}
       {atLink && linking === null && !menu && !s.picture && <TextLinkCard editor={editor} link={atLink} canEdit={canEdit} onOpen={() => openHref(s.href)} onEdit={() => setLinking(s.href)} />}
-      {editingList && <ListPanel ydoc={ydoc} listId={editingList} lists={lists} onClose={() => setEditingList(null)} onError={(m) => showToast.current(m)} />}
+      {editingList && <ListPanel ydoc={ydoc} listId={editingList} lists={lists} onClose={() => setEditingList(null)} onError={onError} />}
       {atList.length > 0 && <AtMenu items={atList} selected={atSel} sheetId={sheetId} onPick={pickAt} anchor={{ getBoundingClientRect: () => editor.view.coordsAtPos(at.from) }} />}
       {finding && <FindBar editor={editor} canEdit={canEdit} onClose={() => { editor.commands.setFind({ query: '' }); setFinding(false) }} />}
       <div className='doc-row'>

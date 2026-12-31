@@ -10,6 +10,7 @@ import { call } from './bridge.js'
 import { VERSION } from './About.jsx'
 import { whatsNew, boldParts } from './whatsNew.js'
 import ENTRIES from '../../whats-new.json'
+import { Backdrop } from './windows.jsx'
 
 // The sections to show after an update, or null. `used`: whether this device
 // was in use before now, or null while that is not known.
@@ -37,8 +38,8 @@ function Sections ({ sections }) {
 
 function Window ({ onClose, children }) {
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <section className='panel whats-new' role='dialog' aria-label="What's new in PearOffice" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
+    <Backdrop onClose={onClose}>
+      <section className='panel whats-new' role='dialog' aria-label="What's new in PearOffice">
         <header>
           <h2>What's new in PearOffice</h2>
           <button className='close' aria-label='Close' onClick={onClose}><X size={18} /></button>
@@ -46,7 +47,7 @@ function Window ({ onClose, children }) {
         <div className='whats-new-list'>{children}</div>
         <button className='primary wide' autoFocus onClick={onClose}>OK</button>
       </section>
-    </div>
+    </Backdrop>
   )
 }
 

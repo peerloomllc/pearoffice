@@ -14,6 +14,7 @@ import { useFolders } from './Folders.jsx'
 import { untitled } from './Files.jsx'
 import { keepKinds } from './EngineStopped.jsx'
 import { AppMissing } from './AppMissing.jsx'
+import { ErrorPopup } from './windows.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
 
 const EDITORS = { sheet: SheetView, doc: DocView, slides: SlidesView, pdf: MediaView, picture: MediaView }
@@ -67,7 +68,6 @@ export function FileWindow ({ fileId }) {
   return (
     <div className='app file-window'>
       <main className='main'>
-        {error && <div className='banner' role='alert'>{error} <button className='link-button' onClick={() => setError(null)}>Dismiss</button></div>}
         {!files
           ? <div className='loading'>Opening...</div>
           : !Editor
@@ -87,6 +87,7 @@ export function FileWindow ({ fileId }) {
                 )}
       </main>
       <AppMissing />
+      <ErrorPopup text={error} onClose={() => setError(null)} />
     </div>
   )
 }

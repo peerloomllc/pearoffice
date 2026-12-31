@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { ArrowSquareOut, CaretDown, CheckCircle, Compass, EnvelopeSimple, Lightning, ShareNetwork, Scroll } from '@phosphor-icons/react'
 import { call } from './bridge.js'
 import { AllNotes } from './WhatsNew.jsx'
+import { Popup } from './windows.jsx'
 
 /* global __APP_VERSION__ */
 export const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
@@ -182,16 +183,11 @@ export function BitcoinContent ({ detected }) {
 // The two-week nudge, shown once.
 export function DonationReminder ({ onDonate, onClose }) {
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <section className='panel donate-reminder' role='dialog' aria-label='Enjoying PearOffice?'>
-        <header><h2>Enjoying PearOffice?</h2></header>
-        <p className='center-text'>PearOffice is free, with no ads, accounts or subscriptions. If you get value from it, please consider returning value to support development.</p>
-        <div className='row equal'>
-          <button onClick={onClose}>Maybe later</button>
-          <button className='primary' onClick={onDonate}>Donate</button>
-        </div>
-        <button className='link-button already' onClick={onClose}>I already donated</button>
-      </section>
-    </div>
+    <Popup
+      title='Enjoying PearOffice?' cancel='Maybe later' confirm='Donate' onConfirm={onDonate} onClose={onClose}
+      footer={<button type='button' className='link-button' onClick={onClose}>I already donated</button>}
+    >
+      <p>PearOffice is free, with no ads, accounts or subscriptions. If you get value from it, please consider returning value to support development.</p>
+    </Popup>
   )
 }

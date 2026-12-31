@@ -6,6 +6,7 @@ import { PhraseInput } from './PhraseInput.jsx'
 import { CANCELLED, hasFilesError, linkDevice, phraseWordCount, restorePhrase } from './takeIdentity.js'
 import { askToLink } from './LinkConfirm.jsx'
 import { guarded } from './ErrorBoundary.jsx'
+import { Backdrop, Popup } from './windows.jsx'
 
 // "5 minutes ago", for last seen.
 export function ago (ms, now = Date.now()) {
@@ -91,7 +92,7 @@ function LinkedDevices ({ onError }) {
               ? <button className='icon-button' aria-label='Save name' title='Save' onClick={() => save(d)}><Check size={18} /></button>
               : (
                 <>
-                  <button className='icon-button' aria-label={'Rename ' + d.name} title='Rename' onClick={() => { setConfirmRemove(null); setDraft(d.name); setEditing(d.deviceKey) }}><PencilSimple size={18} /></button>
+                  <button className='icon-button' aria-label={'Rename ' + d.name} title='Rename' onClick={() => { setDraft(d.name); setEditing(d.deviceKey) }}><PencilSimple size={18} /></button>
                   {!d.thisDevice && (
                     <button className='icon-button danger-icon' aria-label={'Remove ' + d.name} title='Remove' onClick={() => { setEditing(null); setConfirmRemove(d) }}><Trash size={18} /></button>
                   )}
@@ -101,18 +102,13 @@ function LinkedDevices ({ onError }) {
         ))}
       </ul>
       {confirmRemove && (
-        <div className='remove-device-confirm' role='alertdialog' aria-label={'Remove ' + confirmRemove.name}>
-          <p><strong>Remove {confirmRemove.name}?</strong></p>
+        <Popup title={'Remove ' + confirmRemove.name + '?'} confirm={removing ? 'Removing...' : 'Remove'} danger disabled={removing} onConfirm={removeDevice} onClose={() => setConfirmRemove(null)}>
           <p>This drops {confirmRemove.name} from your linked devices list. When it comes online, it signs out and removes this identity&apos;s files from it. Your other devices keep your files.</p>
-          <p className='muted small'>Because linked devices share one identity, a lost or stolen device can ignore this. To cut off a lost device, ask each file&apos;s owner to remove you and invite you again under a new identity.</p>
-          <div className='row end'>
-            <button type='button' disabled={removing} onClick={() => setConfirmRemove(null)}>Cancel</button>
-            <button type='button' className='danger' disabled={removing} onClick={removeDevice}>{removing ? 'Removing...' : 'Remove'}</button>
-          </div>
-        </div>
+          <p className='small'>Because linked devices share one identity, a lost or stolen device can ignore this. To cut off a lost device, ask each file&apos;s owner to remove you and invite you again under a new identity.</p>
+        </Popup>
       )}
       {list && list.length === 1 && <p className='muted small center-text'>Link another device to see it here.</p>}
-      {!confirmRemove && <p className='muted small devices-note'>Removing a device drops it from this list and signs it out when online. A lost or stolen device still holds your identity and can ignore this: to cut it off, ask each file&apos;s owner to remove you and invite you again under a new identity.</p>}
+      <p className='muted small devices-note'>Removing a device drops it from this list and signs it out when online. A lost or stolen device still holds your identity and can ignore this: to cut it off, ask each file&apos;s owner to remove you and invite you again under a new identity.</p>
     </div>
   )
 }
@@ -175,7 +171,7 @@ export const DevicesPanel = guarded(function DevicesPanel ({ initialLink = '', s
   const restore1 = (replace) => restorePhrase(input, { replace, before: async () => { await call('app:onboarded'); await call('app:setWelcomeBack', { show: true }) } })
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel' role='dialog' aria-label='Devices'>
         <header>
           {onBack && <button className='link-button back' onClick={onBack}><CaretLeft size={14} /> Settings</button>}
@@ -286,6 +282,6 @@ export const DevicesPanel = guarded(function DevicesPanel ({ initialLink = '', s
           </form>
         )}
       </section>
-    </div>
+    </Backdrop>
   )
 })

@@ -4,6 +4,7 @@
 import React, { useState } from 'react'
 import { X, ChartBar, ChartBarHorizontal, ChartLine, ChartLineUp, ChartPie, ChartDonut, ChartScatter, ChartPolar, Pentagon, CirclesThree, ChartLineDown, Equalizer, Stairs } from '@phosphor-icons/react'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop } from '../windows.jsx'
 
 const TYPES = [
   ['column', 'Column', ChartBar],
@@ -52,7 +53,7 @@ export const ChartPanel = guarded(function ChartPanel ({ chart, selection, onCha
   const cats = (chart.resolved && chart.resolved.categories) || []
   const labels = chart.labels || {}
   return (
-    <div className='panel-backdrop chart-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop className='chart-backdrop' onClose={onClose}>
       <section className='panel chart-panel' role='dialog' aria-label='Edit chart'>
         <header>
           <h2>Chart</h2>
@@ -155,6 +156,6 @@ export const ChartPanel = guarded(function ChartPanel ({ chart, selection, onCha
           <button className='danger' onClick={onDelete}>Delete chart</button>
         </div>
       </section>
-    </div>
+    </Backdrop>
   )
 })

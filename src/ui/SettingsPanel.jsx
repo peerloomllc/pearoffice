@@ -9,6 +9,7 @@ import { themePref, setThemePref } from './theme.js'
 import { AboutContent, BitcoinContent } from './About.jsx'
 import { DataFolder } from './DataFolder.jsx'
 import { guarded } from './ErrorBoundary.jsx'
+import { Backdrop } from './windows.jsx'
 
 // What the relay has done since the app started, under "Connect anywhere".
 // The error code stays in the text on purpose: a user copying this line into
@@ -51,7 +52,7 @@ export const SettingsPanel = guarded(function SettingsPanel ({ me, onMe, phraseN
   }
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel settings' role='dialog' aria-label={TITLES[mode]}>
         <header>
           {mode === 'about' && <button className='link-button back' onClick={() => setMode('settings')}><CaretLeft size={14} /> Settings</button>}
@@ -190,6 +191,6 @@ export const SettingsPanel = guarded(function SettingsPanel ({ me, onMe, phraseN
         {mode === 'about' && <AboutContent startSection={startIn && startIn.section} onTour={onTour} onBitcoin={(detected) => { setWallet(detected); setMode('bitcoin') }} />}
         {mode === 'bitcoin' && <BitcoinContent detected={wallet} />}
       </section>
-    </div>
+    </Backdrop>
   )
 })

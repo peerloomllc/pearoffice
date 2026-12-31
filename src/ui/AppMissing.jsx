@@ -4,8 +4,8 @@
 // and window shows it the same way.
 
 import React, { useEffect, useState } from 'react'
-import { X } from '@phosphor-icons/react'
 import { call } from './bridge.js'
+import { Popup } from './windows.jsx'
 
 export const APP_MISSING = 'pearoffice:appMissing'
 
@@ -19,17 +19,8 @@ export function AppMissing () {
   if (!missing) return null
   const close = () => setMissing(null)
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}>
-      <section className='panel app-missing' role='alertdialog' aria-label={missing.text}>
-        <header>
-          <h2>{missing.text}</h2>
-          <button className='close' aria-label='Close' onClick={close}><X size={18} /></button>
-        </header>
-        <p>Get it from <button className='link-button' onClick={() => call('app:openUrl', { url: missing.page }).catch(() => {})}>{missing.page.replace(/^https:\/\//, '')}</button>, then try the link again.</p>
-        <div className='row equal'>
-          <button className='primary' onClick={close}>OK</button>
-        </div>
-      </section>
-    </div>
+    <Popup title={missing.text} onClose={close}>
+      <p>Get it from <button className='link-button' onClick={() => call('app:openUrl', { url: missing.page }).catch(() => {})}>{missing.page.replace(/^https:\/\//, '')}</button>, then try the link again.</p>
+    </Popup>
   )
 }

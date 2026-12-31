@@ -7,6 +7,7 @@ import { call } from './bridge.js'
 import { isMobile } from './save.js'
 import { fromB64, toB64 } from './doc/pictures.js'
 import { MAX_FONT_BYTES, familiesOf, familyIdOf, fontValue, cssFamily } from '../shared/fonts.js'
+import { Backdrop, ErrorPopup } from './windows.jsx'
 
 const MANAGE = 'manage'
 const USE = 'use:'
@@ -91,7 +92,7 @@ function Panel ({ sheetId, fonts, onClose }) {
   }
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel font-panel' role='dialog' aria-label='Fonts'>
         <header>
           <h2>Fonts</h2>
@@ -125,10 +126,10 @@ function Panel ({ sheetId, fonts, onClose }) {
             </ul>
           </>
         )}
-        {error && <p className='error' role='alert'>{error}</p>}
+        <ErrorPopup text={error} onClose={() => setError(null)} />
         <input ref={fileRef} type='file' accept='.ttf,.otf' multiple hidden className='font-input' onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) add(files) }} />
         <button className='primary wide' disabled={busy} onClick={choose}><Plus size={16} /> {busy ? 'Working...' : 'Add a font'}</button>
       </section>
-    </div>
+    </Backdrop>
   )
 }

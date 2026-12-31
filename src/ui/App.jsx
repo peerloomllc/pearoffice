@@ -30,11 +30,12 @@ import { DeletePanel } from './DeletePanel.jsx'
 import { DonationReminder } from './About.jsx'
 import { WhatsNew, useWhatsNew } from './WhatsNew.jsx'
 import { Onboarding } from './Onboarding.jsx'
-import { CaretRight, CircleNotch, FileArrowUp, FolderSimple, GearSix, House, Info, LinkSimple, List, Plus, X } from '@phosphor-icons/react'
+import { CaretRight, CircleNotch, FileArrowUp, FolderSimple, GearSix, House, Info, LinkSimple, List, Plus } from '@phosphor-icons/react'
 import { PearMark } from './PearMark.jsx'
 import { TabBar, TabContext, withTab, withoutTab } from './tabs.jsx'
 import { Menu, menuItems } from './Menu.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
+import { ErrorPopup, Popup, closeTop } from './windows.jsx'
 
 applyTheme()
 applyToolbar()
@@ -176,11 +177,11 @@ export function App () {
   const stuckFile = stuck && sheets && sheets.find((x) => x.sheetId === stuck && !x.removed)
   const currentRef = useRef(null)
   currentRef.current = current
-  const [error, setErrorNow] = useState(null)
+  const [error, setErrorNow] = useState(null) // { text, title }
   // While the worklet restarts with another identity (a link or a restore),
-  // calls in flight fail; those errors would flash in a banner just before
+  // calls in flight fail; those errors would pop up just before
   // the page reloads (src/ui/takeIdentity.js sets the flag).
-  const setError = useCallback((m) => { if (m && window.__pearRestarting) return; setErrorNow(m) }, [])
+  const setError = useCallback((text, title) => { if (text && window.__pearRestarting) return; setErrorNow(text ? { text, title } : null) }, [])
   const [joining, setJoining] = useState(null) // initial link text, or '' for an empty panel
   const [name, setName] = useState(null)
   const [avatar, setAvatar] = useState(null) // { data, mime, hash } or null
@@ -432,14 +433,7 @@ export function App () {
       // Android Back (mobile/App.js): close what is on top, then leave the
       // open file; on the file list, close the app.
       on('app:back', () => {
-        const panels = document.querySelectorAll('.panel-backdrop')
-        const top = panels[panels.length - 1]
-        if (top) {
-          const close = top.querySelector('button.close')
-          if (close) close.click()
-          else top.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-          return
-        }
+        if (closeTop()) return
         const tourBack = document.querySelector('.ob-backdrop:not(.hidden) .ob-back:not(:disabled)')
         if (tourBack) return tourBack.click()
         if (navRef.current) return setNavOpen(false)
@@ -455,8 +449,8 @@ export function App () {
           closeTab(stuck)
           setCurrentNow(null)
           setStuck(stuck)
-          // Its page has just said the same in a line at the top.
-          setErrorNow((m) => (/^PearOffice had to start again/.test(m) ? null : m))
+          // Its page has just said the same.
+          setErrorNow((e) => (e && /^PearOffice had to start again/.test(e.text) ? null : e))
         }
         if (state === 'running') refresh()
       }),
@@ -494,7 +488,7 @@ export function App () {
       // A sheet left this device (removed here, deleted by its owner, or an
       // old copy after a move).
       on('sheet:gone', async ({ sheetId }) => { forget(sheetId); await refresh() }),
-      on('join:gaveUp', async () => { setNotice('PearOffice stopped waiting to join a file after 7 days. Ask for a new invite.'); await refresh() }),
+      on('join:gaveUp', async () => { setError('PearOffice stopped waiting to join a file after 7 days. Ask for a new invite.', 'Could not join'); await refresh() }),
       on('sheet:deleted', ({ title }) => setNotice('"' + (title || 'A file') + '" was deleted by its owner.')),
       on('app:deeplink', ({ url }) => { call('app:takeLink').catch(() => {}); openLink(url) })
     ]
@@ -759,18 +753,7 @@ export function App () {
         />
       )}
       {notYours && (
-        <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) setNotYours(null) }}>
-          <section className='panel' role='alertdialog' aria-label={notYours.title}>
-            <header>
-              <h2>{notYours.title}</h2>
-              <button className='close' aria-label='Close' onClick={() => setNotYours(null)}><X size={18} /></button>
-            </header>
-            <p>{notYours.text}</p>
-            <div className='row equal'>
-              <button className='primary' onClick={() => setNotYours(null)}>OK</button>
-            </div>
-          </section>
-        </div>
+        <Popup title={notYours.title} onClose={() => setNotYours(null)}><p>{notYours.text}</p></Popup>
       )}
       {droppingFolder && (
         <DeleteFolderPanel
@@ -861,6 +844,7 @@ export function App () {
       )}
       {!waitingJoin && joining === null && sheets && <JoinPill entries={sheets.filter((x) => x.joining)} onOpen={setWaitingJoin} />}
       {toast && <div className='toast' role='status'>{toast}</div>}
+      <ErrorPopup {...error} onClose={() => setError(null)} />
       <AppMissing />
       <LinkConfirm />
       {stuckFile && (
@@ -915,7 +899,6 @@ export function App () {
             onDone={() => { setWelcomeBack(false); call('app:setWelcomeBack', { show: false }).catch(() => {}) }}
           />
         )}
-        {error && <div className='banner' role='alert'>{error} <button className='link-button' onClick={() => setError(null)}>Dismiss</button></div>}
         {panes.map((id) => (
           <div key={id} className={'tab-pane' + (id === current ? '' : ' hidden')}>
             <TabContext.Provider value={id === current ? SHOWN : HIDDEN}><ErrorBoundary>{editorFor(id)}</ErrorBoundary></TabContext.Provider>

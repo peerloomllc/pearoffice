@@ -6,6 +6,7 @@ import { X } from '@phosphor-icons/react'
 import { call } from '../bridge.js'
 import { colName } from './a1.js'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop } from '../windows.jsx'
 
 export const FindPanel = guarded(function FindPanel ({ sheetId, tabId, tabs, canEdit, startWithReplace, onGo, onClose, onError }) {
   const [query, setQuery] = useState('')
@@ -69,14 +70,14 @@ export const FindPanel = guarded(function FindPanel ({ sheetId, tabId, tabs, can
   const tabName = (id) => (tabs.find((t) => t.id === id) || {}).name || ''
 
   return (
-    <div className='panel-backdrop find-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop className='find-backdrop' onClose={onClose}>
       <section className='panel find-panel' role='dialog' aria-label='Find and replace'>
         <header>
           <h2>{showReplace ? 'Find and replace' : 'Find'}</h2>
           <button className='close' aria-label='Close' onClick={onClose}><X size={18} /></button>
         </header>
         <form onSubmit={(e) => { e.preventDefault(); next() }} className='find-form'>
-          <input ref={input} aria-label='Find' placeholder='Find' value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); if (e.key === 'Enter') { e.preventDefault(); if (query) next() } }} />
+          <input ref={input} aria-label='Find' placeholder='Find' value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (query) next() } }} />
           {showReplace && <input aria-label='Replace with' placeholder='Replace with' value={replacement} onChange={(e) => setReplacement(e.target.value)} />}
           <div className='find-options'>
             <label className='check'><input type='checkbox' checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} /> Match case</label>
@@ -95,6 +96,6 @@ export const FindPanel = guarded(function FindPanel ({ sheetId, tabId, tabs, can
           {!showReplace && canEdit && <button type='button' className='link-button' onClick={() => setShowReplace(true)}>Replace...</button>}
         </form>
       </section>
-    </div>
+    </Backdrop>
   )
 })

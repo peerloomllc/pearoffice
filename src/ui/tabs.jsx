@@ -2,12 +2,13 @@
 // open tab keeps its editor loaded; only the one on screen counts as open
 // for presence and takes the window-wide keys (Ctrl+P, zoom, F5).
 
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
+import React, { useContext, useEffect, useRef, useState } from 'react'
 import { X } from '@phosphor-icons/react'
 import { KindIcon, untitled } from './Files.jsx'
+import { TabContext } from './tabContext.js'
 
 export const MAX_TABS = 20
-export const TabContext = createContext({ active: true })
+export { TabContext }
 
 // Is this file on screen: the page is visible and its tab is the one shown.
 export function useOnScreen () {

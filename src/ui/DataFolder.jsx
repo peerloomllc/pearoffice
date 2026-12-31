@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { call } from './bridge.js'
+import { ErrorPopup } from './windows.jsx'
 
 // Settings > This computer > Data folder (Windows, installed copies;
 // proposals/2026-12-01-data-folder.md). Shows where PearOffice keeps its
@@ -39,7 +40,7 @@ export function DataFolder ({ onError }) {
       <p className='small'><span className='muted'>Your files, settings and cache are in</span><br /><span className='data-folder-path'>{info.path}</span></p>
       {info.moveError && <p className='small error'>The last move did not work, so nothing changed: {info.moveError}</p>}
       {info.moved && !info.moveError && <p className='small muted'>Moved here. The old folder was removed.</p>}
-      {problem && <p className='small error'>{problem}</p>}
+      <ErrorPopup text={problem} onClose={() => setProblem(null)} />
       {picked
         ? (
           <>

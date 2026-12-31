@@ -5,6 +5,7 @@ import { filesIn, countLabel } from './Folders.jsx'
 import { haptic } from './haptic.js'
 import { CardTags, TagPill, tagsOf, withAll } from './Tags.jsx'
 import { guarded } from './ErrorBoundary.jsx'
+import { Backdrop, Popup } from './windows.jsx'
 
 // The kinds of file PearOffice makes (proposals/2026-10-06-rename-to-pearoffice.md,
 // 2026-10-06-slides.md). A kind marked `soon` shows in New as coming soon.
@@ -67,7 +68,7 @@ export const NewPanel = guarded(function NewPanel ({ onPick, templates = [], bui
     </li>
   )
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel new-file' role='dialog' aria-label='New file'>
         <header>
           <h2>New file</h2>
@@ -109,7 +110,7 @@ export const NewPanel = guarded(function NewPanel ({ onPick, templates = [], bui
         {!mine.length && !built.length && <p className='muted template-hint'>No templates match.</p>}
         {!templates.length && <p className='muted template-hint'>Mark any file as a template from its menu to start from it here.</p>}
       </section>
-    </div>
+    </Backdrop>
   )
 })
 
@@ -119,20 +120,15 @@ export const RecoverPanel = guarded(function RecoverPanel ({ file, onCopy, onOpe
   const [busy, setBusy] = React.useState(false)
   const name = file.title || untitled(file.kind)
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <section className='panel recover-file' role='dialog' aria-label='Make a copy you own'>
-        <header>
-          <h2>Make a copy you own</h2>
-          <button className='close' aria-label='Close' onClick={onClose}><X size={18} /></button>
-        </header>
-        <p>Nobody else in "{name}" can let this device back in, so you can read it but not change it.</p>
-        <p>A copy you own has everything in it and the same name. Anyone else who had it needs a new invite.</p>
-        <div className='row equal'>
-          <button onClick={onOpen} disabled={busy}>Just read it</button>
-          <button className='primary' disabled={busy} onClick={async () => { setBusy(true); try { await onCopy() } finally { setBusy(false) } }}>{busy ? 'Copying...' : 'Make my copy'}</button>
-        </div>
-      </section>
-    </div>
+    <Popup
+      title='Make a copy you own'
+      cancel='Just read it' onCancel={onOpen} onClose={onClose}
+      confirm={busy ? 'Copying...' : 'Make my copy'} disabled={busy}
+      onConfirm={async () => { setBusy(true); try { await onCopy() } finally { setBusy(false) } }}
+    >
+      <p>Nobody else in "{name}" can let this device back in, so you can read it but not change it.</p>
+      <p>A copy you own has everything in it and the same name. Anyone else who had it needs a new invite.</p>
+    </Popup>
   )
 })
 

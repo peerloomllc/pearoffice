@@ -4,6 +4,7 @@
 import React, { useState } from 'react'
 import { X, PencilSimple, Trash, Plus } from '@phosphor-icons/react'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop, ErrorPopup } from '../windows.jsx'
 
 // "Tab!A1:B5" when the name is on another tab, else "A1:B5".
 const where = (n, tabId) => (n.range === '#REF!' ? '#REF!' : n.tabId === tabId ? n.range : (/^[A-Za-z_][\w.]*$/.test(n.tab) ? n.tab : "'" + String(n.tab).replace(/'/g, "''") + "'") + '!' + n.range)
@@ -45,7 +46,7 @@ export const NamesPanel = guarded(function NamesPanel ({ names, tabId, selection
   }
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel names-panel' role='dialog' aria-label='Named ranges'>
         <header>
           <h2>{editing ? (editing.old ? 'Change ' + editing.old : 'Name a range') : 'Named ranges'}</h2>
@@ -74,8 +75,8 @@ export const NamesPanel = guarded(function NamesPanel ({ names, tabId, selection
               {canEdit && <div className='row'><button onClick={() => setEditing({ range: selection })}><Plus size={16} /> Name a range</button></div>}
             </>
             )}
-        {error && <p className='error'>{error}</p>}
+        <ErrorPopup text={error} onClose={() => setError('')} />
       </section>
-    </div>
+    </Backdrop>
   )
 })
