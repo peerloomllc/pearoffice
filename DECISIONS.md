@@ -2,6 +2,12 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-30 - hypercore 11.43.2
+Tier: T2 (the library that stores and encrypts everything). Approved by Tim 2026-12-30 (`../proposals/2026-12-30-pearoffice-totals-and-storage.md`).
+Decision: hypercore 11.37.1 to 11.43.2 and hypercore-storage 3.3.1 to 3.6.0, as in the other apps. A core that is truncated and appended to in one batch, as Autobase does when it rewinds a view, now encrypts the new blocks with the new fork (hypercore 970c366), and the proofs in data from other devices are checked more closely (43aaf3d). Our two patches (`hypercoreSnapshotPatch.js`, `hypercoreEncryptionPatch.js`) are gone: the new version has both fixes. The native addons stay at the versions BareKit links, `rocksdb-native` at 3.17.2 through `overrides`.
+Alternatives: only taking over the encryption fix as a third patch.
+Compat: The stored format gets one new optional field, which 1.1.19 skips. Checked with 1.1.19 as owner, member and seeder in every mix: files sync both ways, also after edits made apart, and each version opens the other's data. The release notes still say that an older version may not open the data, since nobody promises that it always will.
+
 ## 2026-12-30 - An error in a cell is the answer of a total over it
 Tier: T1. Approved by Tim 2026-12-30.
 Context: SUM, AVERAGE, SUMPRODUCT and others left out a cell with an error, so a total could be too low without a sign. MAX, MEDIAN and others gave #VALUE! whatever the error was.
