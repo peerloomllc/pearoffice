@@ -1796,7 +1796,9 @@ body.dpg-dragging .picture-bubble { display: none; }
 /* Text follows the phone's text size, up to 140% (mobile/App.js sets --text).
    Cells and slides keep the sizes the file gives them, and initials the size
    of their circle. */
-body { -webkit-text-size-adjust: var(--text, 100%); text-size-adjust: var(--text, 100%); }
+/* The second line: an iPhone turns it off in text that can be edited. */
+body,
+.doc-body, .notes-body { -webkit-text-size-adjust: var(--text, 100%); text-size-adjust: var(--text, 100%); }
 .grid, .slide-stage, .thumb-frame, .fit-slide, .avatar { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .col-head, .row-head { font-size: calc(12px / var(--text-zoom, 1)); }
 
