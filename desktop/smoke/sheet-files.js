@@ -6,6 +6,23 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const gridHelpers = require('./grid')
+const { zip } = require('./slides-import')
+
+// An .xlsx whose A1 and A2 take their values from another workbook, with
+// their total in A3.
+function linkedWorkbook () {
+  const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  const row = (n, f, v) => `<row r="${n}"><c r="A${n}"><f>${f}</f><v>${v}</v></c></row>`
+  return zip([
+    ['[Content_Types].xml', `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`],
+    ['_rels/.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${head}<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`],
+    ['xl/worksheets/sheet1.xml', `${head}<worksheet xmlns="${main}"><sheetData>${row(1, '[1]Prices!A1', 40)}${row(2, '[1]Prices!A2', 2.5)}${row(3, 'SUM(A1:A2)', 42.5)}</sheetData></worksheet>`]
+  ].map(([name, text]) => [name, Buffer.from(text)]))
+}
 
 module.exports = async function sheetFiles (t) {
   const { wc, js, step, waitFor, type, key, sendMod, more, downloads, dataDir, result, sleep } = t
@@ -467,5 +484,21 @@ module.exports = async function sheetFiles (t) {
   result.odsRules = true
   step('ods import')
 
-  return result.importedFormats && result.formats && result.csvPdf && result.printKey && result.tabs && result.tidied && result.jsonImport && result.csvImport && result.importedFormula === '=SUM(B1:B2)' && result.odsFormula === '=SUM(B1:B2)' && result.odsChart && result.odsRules && result.exportedBytes > 1000
+  // Cells that take their value from another workbook keep it, and a note
+  // says so (src/sheet/xlsxMap.js).
+  await js(`(() => {
+    const bytes = Uint8Array.from(atob(${JSON.stringify(linkedWorkbook().toString('base64'))}), (c) => c.charCodeAt(0))
+    const dt = new DataTransfer()
+    dt.items.add(new File([bytes], 'Linked.xlsx'))
+    const input = document.querySelector('.import input[type=file]')
+    input.files = dt.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+  await waitFor('linked sheet open', "document.querySelector('.title').value === 'Linked'")
+  await waitFor('linked values', "['40', '2.5', '42.5'].every((t) => [...document.querySelectorAll('.cell')].some((c) => c.textContent === t))")
+  await waitFor('linked note', "[...document.querySelectorAll('.banner.info')].some((b) => b.textContent.startsWith('2 cells take their value from another spreadsheet. They keep the last saved value and no longer update.'))")
+  result.linkedNote = true
+  step('import with links to another workbook')
+
+  return result.importedFormats && result.formats && result.csvPdf && result.printKey && result.tabs && result.tidied && result.jsonImport && result.csvImport && result.importedFormula === '=SUM(B1:B2)' && result.odsFormula === '=SUM(B1:B2)' && result.odsChart && result.odsRules && result.linkedNote && result.exportedBytes > 1000
 }
