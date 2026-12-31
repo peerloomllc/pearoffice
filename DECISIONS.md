@@ -19,6 +19,13 @@ A formula whose answer is an empty cell shows nothing, where Excel shows 0, as `
 Measured: 220 public workbooks with Excel's own values, 132,929 formula cells: 329 more are right, none was lost.
 Alternatives: only the lookups. The empty cell a lookup finds goes through the same comparison and the same functions as one named directly.
 Compat: Nothing stored changes. Until everyone has this version, a cell can look different in 1.1.19.
+## 2026-12-31 - An imported cell that reads another workbook keeps its saved value
+Tier: T1. Approved by Tim 2026-12-31 (`../proposals/2026-12-31-pearoffice-import-and-lookups.md`, part 1).
+Context: PearOffice cannot open the other file, so such a formula gave `#REF!`, and since 2026-12-30 every total over it did too.
+Decision: On import, a formula that reads another workbook, wholly or in part, is replaced by the value the file has saved for it, and a note says how many cells that were. If the saved value is an error, the formula stays. An empty text is kept as one (`'`), so comparisons with it stay right. In .xlsx and .ods.
+Measured: 32 public workbooks with such links, 26,274 formula cells: 13,859 differed from the saved values, now 93.
+Alternatives: keep the formula in a comment; ask for the other file.
+Compat: Nothing stored changes. Files imported before keep their formulas.
 Rollback: Revert the PR.
 
 ## 2026-12-30 - hypercore 11.43.2

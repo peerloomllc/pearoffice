@@ -79,9 +79,12 @@ function toOds (f) {
   return 'of:=' + out
 }
 
-// One OpenFormula reference (what is inside [ ]) -> the .xlsx form.
+// One OpenFormula reference (what is inside [ ]) -> the .xlsx form. Another
+// file's, 'file:///folder/book.ods'#$Sheet1.A1, becomes '[book.ods]Sheet1'!A1.
 function refFromOds (inner) {
   if (/#REF!/i.test(inner)) return '#REF!'
+  const other = /^'((?:[^']|'')*)'#/.exec(inner)
+  if (other) inner = inner.slice(other[0].length)
   // Split at ":" outside quotes.
   const parts = []
   let cur = ''
@@ -98,6 +101,7 @@ function refFromOds (inner) {
     if (m[1] && sheet === null) sheet = unquote(m[1])
     return m[2]
   })
+  if (other) return "'[" + other[1].split('/').pop().replace(/[[\]]/g, '') + ']' + (sheet || '').replace(/'/g, "''") + "'!" + addrs.join(':')
   return (sheet ? sheetForXlsx(sheet) + '!' : '') + addrs.join(':')
 }
 
@@ -199,6 +203,8 @@ function fixOdsWorkbook (XLSX, fflate, wb, bytes) {
       const [r, c] = pos.split(',').map(Number)
       const ref = XLSX.utils.encode_cell({ r, c })
       if (!ws[ref]) ws[ref] = { t: 'n', v: 0 }
+      // SheetJS drops an answer that is an empty text.
+      if (ws[ref].t === 'z') Object.assign(ws[ref], { t: 's', v: '' })
       ws[ref].f = fromOds(f)
     }
   })

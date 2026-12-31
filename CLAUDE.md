@@ -546,7 +546,8 @@ take five scenes: files, sheet, document, slides, sharing.
   charts, copy and paste, undo, zoom; about
   21 s). `sheet-files` is cell formats, filters, comments, validation, dropdown
   chips, colour rules and names, then .xlsx, .ods, .csv, .json and PDF out, tabs, tidy up and
-  .json, .csv, .xlsx and .ods in (a chart, the formats, colour rules and
+  .json, .csv, .xlsx and .ods in (a chart, the formats, cells that read
+  another workbook, colour rules and
   validation included) (about 32 s). `sheet-links` is links in cells: from
   the toolbar and the cell menu, the card's Open and Remove, Ctrl+click to
   a cell, a typed web address, a HYPERLINK formula, a link to a block and the .xlsx round trip (about 9 s; a smoke

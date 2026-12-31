@@ -33,9 +33,14 @@ const PRINT = 11 / BASE_FONT_PX
 const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 export { isMobile }
 
+// Shown after an import whose formulas read other workbooks.
+const otherFilesNotice = (n) => (n === 1
+  ? '1 cell takes its value from another spreadsheet. It keeps the last saved value and no longer updates.'
+  : n + ' cells take their value from another spreadsheet. They keep the last saved value and no longer update.')
+
 // ods: a .ods file's charts and looks per tab (its bytes are not an .xlsx).
 function importWorkbook (wb, name, bytes, ods) {
-  const { tabs, names } = workbookToTabs(XLSX, wb)
+  const { tabs, names, otherFiles } = workbookToTabs(XLSX, wb)
   if (ods) {
     ods.charts.forEach((v, i) => { if (tabs[i] && v.length) tabs[i].charts = v })
     ods.looks.forEach((x, i) => {
@@ -72,7 +77,7 @@ function importWorkbook (wb, name, bytes, ods) {
         })
       } catch {}
     }
-    return r
+    return otherFiles ? { ...r, notice: otherFilesNotice(otherFiles) } : r
   })
 }
 
