@@ -1,7 +1,6 @@
 # Google Play listing for PearOffice
 
-Everything Play asks for, ready to paste or upload. Play uploads in the suite
-are done by hand in the Play Console (there are no API credentials).
+Everything Play asks for, ready to paste or upload.
 
 ## 1. Create the app
 
@@ -10,9 +9,8 @@ Play Console > Create app: name **PearOffice**, default language English (US),
 
 ## 2. Store listing (Grow > Store presence > Main store listing)
 
-- App name: PearOffice
-- Short description: `short-description.txt` (80 characters)
-- Full description: `full-description.txt`
+- Name, short and full description: `../listing/en-US.json`. The release script
+  compares it and the screenshots with the store page and offers to upload what is new.
 - App icon: `icon-512.png`
 - Feature graphic: `feature-graphic.jpg` (1024 x 500)
 - Phone screenshots: `../../store/android/01-files.png` to `05-sharing.png`
