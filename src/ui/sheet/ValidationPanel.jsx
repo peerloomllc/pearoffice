@@ -6,6 +6,7 @@ import React, { useState } from 'react'
 import { X } from '@phosphor-icons/react'
 import { CHIP_NAMES, chipColorAt } from '../../sheet/validation.js'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop } from '../windows.jsx'
 
 const KINDS = [
   ['list', 'A list of items'],
@@ -76,7 +77,7 @@ export const ValidationPanel = guarded(function ValidationPanel ({ range, rule, 
   }
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel' role='dialog' aria-label='Validation'>
         <header>
           <h2>Allowed in {range}</h2>
@@ -143,6 +144,6 @@ export const ValidationPanel = guarded(function ValidationPanel ({ range, rule, 
           <button className='primary' onClick={save}>Save</button>
         </div>
       </section>
-    </div>
+    </Backdrop>
   )
 })

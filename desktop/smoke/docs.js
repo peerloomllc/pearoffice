@@ -76,7 +76,7 @@ module.exports = async function docs (t) {
   const someone = { identity: 'ab'.repeat(32), device: 'cd'.repeat(32), tab: null, row: null, col: null, editing: false, cursor: { anchor: endOfBody, head: endOfBody } }
   wc.send('worklet:event', { name: 'sheet:presence', data: { sheetId: docId, people: [someone] } })
   await waitFor('remote caret', "(document.querySelector('.doc-body .doc-caret .presence-tag') || {}).textContent === 'Someone'")
-  result.docCursors = await js("!document.querySelector('.banner[role=alert]') && document.querySelector('.doc-body').editor.state.plugins.some((p) => p.key === 'yjs-cursor$')")
+  result.docCursors = await js("!document.querySelector('.popup') && document.querySelector('.doc-body').editor.state.plugins.some((p) => p.key === 'yjs-cursor$')")
   await t.shot('PEAROFFICE_SMOKE_DOC_SHOT', 300)
   wc.send('worklet:event', { name: 'sheet:presence', data: { sheetId: docId, people: [] } })
   await waitFor('remote caret gone', "!document.querySelector('.doc-caret')")

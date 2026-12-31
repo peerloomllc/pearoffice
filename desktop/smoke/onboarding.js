@@ -77,16 +77,18 @@ module.exports = async function onboarding (t) {
   await wc.insertText('Apple banana\ncherry ')
   result.wordCount = await js("document.querySelector('.ob-count').textContent")
   await click('.ob-restore-form button[type=submit]')
-  await waitFor('word count error', "!!document.querySelector('.ob-error')", 3000)
-  result.countError = await js("document.querySelector('.ob-error').textContent")
-  // 12 words that are not recovery words: the worklet's error, inline.
+  await waitFor('word count error', "!!document.querySelector('.popup')", 3000)
+  result.countError = await js("document.querySelector('.popup-text').textContent")
+  await click('.popup button.primary')
+  // 12 words that are not recovery words: the worklet's error.
   await js("{ const b = document.querySelector('.ob-phrase'); b.focus(); b.select() } true")
   await wc.insertText(Array(12).fill('zzz').join(' '))
   await click('.ob-restore-form button[type=submit]')
-  await waitFor('bad phrase error', "(document.querySelector('.ob-error') || {}).textContent?.includes('not a recovery phrase word')", 5000)
-  result.badPhrase = await js("document.querySelector('.ob-error').textContent")
+  await waitFor('bad phrase error', "(document.querySelector('.popup-text') || {}).textContent?.includes('not a recovery phrase word')", 5000)
+  result.badPhrase = await js("document.querySelector('.popup-text').textContent")
   result.stillHere = (await ask('app:onboarding')).done === false
   await snap('5-restore-error')
+  await click('.popup button.primary')
   // Suggestions: a started word offers the words it begins, and a click
   // fills it and moves on (src/ui/PhraseInput.jsx).
   await js("{ const b = document.querySelector('.ob-phrase'); b.focus(); b.select() } true")
@@ -102,7 +104,7 @@ module.exports = async function onboarding (t) {
   result.linkOff = await js("document.querySelector('.ob-link-form button[type=submit]').disabled")
   await snap('6-link')
   // It asks first. A link to a device that is not there then waits until Cancel.
-  const askedFirst = async () => { await waitFor('asks before linking', "(document.querySelector('.link-modal h3') || {}).textContent === 'Link this computer to another device?'", 3000); await js("document.querySelector('.link-modal button.primary').click(); true") }
+  const askedFirst = async () => { await waitFor('asks before linking', "(document.querySelector('.popup h2') || {}).textContent === 'Link this computer to another device?'", 3000); await js("document.querySelector('.popup button.primary').click(); true") }
   const b64 = (n) => Buffer.alloc(32, n).toString('base64url')
   await js("document.querySelector('.ob-link').focus(); true")
   await wc.insertText('pearoffice://link?rv=' + b64(7) + '&k=' + b64(9) + '&a=' + 'ab'.repeat(32) + '&v=2')
@@ -115,14 +117,15 @@ module.exports = async function onboarding (t) {
   await click('.ob-cancel')
   await waitTitle('Link to my other device')
   result.cancelMs = Date.now() - cancelAt
-  result.cancelQuiet = await js("!document.querySelector('.ob-error')")
+  result.cancelQuiet = await js("!document.querySelector('.popup')")
   result.linkKept = (await js("document.querySelector('.ob-link').value")).startsWith('pearoffice://link?')
-  // A damaged link: the worklet's error, inline.
+  // A damaged link: the worklet's error.
   await js("document.querySelector('.ob-link').select(); true")
   await wc.insertText('pearoffice://link?v=2')
   await click('.ob-link-form button[type=submit]')
   await askedFirst()
-  await waitFor('bad link error', "(document.querySelector('.ob-error') || {}).textContent === 'This device link is damaged'", 5000)
+  await waitFor('bad link error', "(document.querySelector('.popup-text') || {}).textContent === 'This device link is damaged'", 5000)
+  await click('.popup button.primary')
   await click('.ob-back')
   await waitTitle('Welcome back')
   await click('.ob-back')

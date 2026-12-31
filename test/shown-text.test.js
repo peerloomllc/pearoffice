@@ -110,13 +110,15 @@ test('a part that cannot be drawn leaves the rest, and tries again', async () =>
     assert.equal(host.querySelectorAll('.not-shown').length, 0)
     draw({ boom: 1 })
     assert.equal(host.querySelector('#rest').textContent, 'still here')
-    assert.equal(host.querySelectorAll('.not-shown').length, 2)
-    flushSync(() => host.querySelector('.panel.not-shown .close').click())
+    assert.equal(host.querySelectorAll('.not-shown').length, 1)
+    // A panel's message is a pop-up over the page.
+    const button = (text) => [...document.querySelectorAll('.popup button')].find((x) => x.textContent === text)
+    flushSync(() => button('Close').click())
     assert.equal(closed, 1)
     draw('mended')
     assert.equal(host.querySelector('.empty.not-shown'), null)
-    flushSync(() => host.querySelector('.panel.not-shown .primary').click())
-    assert.equal(host.querySelectorAll('.not-shown').length, 0)
+    flushSync(() => button('Try again').click())
+    assert.equal(document.querySelector('.popup'), null)
     flushSync(() => root.unmount())
   } finally {
     console.error = quiet

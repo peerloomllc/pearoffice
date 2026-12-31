@@ -165,8 +165,8 @@ module.exports = async function app (t) {
   await waitFor('link field', "!!document.querySelector('.panel input[aria-label=\"Device link\"]')")
   await js("(() => { const i = document.querySelector('.panel input[aria-label=\"Device link\"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'pearoffice://link?rv=' + 'A'.repeat(43) + '&k=' + 'B'.repeat(43) + '&a=' + 'c'.repeat(64) + '&v=2'); i.dispatchEvent(new Event('input', { bubbles: true })) })()")
   await js("document.querySelector('.panel form button[type=submit]').click()")
-  await waitFor('asks before linking', "(document.querySelector('.link-modal h3') || {}).textContent === 'Link this computer to another device?'")
-  await js("document.querySelector('.link-modal button.primary').click()")
+  await waitFor('asks before linking', "(document.querySelector('.popup h2') || {}).textContent === 'Link this computer to another device?'")
+  await js("document.querySelector('.popup button.primary').click()")
   await waitFor('replace screen', "!!document.querySelector('.replace-files')")
   await t.shot('PEAROFFICE_SMOKE_REPLACE_SHOT')
   result.replaceScreen = await js("(() => { const r = document.querySelector('.replace-files'); return r.textContent.includes('already has files') && r.querySelectorAll('.warn li').length === 2 && !!r.querySelector('button.danger') })()")
@@ -313,8 +313,8 @@ module.exports = async function app (t) {
   await waitFor('share panel', "!!document.querySelector('.panel .invite-actions')")
   // It says that newcomers see earlier versions, and leads to Tidy up.
   await js("document.querySelector('.panel .tidy-first').click()")
-  await waitFor('tidy up from share', "document.querySelector('.panel h2')?.textContent === 'Tidy up this sheet?'")
-  await js("document.querySelector('.panel .close').click(); document.querySelector('.toolbar .share').click()")
+  await waitFor('tidy up from share', "document.querySelector('.popup h2')?.textContent === 'Tidy up this sheet?'")
+  await js("document.querySelector('.popup-buttons button').click(); document.querySelector('.toolbar .share').click()")
   await waitFor('share panel again', "document.querySelector('.panel .invite-actions')?.textContent.includes('They can also see earlier versions of this sheet.')")
   await js("[...document.querySelectorAll('.panel button')].find((b) => b.textContent.trim() === 'Invite to edit').click()")
   await waitFor('invite link', "(document.querySelector('.invite-link input') || {}).value?.startsWith('pearoffice://join?')")
@@ -341,13 +341,13 @@ module.exports = async function app (t) {
   await js("document.querySelector('.more-menu li.file-sub').click()")
   await waitFor('more menu', "[...document.querySelectorAll('.more-menu li')].some((l) => l.textContent.trim() === 'Delete for everyone')")
   await js("[...document.querySelectorAll('.more-menu li')].find((l) => l.textContent.trim() === 'Remove from this device').click()")
-  await waitFor('confirm', "[...document.querySelectorAll('.panel button')].some((b) => b.textContent.trim() === 'Remove' && !b.disabled)")
+  await waitFor('confirm', "[...document.querySelectorAll('.popup button')].some((b) => b.textContent.trim() === 'Remove' && !b.disabled)")
   // Every count the list shows from here on: once out, it must stay out
   // (an open editor asking for the list while the removal cleared its
   // storage once brought it back).
   await js("(() => { const n = () => document.querySelectorAll('.sheet-link:not(.all-files)').length; const seen = window.__smokeCounts = [n()]; window.__smokeCountsOff = new MutationObserver(() => { if (n() !== seen[seen.length - 1] && seen.length < 50) seen.push(n()) }); window.__smokeCountsOff.observe(document.body, { childList: true, subtree: true }) })()")
-  await js("[...document.querySelectorAll('.panel button')].find((b) => b.textContent.trim() === 'Remove').click()")
-  await waitFor('sheet removed', "!document.querySelector('.panel') && document.querySelectorAll('.sheet-link:not(.all-files)').length === " + (result.sheetsBefore - 1), 30000)
+  await js("[...document.querySelectorAll('.popup button')].find((b) => b.textContent.trim() === 'Remove').click()")
+  await waitFor('sheet removed', "!document.querySelector('.popup') && document.querySelectorAll('.sheet-link:not(.all-files)').length === " + (result.sheetsBefore - 1), 30000)
   await sleep(2000)
   result.sheetCounts = await js("(() => { window.__smokeCountsOff.disconnect(); return window.__smokeCounts.join(' ') })()")
   result.sheetsAfter = await js("document.querySelectorAll('.sheet-link:not(.all-files)').length")
@@ -401,17 +401,17 @@ async function devicesShot (t) {
     }
     // Remove button opens confirmation; Cancel closes it; Confirm removes the device.
     await t.js("document.querySelector('.linked-devices .danger-icon').click()")
-    await t.waitFor('remove confirmation', "!!document.querySelector('.remove-device-confirm') && document.querySelector('.remove-device-confirm').textContent.includes('Pixel 9')")
+    await t.waitFor('remove confirmation', "!!document.querySelector('.popup') && document.querySelector('.popup').textContent.includes('Pixel 9')")
     if (file) {
       process.env.PEAROFFICE_SMOKE_DEVICES_SHOT_CONFIRM = file.replace(/(\.png)?$/, '-confirm.png')
       await t.shot('PEAROFFICE_SMOKE_DEVICES_SHOT_CONFIRM', 300)
       await t.js("delete document.documentElement.dataset.theme")
     }
-    await t.js("[...document.querySelectorAll('.remove-device-confirm button')].find((b) => b.textContent.trim() === 'Cancel').click()")
-    await t.waitFor('confirmation cancelled', "!document.querySelector('.remove-device-confirm')")
+    await t.js("[...document.querySelectorAll('.popup button')].find((b) => b.textContent.trim() === 'Cancel').click()")
+    await t.waitFor('confirmation cancelled', "!document.querySelector('.popup')")
     await t.js("document.querySelector('.linked-devices .danger-icon').click()")
-    await t.waitFor('remove confirmation again', "!!document.querySelector('.remove-device-confirm')")
-    await t.js("document.querySelector('.remove-device-confirm button.danger').click()")
+    await t.waitFor('remove confirmation again', "!!document.querySelector('.popup')")
+    await t.js("document.querySelector('.popup button.danger').click()")
     await t.waitFor('device removed from list', "document.querySelectorAll('.linked-devices .device-row').length === 1")
     await t.js("document.querySelector('.panel .close').click()")
   } finally {

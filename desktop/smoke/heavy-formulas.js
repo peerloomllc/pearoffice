@@ -19,7 +19,7 @@ module.exports = async function heavyFormulas (t) {
   const cell = (r, c) => `(([...document.querySelectorAll('.grid .cell[data-r="${r}"][data-c="${c}"]')][0] || {}).textContent || '')`
   const note = "(document.querySelector('.spill-note') || {}).textContent || ''"
   const side = (title) => js(`[...document.querySelectorAll('.sheet-link')].find((b) => b.textContent.includes(${JSON.stringify(title)})).click()`)
-  const card = "document.querySelector('.stuck-file')"
+  const card = "document.querySelector('.popup.stuck-file')"
 
   // The cell, and one that uses it.
   await newSheet()
@@ -51,8 +51,8 @@ module.exports = async function heavyFormulas (t) {
   await waitFor('listed', "[...document.querySelectorAll('.sheet-link')].some((b) => b.textContent.includes('Budget'))")
   await side('Budget')
   await waitFor('the card', `!!${card} && !document.querySelector('.engine-stopped')`, 30000)
-  result.card = await js(`${card}.querySelector('h3').textContent`)
-  result.home = await js("!document.querySelector('.grid') && !document.querySelector('.file-tabs') && !document.querySelector('.banner')")
+  result.card = await js(`${card}.querySelector('h2').textContent`)
+  result.home = await js("!document.querySelector('.grid') && !document.querySelector('.file-tabs') && !document.querySelector('.popup:not(.stuck-file)')")
   result.kept = JSON.parse(fs.readFileSync(path.join(dataDir, 'stuck.json'), 'utf8')).sheetId === sheetId
   await shot('card')
   step('the file list and the card')

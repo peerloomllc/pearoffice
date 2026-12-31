@@ -10,6 +10,7 @@ import { ScanButton } from './Qr.jsx'
 import { START_WITH } from './Copied.jsx'
 import { readPref, writePref } from './prefs.js'
 import { askToLink } from './LinkConfirm.jsx'
+import { ErrorPopup } from './windows.jsx'
 import { CANCELLED, cancelLink, linkDevice, phraseWordCount, plainError, restorePhrase } from './takeIdentity.js'
 
 // The first-run welcome, your name and a short tour of what is different
@@ -247,7 +248,6 @@ export function Onboarding ({ tourOnly = false, hidden = false, me, onMe, onPhra
                 onChange={(e) => setLinkText(e.target.value)}
               />
               <ScanButton prefix='pearoffice://link?' what='a PearOffice device link' onError={setProblem} onLink={(l) => { setLinkText(l); linkNow(l) }} />
-              {problem && <p className='ob-error' role='alert'>{problem}</p>}
             </div>
             <div className='ob-foot'>
               <button type='button' className='ob-back' onClick={() => back('have')}><ArrowLeft size={16} aria-hidden='true' /> Back</button>
@@ -283,7 +283,6 @@ export function Onboarding ({ tourOnly = false, hidden = false, me, onMe, onPhra
                 onChange={setPhraseText}
               />
               <p className='ob-count'>{words === 1 ? '1 word' : words + ' words'} of 12</p>
-              {problem && <p className='ob-error' role='alert'>{problem}</p>}
             </div>
             <div className='ob-foot'>
               <button type='button' className='ob-back' disabled={waiting} onClick={() => back('have')}><ArrowLeft size={16} aria-hidden='true' /> Back</button>
@@ -367,6 +366,7 @@ export function Onboarding ({ tourOnly = false, hidden = false, me, onMe, onPhra
           </div>
         )}
       </section>
+      <ErrorPopup text={problem} onClose={() => setProblem(null)} />
     </div>
   )
 }

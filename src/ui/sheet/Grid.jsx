@@ -20,6 +20,24 @@ export const MAX_ZOOM = 2.5
 // The cell under a finger or the mouse, also when a handle lies over it.
 const cellUnder = (at) => document.elementsFromPoint(at.clientX, at.clientY).map((el) => el.closest('.cell')).find(Boolean)
 
+// What a screen reader says after each move of the selection: "B4, 120, formula".
+export function spoken ({ sel, range, merge, cell, chip, comment }) {
+  const at = colName(sel.col) + sel.row
+  if (!merge && (range.r1 !== range.r2 || range.c1 !== range.c2)) return colName(range.c1) + range.r1 + ' to ' + colName(range.c2) + range.r2 + ' selected'
+  const formula = cell && String(cell.input || '')[0] === '='
+  return [at, (chip && chip.text) || (cell && cell.display) || 'empty', formula && 'formula', comment && 'has a comment'].filter(Boolean).join(', ')
+}
+
+// Says it only when the selection moved, so not for what others type.
+function ReadAloud ({ sel, range, ...at }) {
+  const start = useRef(true)
+  const text = useMemo(() => {
+    if (start.current) { start.current = false; return '' }
+    return spoken({ sel, range, ...at })
+  }, [sel.row, sel.col, range.r1, range.c1, range.r2, range.c2]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className='read-aloud' aria-live='polite'>{text}</div>
+}
+
 // Spreadsheet grid. Only the visible rows and columns are rendered, so large
 // sheets stay fast. Headers are drawn outside the scroll area and moved with
 // the scroll position.
@@ -408,8 +426,13 @@ export const Grid = forwardRef(function Grid (props, ref) {
     )
   }
 
-  // One cell (or the whole of a merge, from its top-left).
-  function cellAt (r, c) {
+  // Cells of one row, for a screen reader. The row has no box of its own
+  // (display: contents), so the cells keep their place in the canvas.
+  const rowOf = (r, list, key = r) => <div key={key} role='row' aria-rowindex={r} className='grid-row'>{list}</div>
+
+  // One cell (or the whole of a merge, from its top-left). `under`: drawn
+  // again in a frozen part above it, so a screen reader skips this one.
+  function cellAt (r, c, under = false) {
         if (merged.hidden.has(r + ',' + c)) return null
         const m = merged.top.get(r + ',' + c)
         const cell = cells.get(r + ',' + c)
@@ -427,6 +450,12 @@ export const Grid = forwardRef(function Grid (props, ref) {
             style={{ top: rowY[r], height: m ? span(m.r1, m.r2) : rowH[r], left: colX[c], width: m ? colX[Math.min(m.c2, view.cols) + 1] - colX[c] : widths[c], paddingRight: hasBtn ? 36 : undefined, color: fmt.color || (link && !fmt.fill ? 'var(--pear-dark)' : inkOn(fmt.fill)), background: fmt.fill }}
             data-r={r}
             data-c={c}
+            role='gridcell'
+            aria-colindex={c}
+            aria-rowspan={m ? m.r2 - m.r1 + 1 : undefined}
+            aria-colspan={m ? m.c2 - m.c1 + 1 : undefined}
+            aria-selected={r >= range.r1 && r <= range.r2 && c >= range.c1 && c <= range.c2}
+            aria-hidden={under || undefined}
             // While a formula is typed, the cell goes into it instead and the
             // editor keeps focus.
             onMouseDown={(e) => { if (link && (e.ctrlKey || e.metaKey) && !editing) { e.preventDefault(); onSelect(r, c, false); onOpenLink(r, c); return } if (onPoint(r, c, e.shiftKey, e.ctrlKey || e.metaKey)) { e.preventDefault(); pointing.current = true; return } dragging.current = true; onSelect(r, c, e.shiftKey) }}
@@ -526,11 +555,11 @@ export const Grid = forwardRef(function Grid (props, ref) {
       <>
         {fr > 0 && (
           <div className='frozen frozen-top' style={{ height: frozenH, width: totalW, marginBottom: -frozenH }}>
-            {frozenRows.flatMap((r) => visCols.map((c) => cellAt(r, c)))}
+            {frozenRows.map((r) => rowOf(r, visCols.map((c) => cellAt(r, c))))}
             {marks((r) => r <= fr, (c) => c > fc)}
             {fc > 0 && (
               <div className='frozen frozen-corner' style={{ width: frozenW, height: frozenH }}>
-                {frozenRows.flatMap((r) => frozenCols.map((c) => cellAt(r, c)))}
+                {frozenRows.map((r) => rowOf(r, frozenCols.map((c) => cellAt(r, c))))}
                 {marks((r) => r <= fr, (c) => c <= fc)}
               </div>
             )}
@@ -538,7 +567,7 @@ export const Grid = forwardRef(function Grid (props, ref) {
         )}
         {fc > 0 && (
           <div className='frozen frozen-left' style={{ width: frozenW, height: totalH, marginBottom: -totalH }}>
-            {visRows.flatMap((r) => frozenCols.map((c) => cellAt(r, c)))}
+            {visRows.map((r) => rowOf(r, frozenCols.map((c) => cellAt(r, c))))}
             {marks((r) => r > fr, (c) => c <= fc)}
           </div>
         )}
@@ -594,10 +623,11 @@ export const Grid = forwardRef(function Grid (props, ref) {
         </div>
         {fr > 0 && <div className='frozen-heads' style={{ width: '100%', height: frozenH }}>{Array.from({ length: fr }, (_, i) => i + 1).filter((r) => rowH[r] > 0).map(rowHead)}</div>}
       </div>
-      <div className='body' ref={bodyRef} tabIndex={0} onScroll={onScroll} onKeyDown={onKeyDown} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} aria-label='Spreadsheet' role='grid'>
+      <div className='body' ref={bodyRef} tabIndex={0} onScroll={onScroll} onKeyDown={onKeyDown} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} aria-label='Spreadsheet' role='grid' aria-rowcount={view.rows} aria-colcount={view.cols} aria-multiselectable='true'>
         <div className='canvas' style={{ width: totalW, height: totalH }}>
           {frozenLayers()}
-          {[...(view.merges || []).filter((m) => (m.r1 < firstRow || m.c1 < firstCol) && m.r2 >= firstRow && m.c2 >= firstCol && m.r1 <= lastRow && m.c1 <= lastCol).map((m) => [m.r1, m.c1]), ...rows.flatMap((r) => cols.map((c) => [r, c]))].map(([r, c]) => cellAt(r, c))}
+          {(view.merges || []).filter((m) => (m.r1 < firstRow || m.c1 < firstCol) && m.r2 >= firstRow && m.c2 >= firstCol && m.r1 <= lastRow && m.c1 <= lastCol).map((m) => rowOf(m.r1, cellAt(m.r1, m.c1, inFrozen(m.r1, m.c1)), m.r1 + ',' + m.c1))}
+          {rows.map((r) => rowOf(r, cols.map((c) => cellAt(r, c, inFrozen(r, c)))))}
           {(range.r1 !== range.r2 || range.c1 !== range.c2) && (
             <div
               className='range'
@@ -716,6 +746,14 @@ export const Grid = forwardRef(function Grid (props, ref) {
         </div>
       </div>
       {corner}
+      <ReadAloud
+        sel={sel}
+        range={range}
+        merge={(view.merges || []).some((m) => m.r1 === range.r1 && m.c1 === range.c1 && m.r2 === range.r2 && m.c2 === range.c2)}
+        cell={cells.get(sel.row + ',' + sel.col)}
+        chip={smartChips && smartChips.get(sel.row + ',' + sel.col)}
+        comment={!!commentMarks && commentMarks.has(sel.row + ',' + sel.col)}
+      />
     </div>
   )
 })

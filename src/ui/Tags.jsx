@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { CaretLeft, Check, PencilSimple, Plus, Trash, X } from '@phosphor-icons/react'
 import { call, on } from './bridge.js'
 import { guarded } from './ErrorBoundary.jsx'
+import { Backdrop, Popup } from './windows.jsx'
 
 // { tags: [{ id, name, color }], files: { sheetId: [tagId] }, loaded }, kept live.
 export function useTags () {
@@ -70,7 +71,7 @@ export const TagsPanel = guarded(function TagsPanel ({ sheetId, title, onClose, 
 
   if (managing) return <ManageTags state={state} onBack={() => setManaging(false)} onClose={onClose} onError={onError} />
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel tags-panel' role='dialog' aria-label='Tags'>
         <header>
           <h2>Tags</h2>
@@ -109,7 +110,7 @@ export const TagsPanel = guarded(function TagsPanel ({ sheetId, title, onClose, 
           </div>
         )}
       </section>
-    </div>
+    </Backdrop>
   )
 })
 
@@ -126,58 +127,51 @@ function ManageTags ({ state, onBack, onClose, onError }) {
     try { await call('file:deleteTag', { id: dropping.id }); setDropping(null) } catch (err) { onError(err.message) }
   }
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel tags-panel' role='dialog' aria-label='Manage tags'>
         <header>
           <button className='link-button back' aria-label='Back' onClick={onBack}><CaretLeft size={18} /></button>
           <h2>Manage tags</h2>
           <button className='close' aria-label='Close' onClick={onClose}><X size={18} /></button>
         </header>
-        {dropping
-          ? (
-            <>
-              <p>
-                <strong>{dropping.name}</strong> will be deleted from all your devices
-                {count(dropping.id) ? (count(dropping.id) === 1 ? ' and taken off 1 file.' : ' and taken off ' + count(dropping.id) + ' files.') : '.'} The files stay.
-              </p>
-              <div className='row equal'>
-                <button onClick={() => setDropping(null)}>Keep it</button>
-                <button className='danger' onClick={drop}>Delete</button>
-              </div>
-            </>
-            )
-          : (
-            <ul className='folder-choices tag-manage'>
-              {state.tags.map((t) => (
-                <li key={t.id} className='tag-row'>
-                  {editing && editing.id === t.id
-                    ? (
-                      <>
-                        <input
-                          aria-label='Tag name'
-                          value={editing.name}
-                          maxLength={40}
-                          autoFocus
-                          onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                          onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(null) }}
-                        />
-                        <button className='icon-button' aria-label='Save' title='Save' disabled={!editing.name.trim()} onClick={save}><Check size={18} /></button>
-                      </>
-                      )
-                    : (
-                      <>
-                        <TagPill tag={t} />
-                        <span className='muted tag-count'>{count(t.id) === 1 ? '1 file' : count(t.id) + ' files'}</span>
-                        <button className='icon-button' aria-label={'Rename ' + t.name} title='Rename' onClick={() => setEditing({ id: t.id, name: t.name })}><PencilSimple size={18} /></button>
-                        <button className='icon-button danger' aria-label={'Delete ' + t.name} title='Delete' onClick={() => setDropping(t)}><Trash size={18} /></button>
-                      </>
-                      )}
-                </li>
-              ))}
-            </ul>
-            )}
+        <ul className='folder-choices tag-manage'>
+          {state.tags.map((t) => (
+            <li key={t.id} className='tag-row'>
+              {editing && editing.id === t.id
+                ? (
+                  <>
+                    <input
+                      aria-label='Tag name'
+                      value={editing.name}
+                      maxLength={40}
+                      autoFocus
+                      onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { e.preventDefault(); setEditing(null) } }}
+                    />
+                    <button className='icon-button' aria-label='Save' title='Save' disabled={!editing.name.trim()} onClick={save}><Check size={18} /></button>
+                  </>
+                  )
+                : (
+                  <>
+                    <TagPill tag={t} />
+                    <span className='muted tag-count'>{count(t.id) === 1 ? '1 file' : count(t.id) + ' files'}</span>
+                    <button className='icon-button' aria-label={'Rename ' + t.name} title='Rename' onClick={() => setEditing({ id: t.id, name: t.name })}><PencilSimple size={18} /></button>
+                    <button className='icon-button danger' aria-label={'Delete ' + t.name} title='Delete' onClick={() => setDropping(t)}><Trash size={18} /></button>
+                  </>
+                  )}
+            </li>
+          ))}
+        </ul>
+        {dropping && (
+          <Popup title='Delete this tag?' confirm='Delete' danger onConfirm={drop} onClose={() => setDropping(null)}>
+            <p>
+              <strong>{dropping.name}</strong> will be deleted from all your devices
+              {count(dropping.id) ? (count(dropping.id) === 1 ? ' and taken off 1 file.' : ' and taken off ' + count(dropping.id) + ' files.') : '.'} The files stay.
+            </p>
+          </Popup>
+        )}
       </section>
-    </div>
+    </Backdrop>
   )
 }
 
@@ -191,18 +185,8 @@ export const TemplateTagsPanel = guarded(function TemplateTagsPanel ({ sheetId, 
     } catch (err) { onError(err.message) }
   }
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <section className='panel template-tags' role='alertdialog' aria-label='Use the same tags as the template?'>
-        <header>
-          <h2>Use the same tags as the template?</h2>
-          <button className='close' aria-label='Close' onClick={onClose}><X size={18} /></button>
-        </header>
-        <p className='card-tags'>{tags.map((t) => <TagPill key={t.id} tag={t} />)}</p>
-        <div className='row equal'>
-          <button onClick={onClose}>No</button>
-          <button className='primary' onClick={yes}>Yes</button>
-        </div>
-      </section>
-    </div>
+    <Popup title='Use the same tags as the template?' cancel='No' confirm='Yes' onConfirm={yes} onClose={onClose}>
+      <p className='card-tags'>{tags.map((t) => <TagPill key={t.id} tag={t} />)}</p>
+    </Popup>
   )
 })

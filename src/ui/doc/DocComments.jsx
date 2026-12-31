@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { X, CheckCircle, ArrowCounterClockwise } from '@phosphor-icons/react'
 import { Comment, Box, Person, nameOf } from '../sheet/CommentPanel.jsx'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop } from '../windows.jsx'
 
 const GONE = 'The text this was about was deleted'
 const short = (s, n = 120) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
@@ -128,7 +129,7 @@ export const CommentsSheet = guarded(function CommentsSheet ({ sheetId, members,
   const shown = threads.filter((t) => showResolved || !t.resolved)
   const close = draft ? onDraftCancel : onClose
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}>
+    <Backdrop onClose={close}>
       <section className='panel comments-panel doc-comments-sheet' role='dialog' aria-label='Comments'>
         <header>
           <h2>{draft ? 'New comment' : thread ? 'Comment' : 'Comments'}</h2>
@@ -153,6 +154,6 @@ export const CommentsSheet = guarded(function CommentsSheet ({ sheetId, members,
               </>
               )}
       </section>
-    </div>
+    </Backdrop>
   )
 })

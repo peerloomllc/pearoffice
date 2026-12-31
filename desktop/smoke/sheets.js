@@ -331,7 +331,7 @@ module.exports = async function sheets (t) {
   await js("document.querySelector('.tools [aria-label=\"Alignment\"]').click()")
   await waitFor('only align palette open', "document.querySelectorAll('.tools .palette').length === 1 && !!document.querySelector('.tools .palette.align-menu') && !document.querySelector('.tools .palette .swatch')")
   await js("document.querySelector('.tools .align-menu [aria-label=\"Align right\"]').click()")
-  await waitFor('aligned right without error', "!document.querySelector('.banner[role=\"alert\"]')")
+  await waitFor('aligned right without error', "!document.querySelector('.popup')")
   await js("document.querySelector('.tools [aria-label=\"Alignment\"]').click()")
   await waitFor('align palette closed', "document.querySelectorAll('.tools .palette').length === 0")
 

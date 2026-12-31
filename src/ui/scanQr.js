@@ -1,5 +1,6 @@
 import jsQR from 'jsqr'
 import { call } from './bridge.js'
+import { addWindow } from './windows.jsx'
 
 // Phones: read one QR code with the camera, inside the page. Resolves with its
 // text, or null if the person cancels or refuses the camera.
@@ -8,8 +9,7 @@ import { call } from './bridge.js'
 // the https://localhost/ page) and each frame goes through jsQR, as in PearList.
 // No native scanner, so no Google ML Kit in the app.
 //
-// The overlay is a .panel-backdrop with a button.close, so Android Back closes
-// it through App.jsx's app:back handler like any other panel.
+// Esc and Android's Back button close it like any other window (windows.jsx).
 export async function scanQr () {
   // Android's WebView gives no camera without the app's CAMERA permission,
   // so the shell asks for it first. iOS asks by itself on getUserMedia.
@@ -33,7 +33,6 @@ export async function scanQr () {
     hint.style.cssText = 'position:absolute;top:70px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;border-radius:10px;padding:10px 16px;font-size:16px;white-space:nowrap'
     const cancel = document.createElement('button')
     cancel.type = 'button'
-    cancel.className = 'close'
     cancel.textContent = 'Cancel'
     cancel.style.cssText = 'position:absolute;bottom:60px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;border:none;border-radius:10px;padding:14px 28px;font-size:16px'
     root.append(video, frame, hint, cancel)
@@ -49,11 +48,14 @@ export async function scanQr () {
       done = true
       if (raf) cancelAnimationFrame(raf)
       if (stream) stream.getTracks().forEach((t) => t.stop())
+      remove()
       root.remove()
       if (err) reject(err)
       else resolve(text)
     }
     cancel.onclick = () => finish(null)
+    const remove = addWindow(root, () => finish(null))
+    cancel.focus()
 
     const tick = () => {
       if (done) return

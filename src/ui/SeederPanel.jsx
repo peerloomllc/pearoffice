@@ -1,12 +1,12 @@
-import React, { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { ArrowSquareOut, CaretLeft, CircleNotch, QrCode as QrIcon, X } from '@phosphor-icons/react'
+import React, { useEffect, useRef, useState } from 'react'
+import { ArrowSquareOut, CaretLeft, QrCode as QrIcon, X } from '@phosphor-icons/react'
 import { call } from './bridge.js'
 import { scanQr } from './scanQr.js'
 import { toSvg } from '../shared/qr.js'
 import { isMobile } from './sheet/xlsx.js'
 import { openUrl } from './About.jsx'
 import { guarded } from './ErrorBoundary.jsx'
+import { Backdrop, Popup } from './windows.jsx'
 
 // "Run a seeder on this computer" (desktop): a separate blind process the
 // desktop app starts and stops. Shows its pairing QR and what it holds.
@@ -16,11 +16,14 @@ function LocalSeeder ({ onPaired, onError }) {
   const [pairing, setPairing] = useState(null)
   const [busy, setBusy] = useState(false)
 
+  const failed = useRef(false) // asked every few seconds: says it once
+
   async function refresh () {
     try {
       setSettings(await call('app:settings'))
       setHost(await call('app:seederHost'))
-    } catch (err) { onError(err.message) }
+      failed.current = false
+    } catch (err) { if (!failed.current) onError(err.message); failed.current = true }
   }
   useEffect(() => { refresh(); const t = setInterval(refresh, 3000); return () => clearInterval(t) }, [])
 
@@ -86,50 +89,23 @@ function HostDevices ({ onError }) {
       {devices.map((d) => (
         <li key={d.deviceKey}>
           <span className='who'><span className='mono'>{d.deviceKey.slice(0, 12)}...</span> <span className='muted'>{d.sheets} file{d.sheets === 1 ? '' : 's'}</span></span>
-          {confirming === d.deviceKey
-            ? (
-              <span className='confirm'>
-                <button
-                  type='button'
-                  className='danger'
-                  onClick={async () => {
-                    try { await call('app:seederHostForget', { deviceKey: d.deviceKey }) } catch (err) { onError(err.message) }
-                    setConfirming(null)
-                    load()
-                  }}
-                >
-                  Forget
-                </button>
-                <button type='button' onClick={() => setConfirming(null)}>Keep</button>
-              </span>
-              )
-            : <button type='button' className='link-button' onClick={() => setConfirming(d.deviceKey)}>Forget</button>}
+          <button type='button' className='link-button' onClick={() => setConfirming(d.deviceKey)}>Forget</button>
         </li>
       ))}
-      {confirming && <li className='muted small'>The seeder stops accepting that device. Files no other paired device backs up are deleted from it after 7 days.</li>}
+      {confirming && (
+        <Popup
+          title='Forget this device?' confirm='Forget' danger
+          onConfirm={async () => {
+            setConfirming(null)
+            try { await call('app:seederHostForget', { deviceKey: confirming }) } catch (err) { onError(err.message) }
+            load()
+          }}
+          onClose={() => setConfirming(null)}
+        >
+          <p>The seeder stops accepting that device. Files no other paired device backs up are deleted from it after 7 days.</p>
+        </Popup>
+      )}
     </ul>
-  )
-}
-
-// The seeder panel's modal: a question with two buttons, a spinner while
-// something runs, or a result with one button. On document.body, above the
-// panel.
-function SeederModal ({ title, text, busy = false, confirmLabel, danger = false, onConfirm, onClose, closeLabel = 'Cancel' }) {
-  return createPortal(
-    <div className='seeder-modal-backdrop'>
-      <div className='seeder-modal' role='alertdialog' aria-label={title}>
-        {busy && <CircleNotch className='join-spinner' size={32} aria-hidden='true' />}
-        <h3>{title}</h3>
-        {text && <p className='muted'>{text}</p>}
-        {!busy && (onConfirm || onClose) && (
-          <div className='actions'>
-            {onConfirm && <button type='button' className={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</button>}
-            {onClose && <button type='button' onClick={onClose}>{closeLabel}</button>}
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body
   )
 }
 
@@ -144,11 +120,13 @@ export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onB
   const [busy, setBusy] = useState(false)
   const [seeders, setSeeders] = useState(null)
   const [msg, setMsg] = useState(null)
-  const [modal, setModal] = useState(null) // SeederModal's props, or null
+  const [modal, setModal] = useState(null) // a Popup's props and `text`, or null
   const close = () => setModal(null)
 
+  const failed = useRef(false) // asked every few seconds: says it once
+
   async function load () {
-    try { setSeeders(await call('seeder:list')) } catch (err) { onError(err.message) }
+    try { setSeeders(await call('seeder:list')); failed.current = false } catch (err) { if (!failed.current) onError(err.message); failed.current = true }
   }
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t) }, [])
 
@@ -165,7 +143,7 @@ export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onB
       close()
       setMsg('Paired. Your files are backing up to it.')
     } catch (err) {
-      setModal({ title: 'Could not pair', text: err.message, onClose: close, closeLabel: 'OK' })
+      setModal({ title: 'Could not pair', text: err.message, onClose: close })
     }
     setBusy(false)
     load()
@@ -175,7 +153,7 @@ export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onB
     try {
       const text = await scanQr()
       if (!text) return
-      if (!PREFIXES.some((p) => String(text).startsWith(p))) return setModal({ title: 'Could not pair', text: 'That QR code is not a seeder code.', onClose: close, closeLabel: 'OK' })
+      if (!PREFIXES.some((p) => String(text).startsWith(p))) return setModal({ title: 'Could not pair', text: 'That QR code is not a seeder code.', onClose: close })
       pair(String(text))
     } catch (err) { onError(err.message) }
   }
@@ -188,14 +166,14 @@ export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onB
       const kept = r.kept || []
       if (kept.length) {
         const list = kept.map((x) => (x.title || 'Untitled file') + (x.addedByName ? ' (added by ' + x.addedByName + ')' : '')).join(', ')
-        setModal({ title: 'Stopped on this device', text: (kept.length === 1 ? 'This file still backs up to it: ' : 'These files still back up to it: ') + list + '. Only the file\'s owner or whoever added it there can stop that.', onClose: close, closeLabel: 'OK' })
+        setModal({ title: 'Stopped on this device', text: (kept.length === 1 ? 'This file still backs up to it: ' : 'These files still back up to it: ') + list + '. Only the file\'s owner or whoever added it there can stop that.', onClose: close })
       } else {
         close()
         setMsg('Stopped using this seeder.')
       }
     } catch (err) {
       await load()
-      setModal({ title: 'Could not stop', text: err.message, onClose: close, closeLabel: 'OK' })
+      setModal({ title: 'Could not stop', text: err.message, onClose: close })
     }
   }
 
@@ -208,7 +186,7 @@ export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onB
     setModal({
       title: 'Stop using this seeder?',
       text: parts.join(' ') || 'No files back up to it.',
-      confirmLabel: 'Stop using',
+      confirm: 'Stop using',
       danger: true,
       onConfirm: () => stop(seederKey),
       onClose: close
@@ -216,7 +194,7 @@ export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onB
   }
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget && !modal) onClose() }}>
+    <Backdrop onClose={onClose}>
       <form className='panel seeder-panel' role='dialog' aria-label='Seeder' onSubmit={(e) => { e.preventDefault(); pair(link) }}>
         <header>
           {onBack && <button type='button' className='link-button back' onClick={onBack}><CaretLeft size={14} /> Settings</button>}
@@ -258,8 +236,8 @@ export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onB
             ))}
           </ul>
         )}
-        {modal && <SeederModal {...modal} />}
+        {modal && <Popup {...modal}>{modal.text && <p>{modal.text}</p>}</Popup>}
       </form>
-    </div>
+    </Backdrop>
   )
 })

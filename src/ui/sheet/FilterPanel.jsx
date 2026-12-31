@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { X, SortAscending, SortDescending } from '@phosphor-icons/react'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop } from '../windows.jsx'
 
 const CONDITIONS = [
   ['', 'No condition'],
@@ -45,7 +46,7 @@ export const FilterPanel = guarded(function FilterPanel ({ title, values, rule, 
   }
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel' role='dialog' aria-label='Filter'>
         <header>
           <h2>Filter {title}</h2>
@@ -57,7 +58,7 @@ export const FilterPanel = guarded(function FilterPanel ({ title, values, rule, 
             <button onClick={() => onSort(true)}><SortDescending size={16} /> Z to A</button>
           </div>
         )}
-        <input ref={searchRef} type='search' placeholder='Search values' aria-label='Search values' value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') onClose() }} />
+        <input ref={searchRef} type='search' placeholder='Search values' aria-label='Search values' value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') apply() }} />
         <div className='filter-values'>
           <label className='check'><input type='checkbox' checked={allListed} onChange={flipAll} /> {q ? 'All found' : 'All'}</label>
           {listed.map((v) => (
@@ -81,6 +82,6 @@ export const FilterPanel = guarded(function FilterPanel ({ title, values, rule, 
           <button className='primary' onClick={apply}>Apply</button>
         </div>
       </section>
-    </div>
+    </Backdrop>
   )
 })

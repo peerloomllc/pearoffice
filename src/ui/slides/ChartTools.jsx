@@ -3,6 +3,7 @@ import { popAt } from '../prefs.js'
 import { X, Plus, Minus, ChartBar, ChartBarHorizontal, ChartLine, ChartLineUp, ChartPie, ChartDonut, ChartScatter, Pentagon, Table, Stack, Tag, TextAa, WaveSine } from '@phosphor-icons/react'
 import { ColourPalette, SwatchButton, colourOf, popBelow } from './ShapeTools.jsx'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop } from '../windows.jsx'
 
 // The tools for a selected chart on a slide (proposals/2026-10-06-slides-
 // followups.md, "Charts"): its type, title, legend, values on the chart,
@@ -177,11 +178,10 @@ export const ChartDataPanel = guarded(function ChartDataPanel ({ value, onData, 
   const removeSeries = (k) => grid.series.length > 1 && update({ ...grid, series: grid.series.filter((_, i) => i !== k) })
   const close = () => { flush(); onClose() }
   const scatter = value.chart.type === 'scatter'
-  const keys = (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close() } }
 
   return (
-    <div className='panel-backdrop chart-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}>
-      <section className='panel chart-panel chart-data-panel' role='dialog' aria-label='Chart data' onKeyDown={keys}>
+    <Backdrop className='chart-backdrop' onClose={close}>
+      <section className='panel chart-panel chart-data-panel' role='dialog' aria-label='Chart data'>
         <header>
           <h2>Chart data</h2>
           <button className='close' aria-label='Close' onClick={close}><X size={18} /></button>
@@ -221,6 +221,6 @@ export const ChartDataPanel = guarded(function ChartDataPanel ({ value, onData, 
           <button className='add-series' onClick={addSeries} disabled={grid.series.length >= MAX_SERIES}><Plus size={16} /> Add series</button>
         </div>
       </section>
-    </div>
+    </Backdrop>
   )
 })

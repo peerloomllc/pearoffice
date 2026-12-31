@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { DeviceMobile, Laptop } from '@phosphor-icons/react'
 import { call, on } from './bridge.js'
 import { writePref } from './prefs.js'
+import { ErrorPopup } from './windows.jsx'
 
 // The welcome opens at this step once (Onboarding.jsx).
 export const START_WITH = 'pearoffice:startWith'
@@ -45,7 +46,7 @@ function Copied () {
           <h2 className='ob-title'>Your PearOffice data was copied from another {device}</h2>
           <p>To keep your files safe, this {device} needs to start on its own. If you still have the old {device}, open PearOffice there and link this {device}.</p>
           <p>Nothing is deleted: the copy stays on this {device}.</p>
-          {problem && <p className='ob-error' role='alert'>{problem}</p>}
+          <ErrorPopup text={problem} onClose={() => setProblem(null)} />
           <div className='ob-actions'>
             <button ref={main} className='primary' disabled={busy} onClick={() => start('')}>Start on this {device}</button>
             <button disabled={busy} onClick={() => start('restore')}>Restore from my recovery phrase</button>

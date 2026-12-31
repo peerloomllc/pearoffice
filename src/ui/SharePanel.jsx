@@ -7,6 +7,7 @@ import { TagPill, tagsOf, useTags } from './Tags.jsx'
 import { guarded } from './ErrorBoundary.jsx'
 import { shownText } from '../shared/text.js'
 import { isMobile } from './save.js'
+import { Backdrop, Popup } from './windows.jsx'
 
 const ROLE_LABEL = { owner: 'Owner', editor: 'Can edit', viewer: 'Can view' }
 
@@ -36,7 +37,7 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
   const [data, setData] = useState(null)
   const [link, setLink] = useState(null) // { link, role }
   const [copied, setCopied] = useState(false)
-  const [confirming, setConfirming] = useState(null) // identity being removed
+  const [confirming, setConfirming] = useState(null) // the member to remove
   const [removing, setRemoving] = useState(false)
 
   const load = useCallback(async () => {
@@ -73,7 +74,7 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
     try {
       const { leftOut } = await call('sheet:removeMember', { sheetId, identity })
       onClose()
-      if (leftOut.length) onError(leftOutText(name || 'Unnamed', noun, leftOut))
+      if (leftOut.length) onError(leftOutText(name || 'Unnamed', noun, leftOut), leftOut.every((x) => x.font) ? 'Some fonts are missing' : 'Some pictures are missing')
     } catch (err) {
       onError(err.message)
       setRemoving(false)
@@ -82,7 +83,7 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
   }
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel' role='dialog' aria-label={'Share this ' + noun}>
         <header>
           <h2>Share</h2>
@@ -123,7 +124,6 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
               </div>
             )}
             {!isOwner && <p className='muted'>Only the owner can invite people or change roles.</p>}
-            {isOwner && confirming && <p className='warn'>Removing someone moves the {noun} to new keys. They keep what they already had and see nothing new. Anyone editing the old copy at that moment may lose that last change.</p>}
 
             {(data.myRole === 'owner' || data.myRole === 'editor') && <ShareTags sheetId={sheetId} noun={noun} onError={onError} />}
 
@@ -132,13 +132,7 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
               {data.members.map((p) => (
                 <li key={p.identity}>
                   <span className='who'><MemberAvatar sheetId={sheetId} member={p} size={28} />{p.name || 'Unnamed'}{p.isMe ? ' (you)' : ''}</span>
-                  {isOwner && p.role !== 'owner' && confirming === p.identity && (
-                    <span className='confirm'>
-                      <button className='danger' disabled={removing} onClick={() => remove(p)}>{removing ? 'Removing...' : 'Remove'}</button>
-                      <button disabled={removing} onClick={() => setConfirming(null)}>Keep</button>
-                    </span>
-                  )}
-                  {isOwner && p.role !== 'owner' && confirming !== p.identity
+                  {isOwner && p.role !== 'owner'
                     ? (
                       <span className='member-actions'>
                       <select
@@ -151,10 +145,10 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
                         <option value='editor'>Can edit</option>
                         <option value='viewer'>Can view</option>
                       </select>
-                      <button className='link-button' onClick={() => setConfirming(p.identity)}>Remove</button>
+                      <button className='link-button' onClick={() => setConfirming(p)}>Remove</button>
                       </span>
                       )
-                    : confirming !== p.identity && <span className='role'>{ROLE_LABEL[p.role]}</span>}
+                    : <span className='role'>{ROLE_LABEL[p.role]}</span>}
                 </li>
               ))}
             </ul>
@@ -179,10 +173,16 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
             )}
 
             <Backups sheetId={sheetId} noun={noun} members={data.members} onError={onError} />
+
+            {confirming && (
+              <Popup title={'Remove ' + (confirming.name || 'Unnamed') + '?'} confirm={removing ? 'Removing...' : 'Remove'} danger disabled={removing} onConfirm={() => remove(confirming)} onClose={() => { if (!removing) setConfirming(null) }}>
+                <p>Removing someone moves the {noun} to new keys. They keep what they already had and see nothing new. Anyone editing the old copy at that moment may lose that last change.</p>
+              </Popup>
+            )}
           </>
         )}
       </section>
-    </div>
+    </Backdrop>
   )
 })
 

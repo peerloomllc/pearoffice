@@ -38,6 +38,7 @@ import { useFileFonts } from '../fileFonts.js'
 import { FontSelect, FontPanel } from '../FontSelect.jsx'
 import { useToolOverflow } from '../toolOverflow.jsx'
 import { columnTexts, suggestion } from './autocomplete.js'
+import { Backdrop, Popup } from '../windows.jsx'
 
 const COLOURS = ['#1f2420', '#b3261e', '#c2410c', '#a16207', '#15803d', '#0e7490', '#1d4ed8', '#7e22ce']
 const FONTS = [['', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']]
@@ -1791,43 +1792,25 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
       )}
 
       {confirmMerge && (
-        <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) setConfirmMerge(null) }}>
-          <section className='panel' role='dialog' aria-label='Merge cells'>
-            <header>
-              <h2>Merge cells?</h2>
-              <button className='close' aria-label='Close' onClick={() => setConfirmMerge(null)}><X size={18} /></button>
-            </header>
-            <p>Merging keeps only the top-left cell's contents. The other cells in {colName(confirmMerge.c1) + confirmMerge.r1}:{colName(confirmMerge.c2) + confirmMerge.r2} will be cleared. Undo brings them back.</p>
-            <div className='row end'>
-              <button onClick={() => setConfirmMerge(null)}>Cancel</button>
-              <button className='primary' onClick={() => { const r = confirmMerge; setConfirmMerge(null); run('sheet:merge', r) }}>Merge</button>
-            </div>
-          </section>
-        </div>
+        <Popup title='Merge cells?' confirm='Merge' onConfirm={() => { const r = confirmMerge; setConfirmMerge(null); run('sheet:merge', r) }} onClose={() => setConfirmMerge(null)}>
+          <p>Merging keeps only the top-left cell's contents. The other cells in {colName(confirmMerge.c1) + confirmMerge.r1}:{colName(confirmMerge.c2) + confirmMerge.r2} will be cleared. Undo brings them back.</p>
+        </Popup>
       )}
       {droppingTab && (
-        <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) setDroppingTab(null) }}>
-          <section className='panel' role='dialog' aria-label='Delete tab'>
-            <header>
-              <h2>Delete "{droppingTab.name}"?</h2>
-              <button className='close' aria-label='Close' onClick={() => setDroppingTab(null)}><X size={18} /></button>
-            </header>
-            <p>The tab and its cells go for everyone in this sheet. Formulas on other tabs that use it will show #REF!. Undo brings it back.</p>
-            <div className='row end'>
-              <button onClick={() => setDroppingTab(null)}>Keep it</button>
-              <button
-                className='danger'
-                onClick={async () => {
-                  const t = droppingTab
-                  setDroppingTab(null)
-                  const r = await run('sheet:deleteTab', { tabId: t.id })
-                  if (r && t.id === view.tabId) { setTabId(null); select(1, 1) }
-                }}
-              >Delete tab
-              </button>
-            </div>
-          </section>
-        </div>
+        <Popup
+          title={'Delete "' + droppingTab.name + '"?'}
+          confirm='Delete tab'
+          danger
+          onConfirm={async () => {
+            const t = droppingTab
+            setDroppingTab(null)
+            const r = await run('sheet:deleteTab', { tabId: t.id })
+            if (r && t.id === view.tabId) { setTabId(null); select(1, 1) }
+          }}
+          onClose={() => setDroppingTab(null)}
+        >
+          <p>The tab and its cells go for everyone in this sheet. Formulas on other tabs that use it will show #REF!. Undo brings it back.</p>
+        </Popup>
       )}
       {editingChart && chartById(editingChart) && (
         <ChartPanel
@@ -1844,7 +1827,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         const w = Math.min(window.innerWidth - 24, 900)
         const h = Math.min(Math.round(w * 0.75), window.innerHeight - 220)
         return (
-          <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) setViewingChart(null) }}>
+          <Backdrop onClose={() => setViewingChart(null)}>
             <section className='panel chart-full' role='dialog' aria-label='Chart'>
               <header>
                 <h2>{c.title || 'Chart'}</h2>
@@ -1858,7 +1841,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
                 {canEdit && <button className='danger' onClick={() => chartActions.remove(c.id)}><Trash size={16} /></button>}
               </div>
             </section>
-          </div>
+          </Backdrop>
         )
       })()}
       {finding && (
@@ -1932,23 +1915,13 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
           />
         )
       })()}
-      {badEntry && (
-        <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) setBadEntry(null) }}>
-          <section className='panel' role='alertdialog' aria-label='Not allowed'>
-            <header>
-              <h2>{badEntry.rule.onBad === 'warn' ? 'Keep this value?' : 'That value is not allowed'}</h2>
-              <button className='close' aria-label='Close' onClick={() => { setBadEntry(null); focusGrid() }}><X size={18} /></button>
-            </header>
-            <p>{explain(badEntry.rule)}</p>
-            <div className='row end'>
-              {badEntry.rule.onBad === 'warn'
-                ? <button onClick={() => { const b = badEntry; setBadEntry(null); writeEntry(b.row, b.col, b.effective !== undefined ? b.effective : b.value, b.move, b.numFmt, b.value) }}>Keep it</button>
-                : <button onClick={() => { setBadEntry(null); focusGrid() }}>Cancel</button>}
-              <button className='primary' onClick={() => { const b = badEntry; setBadEntry(null); setEditing({ row: b.row, col: b.col, value: b.value, source: 'grid' }) }}>Change it</button>
-            </div>
-          </section>
-        </div>
-      )}
+      {badEntry && (() => {
+        const change = () => { const b = badEntry; setBadEntry(null); setEditing({ row: b.row, col: b.col, value: b.value, source: 'grid' }) }
+        const keep = () => { const b = badEntry; setBadEntry(null); writeEntry(b.row, b.col, b.effective !== undefined ? b.effective : b.value, b.move, b.numFmt, b.value) }
+        return badEntry.rule.onBad === 'warn'
+          ? <Popup title='Keep this value?' cancel='Change it' confirm='Keep it' onConfirm={keep} onClose={change}><p>{explain(badEntry.rule)}</p></Popup>
+          : <Popup title='That value is not allowed' confirm='Change it' onConfirm={change} onClose={() => { setBadEntry(null); focusGrid() }}><p>{explain(badEntry.rule)}</p></Popup>
+      })()}
       {picking && selRule && (() => {
         // An item that looks like a formula is entered as text.
         const pick = (item) => { setPicking(null); writeEntry(picking.row, picking.col, /^[='"]/.test(item) ? "'" + item : item, null) }
@@ -1969,7 +1942,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
         const editChoices = <li className='pick-edit' role='option' aria-selected={false} onClick={() => { setPicking(null); setValidating({ r1: selRule.r1, c1: selRule.c1, r2: selRule.r2, c2: selRule.c2 }) }}><span className='pick-tick' aria-hidden='true'><PencilSimple size={16} /></span>Edit choices...</li>
         return phone
           ? (
-            <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) setPicking(null) }}>
+            <Backdrop onClose={() => setPicking(null)}>
               <section className='panel' role='dialog' aria-label='Pick a value'>
                 <header>
                   <h2>{colName(picking.col) + picking.row}</h2>
@@ -1981,7 +1954,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
                 </ul>
                 {multi && <div className='row equal'><button className='primary' onClick={() => setPicking(null)}>Done</button></div>}
               </section>
-            </div>
+            </Backdrop>
             )
           : (
             <ul className='menu pick-menu' role='listbox' style={{ left: Math.max(8, picking.x - 200), top: picking.y + 2 }}>

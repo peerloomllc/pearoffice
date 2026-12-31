@@ -3,7 +3,7 @@
 // of the app goes on. From PearPetal's ErrorBoundary.jsx.
 
 import React, { Component } from 'react'
-import { X } from '@phosphor-icons/react'
+import { Popup } from './windows.jsx'
 
 export class ErrorBoundary extends Component {
   constructor (props) {
@@ -34,20 +34,10 @@ export class ErrorBoundary extends Component {
     const again = () => this.setState({ error: null })
     if (onClose) {
       return (
-        <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-          <section className='panel not-shown' role='alertdialog' aria-label='This could not be shown'>
-            <header>
-              <h2>This could not be shown</h2>
-              <button className='close' aria-label='Close' onClick={onClose}><X size={18} /></button>
-            </header>
-            <p>{text}</p>
-            <p className='small not-shown-detail'>{detail}</p>
-            <div className='row equal'>
-              <button onClick={onClose}>Close</button>
-              <button className='primary' onClick={again}>Try again</button>
-            </div>
-          </section>
-        </div>
+        <Popup title='This could not be shown' cancel='Close' confirm='Try again' onConfirm={again} onClose={onClose}>
+          <p>{text}</p>
+          <p className='small not-shown-detail'>{detail}</p>
+        </Popup>
       )
     }
     return (

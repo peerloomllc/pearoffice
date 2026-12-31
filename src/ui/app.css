@@ -241,6 +241,9 @@ button, input, select { font: inherit; color: inherit; }
 
 .body { overflow: auto; position: relative; outline: none; touch-action: pan-x pan-y; }
 .canvas { position: relative; }
+.grid-row { display: contents; }
+/* Only for a screen reader. */
+.read-aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cell {
   position: absolute;
   height: var(--row-h);
@@ -396,8 +399,6 @@ button, input, select { font: inherit; color: inherit; }
 .panel button.wallet { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
 .wallet > span { display: flex; flex-direction: column; }
 .wallet .muted { margin: 0; }
-.panel.donate-reminder { max-width: 380px; }
-.panel .already { align-self: center; }
 .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; }
 .me { display: flex; align-items: flex-start; gap: 10px; padding: 0 4px; }
 .me-picture { border: none; background: none; padding: 0; margin-top: 4px; cursor: pointer; border-radius: 50%; flex: none; }
@@ -461,26 +462,29 @@ button, input, select { font: inherit; color: inherit; }
 .update-bar { display: flex; align-items: center; gap: 8px; }
 .update-bar > span { flex: 1; }
 .update-bar .icon-button { border: 0; background: none; padding: 4px; color: inherit; display: inline-flex; }
-.member-actions, .confirm { display: flex; align-items: center; gap: 6px; }
+.member-actions { display: flex; align-items: center; gap: 6px; }
 .panel button.danger { border-color: var(--danger); color: var(--danger); }
-/* The seeder panel and its modal (SeederPanel.jsx). */
+/* The seeder panel (SeederPanel.jsx). */
 .seeder-panel .seeder-links { justify-content: space-between; }
 .seeder-panel .seeder-links .link-button { display: inline-flex; align-items: center; gap: 4px; }
 .seeder-panel .seeder-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.seeder-modal-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-.seeder-modal { background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 18px 50px rgb(0 0 0 / 0.25); width: min(400px, 100%); padding: 20px; display: flex; flex-direction: column; gap: 10px; text-align: center; }
-.seeder-modal h3 { margin: 0; font-size: 17px; font-weight: 600; color: var(--ink); }
-.seeder-modal p { margin: 0; }
-.seeder-modal .actions { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
-.seeder-modal button { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 8px; padding: 10px 14px; cursor: pointer; }
-.seeder-modal button.primary { background: var(--pear); border-color: var(--pear); color: var(--on-pear); font-weight: 600; }
-.seeder-modal button.danger { background: var(--danger); border-color: var(--danger); color: var(--on-pear); font-weight: 600; }
-/* Linking a device (LinkConfirm.jsx), above the welcome and the panels. */
-.panel-backdrop.link-modal-backdrop { align-items: center; padding: 16px; background: rgb(0 0 0 / 0.45); z-index: 60; }
-.link-modal:focus { outline: none; }
-.link-modal .link-number { font-size: 38px; line-height: 1.2; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; color: var(--ink); }
-.link-modal .actions.pair { flex-direction: row; }
-.link-modal .actions.pair button { flex: 1; }
+/* An error or a question (Popup in windows.jsx), above the welcome and the panels. */
+.popup-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); display: flex; padding: 16px; overflow-y: auto; z-index: 60; }
+.popup-backdrop[hidden] { display: none; }
+.popup { margin: auto; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 18px 50px rgb(0 0 0 / 0.25); width: min(400px, 100%); padding: 20px; display: flex; flex-direction: column; gap: 10px; text-align: center; overflow-wrap: anywhere; }
+.popup:focus, .panel:focus { outline: none; }
+.popup h2 { margin: 0; font-size: 17px; font-weight: 600; color: var(--ink); }
+.popup-text { display: flex; flex-direction: column; gap: 10px; color: var(--muted); line-height: 1.45; }
+.popup-text p { margin: 0; }
+.popup-text strong { color: var(--ink); }
+.popup-buttons { display: flex; gap: 8px; margin-top: 4px; }
+.popup-buttons button { flex: 1 1 0; min-width: 0; }
+.popup button:not(.link-button) { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+.popup button.primary { background: var(--pear); border-color: var(--pear); color: var(--on-pear); font-weight: 600; }
+.popup button.danger { background: var(--danger); border-color: var(--danger); color: var(--on-pear); font-weight: 600; }
+.popup button:disabled { opacity: 0.5; cursor: default; }
+.popup > .link-button { align-self: center; }
+.link-number { font-size: 38px; line-height: 1.2; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; color: var(--ink); }
 .panel .warn { color: var(--danger); font-size: 13px; }
 .sheet-link.removed { color: var(--muted); text-decoration: line-through; }
 
@@ -798,7 +802,6 @@ h1, h2, h3, .brand, .new-sheet, .sheet-link.active, .empty h1, .title, .tab.acti
 .cf-tools { display: flex; gap: 2px; }
 .panel .cf-tools .icon-button { border: 0; background: none; padding: 4px; width: auto; height: auto; color: var(--muted); }
 .panel .cf-tools .icon-button:disabled { opacity: 0.3; cursor: default; }
-.panel .error { color: var(--error); margin: 0; }
 
 /* Named ranges (proposals/2026-10-04-sheet-tools.md) */
 .formula-bar span.address { cursor: pointer; }
@@ -1408,7 +1411,6 @@ body.dpg-dragging .picture-bubble { display: none; }
 .ob-choice-go { flex: none; color: var(--muted); }
 .ob-card input.ob-link { font-size: 14px; }
 .ob-body p.ob-count { font-size: 13px; margin-top: -6px; }
-.ob-body p.ob-error { color: var(--error); font-size: 14px; }
 .ob-card button.scan-button { flex: none; width: min(300px, 100%); }
 .ob-waiting .join-spinner { margin-bottom: 4px; }
 .ob-camera { position: absolute; right: -2px; bottom: -2px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--pear); color: var(--on-pear); border: 3px solid var(--panel); }
@@ -1443,9 +1445,6 @@ body.dpg-dragging .picture-bubble { display: none; }
 .panel .device-row .icon-button:hover { background: var(--head); color: var(--ink); }
 .panel .device-row .icon-button.danger-icon:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .devices-note { margin: 4px 0 8px; }
-.remove-device-confirm { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; padding: 12px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--danger) 5%, var(--panel)); }
-.remove-device-confirm p { margin: 0; }
-.remove-device-confirm .row.end { margin-top: 2px; }
 
 /* Typing the recovery phrase (PhraseInput.jsx): a grid of 12 boxes on
    desktop, one word at a time on phones, suggestions under both. */
@@ -1839,7 +1838,7 @@ body,
   /* Panels */
   .panel button:where(:not(.close):not(.link-button):not(.swatch):not(.chip):not(.chip-dot):not(.me-picture)),
   .panel input:where(:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file'])), .panel select,
-  .seeder-modal button { min-height: 44px; flex-shrink: 0; }
+  .popup button:not(.link-button) { min-height: 44px; }
   .panel .close { width: 44px; height: 44px; margin: -10px -10px -10px 0; }
   .panel .check, .filter-values .check { padding-top: 11px; padding-bottom: 11px; }
   .panel .pic-actions .pic-button { width: 44px; height: 44px; }

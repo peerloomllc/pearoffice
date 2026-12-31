@@ -4,6 +4,7 @@ import { call } from './bridge.js'
 import { ScanButton } from './Qr.jsx'
 import { guarded } from './ErrorBoundary.jsx'
 import { INVITE_PREFIXES } from '../shared/invite.js'
+import { Backdrop } from './windows.jsx'
 
 export const JoinPanel = guarded(function JoinPanel ({ initialLink = '', onStarted, onClose, onError }) {
   const [link, setLink] = useState(initialLink)
@@ -22,7 +23,7 @@ export const JoinPanel = guarded(function JoinPanel ({ initialLink = '', onStart
   }
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <form className='panel' role='dialog' aria-label='Join a file' onSubmit={join}>
         <header>
           <h2>Join a file</h2>
@@ -42,7 +43,7 @@ export const JoinPanel = guarded(function JoinPanel ({ initialLink = '', onStart
           <button className='primary' type='submit' disabled={busy || !link.trim()}>{busy ? 'Joining...' : 'Join'}</button>
         </div>
       </form>
-    </div>
+    </Backdrop>
   )
 })
 
@@ -65,7 +66,7 @@ export const JoinProgress = guarded(function JoinProgress ({ entry, onBackground
     ['Getting the file', letIn ? 'now' : 'next']
   ]
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onBackground() }}>
+    <Backdrop onClose={onBackground}>
       <section className='panel join-progress' role='dialog' aria-label='Joining a file'>
         <header>
           <h2>Joining {entry.title ? '"' + entry.title + '"' : 'a file'}</h2>
@@ -100,7 +101,7 @@ export const JoinProgress = guarded(function JoinProgress ({ entry, onBackground
           {waited > BACKGROUND_AFTER_MS && <button onClick={onBackground}>Keep going in the background</button>}
         </div>
       </section>
-    </div>
+    </Backdrop>
   )
 })
 

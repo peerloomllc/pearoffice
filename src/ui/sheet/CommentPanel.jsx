@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { X, PencilSimple, Trash, CheckCircle, ArrowCounterClockwise } from '@phosphor-icons/react'
 import { MemberAvatar, Avatar } from '../Avatar.jsx'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop } from '../windows.jsx'
 
 const when = (at) => (at ? new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
 
@@ -83,7 +84,7 @@ export const CommentPanel = guarded(function CommentPanel ({ sheetId, address, t
     setText('')
   }
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel comments-panel' role='dialog' aria-label='Comments'>
         <header>
           <h2>Comments on {address}</h2>
@@ -107,7 +108,7 @@ export const CommentPanel = guarded(function CommentPanel ({ sheetId, address, t
           </>
         )}
       </section>
-    </div>
+    </Backdrop>
   )
 })
 
@@ -115,7 +116,7 @@ export const CommentsList = guarded(function CommentsList ({ sheetId, threads, m
   const [showResolved, setShowResolved] = useState(false)
   const shown = threads.filter((t) => showResolved || !t.resolved)
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel comments-panel' role='dialog' aria-label='All comments'>
         <header>
           <h2>Comments</h2>
@@ -138,6 +139,6 @@ export const CommentsList = guarded(function CommentsList ({ sheetId, threads, m
           ))}
         </ul>
       </section>
-    </div>
+    </Backdrop>
   )
 })

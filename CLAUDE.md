@@ -234,6 +234,11 @@ Code that works for any kind of file sits apart from each editor's own
   length), `oneValue.js` (whether a formula can only give one value). A stopped
   cell shows `#LIMIT!`; `stopped` in `sheet:view` says why (`stopReason` in
   `SheetView.jsx`).
+- `src/ui/windows.jsx` - everything that opens over the app: `Backdrop` around a
+  panel, `Popup` for a question and `ErrorPopup` for an error (each view's
+  `onError` ends there). They take and give back the focus, keep Tab inside and
+  close with Esc and Android's Back (`closeTop`); a new panel goes in a
+  `Backdrop`, and one made without React calls `addWindow` (`scanQr.js`).
 - `src/ui/ErrorBoundary.jsx` - a part that cannot be drawn shows a message in
   its place and the rest goes on: around the file list, each open file and,
   through `guarded(...)`, each panel (new panels too).
@@ -530,7 +535,7 @@ take five scenes: files, sheet, document, slides, sharing.
   bundle must create, edit and read a sheet over stdin/stdout, and the seeder
   bundle must start and print a pairing link.
 - `npm run smoke:desktop`: drives the real UI in Electron with an offscreen
-  window and real key and mouse events, in thirty-four parts. Each part is its own
+  window and real key and mouse events, in thirty-five parts. Each part is its own
   launch with a throwaway data folder and a 60 s limit, and prints one
   `ok`/`not ok` line, then a summary line. `sheets` is the grid editor
   (typing, Enter after Tab going back to the first column, AutoComplete
@@ -662,6 +667,11 @@ take five scenes: files, sheet, document, slides, sharing.
   next start, skipped versions together, Esc and every version from About
   (about 5 s; `PEAROFFICE_SMOKE_WHATS_NEW_SHOT=<png>` saves it). The other
   parts start with it seen.
+  `reading` is DESIGN-RULES.md: every panel and question takes the focus, keeps
+  Tab inside, closes with Esc and gives the focus back, an error over a panel,
+  moving in a sheet read aloud (`spoken` in `Grid.jsx`) with the cells in
+  Chromium's accessibility tree, and no text under 12 px or a contrast of 4.5
+  in light and dark (about 25 s; `PEAROFFICE_SMOKE_READING_SHOTS=<folder>`).
   `app` is the shell: the New picker, theme, Seeder and Devices panels
   (Linked devices: this device's default name, renaming, kept after
   reopening and a reload; `PEAROFFICE_SMOKE_DEVICES_SHOT=<png>` saves the

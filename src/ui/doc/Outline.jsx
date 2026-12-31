@@ -1,6 +1,7 @@
 import React from 'react'
 import { useEditorState } from '@tiptap/react'
 import { X } from '@phosphor-icons/react'
+import { Backdrop } from '../windows.jsx'
 
 // The document's outline: its Title and headings 1 to 3, read live from the
 // editor. A side panel on desktop, a bottom sheet on phones.
@@ -49,7 +50,7 @@ export function Outline ({ editor, phone, onClose }) {
     : <p className='muted outline-empty'>Headings you add appear here.</p>
   if (phone) {
     return (
-      <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <Backdrop onClose={onClose}>
         <section className='panel outline-panel' role='dialog' aria-label='Outline'>
           <header>
             <h2>Outline</h2>
@@ -57,7 +58,7 @@ export function Outline ({ editor, phone, onClose }) {
           </header>
           {list}
         </section>
-      </div>
+      </Backdrop>
     )
   }
   return (

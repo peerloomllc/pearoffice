@@ -4,6 +4,7 @@ import React, { useState } from 'react'
 import { X, Plus } from '@phosphor-icons/react'
 import { colName } from './a1.js'
 import { guarded } from '../ErrorBoundary.jsx'
+import { Backdrop } from '../windows.jsx'
 
 export const SortPanel = guarded(function SortPanel ({ range, headerGuess, headerNames, firstKey, onSort, onClose }) {
   const [header, setHeader] = useState(headerGuess)
@@ -14,7 +15,7 @@ export const SortPanel = guarded(function SortPanel ({ range, headerGuess, heade
   const setKey = (i, patch) => setKeys((ks) => ks.map((k, j) => (j === i ? { ...k, ...patch } : k)))
 
   return (
-    <div className='panel-backdrop' onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <Backdrop onClose={onClose}>
       <section className='panel' role='dialog' aria-label='Sort'>
         <header>
           <h2>Sort {colName(range.c1) + range.r1}:{colName(range.c2) + range.r2}</h2>
@@ -43,6 +44,6 @@ export const SortPanel = guarded(function SortPanel ({ range, headerGuess, heade
           <button className='primary' onClick={() => onSort({ keys, header })}>Sort</button>
         </div>
       </section>
-    </div>
+    </Backdrop>
   )
 })

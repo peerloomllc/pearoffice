@@ -355,18 +355,10 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
 
   // Pictures from the file picker or the clipboard: shrunk and stored as in
   // documents (src/ui/doc/pictures.js), then put on this slide, selected.
-  const [toast, setToast] = useState(null)
-  const toastTimer = useRef(null)
-  useEffect(() => () => clearTimeout(toastTimer.current), [])
-  const showToast = (text) => {
-    clearTimeout(toastTimer.current)
-    setToast(text)
-    toastTimer.current = setTimeout(() => setToast(null), 4000)
-  }
   const fileRef = useRef(null)
   const addPictures = async (files) => {
     const list = [...files].filter((f) => isPicture(f.type))
-    if (!list.length) { showToast('This kind of picture cannot be added.'); return }
+    if (!list.length) { onError('This kind of picture cannot be added.'); return }
     const slideId = current
     for (const file of list) {
       try {
@@ -375,7 +367,7 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
         pictures.put(a.ref, p.bytes, p.mime)
         const id = change((doc) => slidesModel.addPicture(doc, slideId, { ref: a.ref, hash: a.hash, mime: a.mime, w: a.w, h: a.h, alt: '' }))
         if (id) { stopEditing(); setSel([id]); setTimeout(focusStage, 0) }
-      } catch (err) { showToast(err.message) }
+      } catch (err) { onError(err.message) }
     }
   }
 
@@ -586,7 +578,6 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
         {selChart && dataPanel === selChart.id && (
           <ChartDataPanel key={selChart.id} value={selChart.chart} onData={(data) => change((doc) => slidesModel.setChart(doc, chartSlide, selChart.id, { data }))} onClose={() => { setDataPanel(null); setTimeout(focusStage, 0) }} />
         )}
-        {toast && <div className='toast' role='status'>{toast}</div>}
         {/* Phones: Present floats at the bottom centre, out of the toolbar's
             way, and steps aside while you type. */}
         {phone && !presenting && !editing && !notesEditor && deck.slides.length > 0 && (
