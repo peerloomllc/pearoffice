@@ -56,6 +56,6 @@ function buildTable () {
   return table
 }
 
-const LIFT = buildTable()
+const LIFT = { ...buildTable(), TDIST: [0, 1, 2] } // TDIST is not in the catalog (older.js)
 
 module.exports = { LIFT }

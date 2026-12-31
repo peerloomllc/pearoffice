@@ -8,6 +8,7 @@ const FormulaError = require('./vendor/fast-formula-parser/formulas/error')
 const { FormulaHelpers: H, Types } = require('./vendor/fast-formula-parser/formulas/helpers')
 const { Infix } = require('./vendor/fast-formula-parser/formulas/operators')
 const engineering = require('./vendor/fast-formula-parser/formulas/functions/engineering')
+const { DistributionFunctions } = require('./vendor/fast-formula-parser/formulas/functions/distribution')
 const { lists, ranges } = require('./lists')
 const { rounding } = require('./rounding')
 const { newerFunctions } = require('./newer')
@@ -363,8 +364,16 @@ function VALUE (text) {
   return m[1] || (m[2] || m[3]) === '-' ? -n : n
 }
 
+// From before Excel 2010 (older.js): T.DIST.RT or T.DIST.2T, by its last argument.
+function TDIST (x, degrees, tails) {
+  degrees = Math.trunc(H.accept(degrees, Types.NUMBER))
+  tails = Math.trunc(H.accept(tails, Types.NUMBER))
+  if (tails !== 1 && tails !== 2) throw FormulaError.NUM
+  return DistributionFunctions['T.DIST.2T'](x, { value: degrees }) / (tails === 1 ? 2 : 1)
+}
+
 function fillFunctions () {
-  const out = { ...criteriaFunctions, ...rounding, MATCH, LOOKUP, SWITCH, SUBSTITUTE, VALUE, CHOOSE, SEARCH, SEARCHB: SEARCH, LOGEST, 'T.TEST': TTEST, MDETERM, MINVERSE }
+  const out = { ...criteriaFunctions, ...rounding, MATCH, LOOKUP, SWITCH, SUBSTITUTE, VALUE, CHOOSE, SEARCH, SEARCHB: SEARCH, LOGEST, 'T.TEST': TTEST, TDIST, MDETERM, MINVERSE }
   for (const name of COMPLEX_RESULTS) out[name] = complexOut(engineering[name])
   Object.assign(out, newerFunctions(), arrayFunctions())
   for (const [name, impl] of Object.entries(FILLS)) {

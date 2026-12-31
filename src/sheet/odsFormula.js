@@ -10,9 +10,18 @@
 
 // Functions LibreOffice stores with a COM.MICROSOFT. prefix (Excel-only, or
 // newer than OpenFormula).
-const MICROSOFT = new Set(['ANCHORARRAY', 'CHOOSECOLS', 'CHOOSEROWS', 'CONCAT', 'DROP', 'EXPAND', 'FILTER', 'HSTACK', 'IFS', 'LET',
-  'MAXIFS', 'MINIFS', 'RANDARRAY', 'SEQUENCE', 'SORT', 'SORTBY', 'SWITCH', 'TAKE', 'TEXTAFTER', 'TEXTBEFORE', 'TEXTJOIN', 'TEXTSPLIT',
-  'TOCOL', 'TOROW', 'UNIQUE', 'VSTACK', 'WRAPCOLS', 'WRAPROWS', 'XLOOKUP', 'XMATCH'])
+const MICROSOFT = new Set(('AGGREGATE ANCHORARRAY BETA.DIST BETA.INV BINOM.DIST BINOM.INV CEILING CEILING.MATH CEILING.PRECISE CHISQ.DIST CHISQ.DIST.RT ' +
+  'CHISQ.INV CHISQ.INV.RT CHISQ.TEST CHOOSECOLS CHOOSEROWS CONCAT CONFIDENCE.NORM CONFIDENCE.T COVARIANCE.P COVARIANCE.S DROP ' +
+  'ENCODEURL EXPAND EXPON.DIST F.DIST.RT F.INV.RT F.TEST FILTER FLOOR FLOOR.MATH FLOOR.PRECISE FORECAST.LINEAR GAMMA.DIST GAMMA.INV ' +
+  'GAMMALN.PRECISE HSTACK HYPGEOM.DIST IFS ISO.CEILING LET LOGNORM.DIST LOGNORM.INV MAXIFS MINIFS MODE.MULT MODE.SNGL NEGBINOM.DIST ' +
+  'NETWORKDAYS.INTL NORM.DIST NORM.INV NORM.S.DIST NORM.S.INV PERCENTILE.EXC PERCENTILE.INC PERCENTRANK.EXC PERCENTRANK.INC ' +
+  'POISSON.DIST QUARTILE.EXC QUARTILE.INC RANDARRAY RANK.AVG RANK.EQ SEQUENCE SORT SORTBY STDEV.P STDEV.S SWITCH T.DIST T.DIST.2T ' +
+  'T.DIST.RT T.INV T.INV.2T T.TEST TAKE TEXTAFTER TEXTBEFORE TEXTJOIN TEXTSPLIT TOCOL TOROW UNIQUE VAR.P VAR.S VSTACK WEIBULL.DIST ' +
+  'WORKDAY.INTL WRAPCOLS WRAPROWS XLOOKUP XMATCH Z.TEST').split(' '))
+// And those it stores under another name.
+const RENAMED = { 'F.DIST': 'FDIST', 'F.INV': 'FINV', 'SKEW.P': 'SKEWP' }
+for (const n of ['CHIDIST', 'CHIINV', 'CHITEST', 'FDIST', 'FINV', 'NORMSDIST', 'NORMSINV', 'TDIST']) RENAMED[n] = 'LEGACY.' + n
+const FROM_RENAMED = Object.fromEntries(Object.entries(RENAMED).map(([n, stored]) => [stored, n]))
 
 const CELL = '\\$?[A-Za-z]{1,3}\\$?\\d+'
 const SHEET = "(?:'(?:[^']|'')+'|[A-Za-z_][\\w.]*)!"
@@ -64,6 +73,7 @@ function toOds (f) {
         if (call) {
           n = n.replace(/^_xlfn\.(_xlws\.)?/i, '')
           if (MICROSOFT.has(n.toUpperCase())) n = 'COM.MICROSOFT.' + n
+          else if (Object.hasOwn(RENAMED, n.toUpperCase())) n = RENAMED[n.toUpperCase()]
         } else if (/^(TRUE|FALSE)$/i.test(n)) {
           n = n.toUpperCase() + '()'
         }
@@ -136,6 +146,7 @@ function fromOds (f) {
       let n = name[0]
       i += n.length
       n = n.replace(/^COM\.MICROSOFT\./i, '').replace(/^_xlpm\./i, '')
+      if (s[i] === '(' && Object.hasOwn(FROM_RENAMED, n.toUpperCase())) n = FROM_RENAMED[n.toUpperCase()]
       if (/^(TRUE|FALSE)$/i.test(n) && s.slice(i, i + 2) === '()') { i += 2; n = n.toUpperCase() }
       out += n
       continue
@@ -186,13 +197,29 @@ function odsTabs (contentXml) {
   return tabs.map((t) => ({ name: t.name, formulas: t.formulas }))
 }
 
+// The file's named ranges, as SheetJS gives those of an .xlsx (from an .ods it
+// gives a tab called "My prices" as "&apos;My prices&apos;"). A name inside a
+// tab is for that tab only and is left out, as in an .xlsx (workbookToTabs).
+function odsNames (contentXml) {
+  const names = []
+  let depth = 0
+  for (const [, close, kind, attrs, selfClose] of contentXml.matchAll(/<(\/?)table:(named-range|table)(?=[\s/>])([^>]*?)(\/?)>/g)) {
+    if (kind === 'table') { if (!selfClose) depth += close ? -1 : 1; continue }
+    const ref = !close && depth === 0 && attr(attrs, 'table:cell-range-address')
+    if (ref) names.push({ Name: attr(attrs, 'table:name'), Ref: refFromOds(ref) })
+  }
+  return names
+}
+
 // Fix a workbook SheetJS read from a .ods file: the tab names as the file has
-// them, and every formula from the file converted here.
+// them, its named ranges, and every formula from the file converted here.
 function fixOdsWorkbook (XLSX, fflate, wb, bytes) {
   let files
   try { files = fflate.unzipSync(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), { filter: (f) => f.name === 'content.xml' }) } catch { return wb }
   if (!files['content.xml']) return wb
-  const tabs = odsTabs(fflate.strFromU8(files['content.xml']))
+  const contentXml = fflate.strFromU8(files['content.xml'])
+  const tabs = odsTabs(contentXml)
+  wb.Workbook = { ...wb.Workbook, Names: odsNames(contentXml) }
   const names = wb.SheetNames.slice()
   tabs.forEach((t, i) => {
     if (i >= names.length) return

@@ -12,8 +12,11 @@ const XLSX = require('xlsx/dist/xlsx.mini.min.js')
 const fflate = require('fflate')
 const model = require('../src/sheet/sheetModel')
 const { evaluateSheet } = require('../src/sheet/formula')
-const { workbookToTabs, odsBytes, READ_OPTIONS } = require('../src/sheet/xlsxMap')
+const { workbookToTabs, odsBytes, workbookBytes, READ_OPTIONS } = require('../src/sheet/xlsxMap')
 const { toOds, fromOds, fixOdsWorkbook } = require('../src/sheet/odsFormula')
+const { toFile, fromFile } = require('../src/sheet/xlsxMap')
+const { FUNCTIONS } = require('../src/sheet/formula/catalog')
+const { OLDER } = require('../src/sheet/formula/older')
 
 function dump (doc) {
   const values = evaluateSheet(doc)
@@ -112,6 +115,60 @@ test('LibreOffice reads our .ods and computes the same totals, and we read its .
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+const NAMES = [...FUNCTIONS.map((f) => f.name).filter((n) => n !== 'ANCHORARRAY'), ...Object.keys(OLDER), 'TDIST']
+
+test('every function name goes out and comes back the same', () => {
+  for (const name of NAMES) {
+    assert.equal(fromFile(toFile(name + '(1)')), name + '(1)')
+    assert.equal(fromOds(toOds(toFile(name + '(1)'))), name + '(1)')
+  }
+  assert.equal(toFile('NORM.DIST(1,0,1,TRUE)&"IFS(1)"'), '_xlfn.NORM.DIST(1,0,1,TRUE)&"IFS(1)"')
+  assert.equal(toFile('NETWORKDAYS.INTL(1,2)+STDEV(A1:A3)+IFERROR(1,2)'), 'NETWORKDAYS.INTL(1,2)+STDEV(A1:A3)+IFERROR(1,2)')
+  assert.equal(toOds('CHIDIST(3,2)+_xlfn.F.DIST(1,2,3,TRUE)'), 'of:=LEGACY.CHIDIST(3;2)+FDIST(1;2;3;TRUE())')
+  assert.equal(fromOds('of:=LEGACY.FDIST(1;2;3)+FDIST(1;2;3;TRUE())'), 'FDIST(1,2,3)+F.DIST(1,2,3,TRUE)')
+})
+
+test('LibreOffice knows the functions in our .ods and .xlsx', { skip: !soffice && 'needs soffice' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pearoffice-names-'))
+  // Names it does not know in these files; the second lot it takes only
+  // without the mark that Excel needs.
+  const strange = /^(BAHTTEXT|DBCS)$/
+  const strangeXlsx = /^(BINOM\.DIST\.RANGE|IM(SINH|COSH|TAN|COT|SECH?|CSCH?))$/
+  const cells = NAMES.map((name, i) => ({ row: i + 1, col: 1, input: '=' + name + (/^(NOW|TODAY|PI|RAND|NA|TRUE|FALSE)$/.test(name) ? '()' : '(1)'), value: 1, fmt: {} }))
+  const file = { title: 'Names', names: [], tabs: [{ name: 'S', widths: {}, charts: [], cells }] }
+  try {
+    for (const [ext, bytes] of [['ods', odsBytes(XLSX, fflate, file)], ['xlsx', workbookBytes(XLSX, fflate, file)]]) {
+      fs.writeFileSync(path.join(dir, 'names.' + ext), bytes)
+      execFileSync('soffice', ['--headless', '-env:UserInstallation=file://' + path.join(dir, 'profile'), '--convert-to', 'fods', '--outdir', dir, path.join(dir, 'names.' + ext)], { stdio: 'ignore', timeout: 120000 })
+      // One it does not know is kept in small letters.
+      const read = [...fs.readFileSync(path.join(dir, 'names.fods'), 'utf8').matchAll(/table:formula="of:=([^"(]*)\(/g)].map((m) => m[1])
+      assert.equal(read.length, NAMES.length)
+      assert.deepEqual(NAMES.filter((name, i) => /[a-z]/.test(read[i]) && !strange.test(name) && !(ext === 'xlsx' && strangeXlsx.test(name))), [], ext)
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('named ranges in an .ods come in', () => {
+  const named = (name, at) => '<table:named-range table:name="' + name + '" table:base-cell-address="$S.$A$1" table:cell-range-address="' + at + '"/>'
+  const row = (cells) => '<table:table-row>' + cells + '</table:table-row>'
+  const n = (v) => '<table:table-cell office:value-type="float" office:value="' + v + '"><text:p>' + v + '</text:p></table:table-cell>'
+  const f = (formula) => '<table:table-cell table:formula="of:=' + formula + '" office:value-type="float" office:value="0"/>'
+  const content = '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3"><office:body><office:spreadsheet>' +
+    '<table:table table:name="Bob\'s &amp; co">' + row(n(3) + f('SUM(costs)')) + row(n(4) + f('rate*2')) + '<table:named-expressions>' + named('onlyhere', "$'Bob''s &amp; co'.$A$1") + '</table:named-expressions></table:table>' +
+    '<table:table table:name="S">' + row(n(5)) + '</table:table>' +
+    '<table:named-expressions>' + named('costs', "$'Bob''s &amp; co'.$A$1:.$A$2") + named('rate', '$S.$A$1') + named('gone', '$S.#REF!') +
+    '<table:named-expression table:name="sum" table:base-cell-address="$S.$A$1" table:expression="1+2"/></table:named-expressions>' +
+    '</office:spreadsheet></office:body></office:document-content>'
+  const doc = importBytes(fflate.zipSync({ mimetype: fflate.strToU8('application/vnd.oasis.opendocument.spreadsheet'), 'content.xml': fflate.strToU8(content),
+    'styles.xml': fflate.strToU8('<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"/>'),
+    'META-INF/manifest.xml': fflate.strToU8('<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"/>') }))
+  assert.deepEqual([...doc.getMap('names').values()].map((x) => x.name).sort(), ['costs', 'rate'])
+  const values = evaluateSheet(doc).get(model.tabIds(doc)[0])
+  assert.deepEqual([values.get('1,2').value, values.get('2,2').value], [7, 10])
 })
 
 // Charts (src/sheet/odsCharts.js).

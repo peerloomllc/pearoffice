@@ -9,7 +9,7 @@ const { FUNCTIONS, COMMON_FUNCTIONS, suggest, search } = require('../src/sheet/f
 const { analyze, helpFor, insertFunction, canPoint, pointFunction, canAddArg, closeParens, refText } = require('../src/sheet/formula/help')
 const { fillFunctions } = require('../src/sheet/formula/fills')
 
-const NOT_LISTED = new Set(['CELL', 'INFO', 'PHONETIC', 'FILTERXML', 'WEBSERVICE', 'FORECAST.ETS', 'FORECAST.ETS.CONFINT', 'FORECAST.ETS.SEASONALITY', 'FORECAST.ETS.STAT'])
+const NOT_LISTED = new Set(['TDIST', 'CELL', 'INFO', 'PHONETIC', 'FILTERXML', 'WEBSERVICE', 'FORECAST.ETS', 'FORECAST.ETS.CONFINT', 'FORECAST.ETS.SEASONALITY', 'FORECAST.ETS.STAT'])
 
 test('the suggestions list every working function and nothing else', () => {
   const dir = path.join(__dirname, '..', 'src', 'sheet', 'formula', 'vendor', 'fast-formula-parser', 'formulas', 'functions')

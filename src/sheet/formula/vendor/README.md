@@ -41,6 +41,8 @@ Changes from upstream:
   `formulas/operators.js` (`compareOp`) take null as 0, "" or FALSE, and
   `EMPTY_CELL` in `grammar/hooks.js` is what a function gives when its answer is
   an empty cell. Upstream gave #NULL! for that.
+- `grammar/hooks.js`: an older function name is worked out as the newer one
+  (`src/sheet/formula/older.js`).
 - `grammar/parsing.js`: one to three letters are a column only beside a colon,
   else a name. `grammar/lexing.js` and `grammar/utils.js` read `$A:$A` and
   `$1:$1`.
