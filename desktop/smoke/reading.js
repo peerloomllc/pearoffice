@@ -181,6 +181,26 @@ module.exports = async function reading (t) {
   await waitFor('typed where the cursor was', `${doc}.textContent === 'abXcd'`, 4000).catch(async () => { throw new Error('the cursor moved: ' + await js(`${doc}.textContent`)) })
   step('the cursor stays in a document')
 
+  // A narrow window is laid out as on a phone: the side menu is not read while it is out of sight,
+  // and what opened from it gives the focus to the button that opens the menu.
+  const [w0, h0] = t.win.getContentSize()
+  t.win.setContentSize(700, h0)
+  wc.debugger.attach('1.3')
+  const about = async () => (await wc.debugger.sendCommand('Accessibility.getFullAXTree')).nodes.some((n) => !n.ignored && n.name && n.name.value === 'About PearOffice')
+  const reads = async (want) => { for (let i = 0; i < 40; i++) { if (await about() === want) return; await t.sleep(100) } throw new Error('side menu read: ' + !want) }
+  await waitFor('narrow', "getComputedStyle(document.querySelector('.nav-toggle')).display !== 'none'")
+  await reads(false)
+  await js("document.querySelector('.nav-toggle').click()")
+  await reads(true)
+  await js("document.querySelector('.sidebar .new-sheet').focus(); document.querySelector('.sidebar .new-sheet').click()")
+  await waitFor('New from the menu', `${count} === 1`)
+  await reads(false)
+  wc.debugger.detach()
+  await key('Escape')
+  await waitFor('focus on the menu button', `${count} === 0 && document.activeElement.className === 'nav-toggle'`, 4000)
+  t.win.setContentSize(w0, h0)
+  step('the side menu of a narrow window')
+
   result.unreadable = unreadable
   if (unreadable.length) throw new Error('hard to read: ' + unreadable.slice(0, 8).join(' | '))
   return result.error
