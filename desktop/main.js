@@ -10,7 +10,7 @@ const { SeederProcess } = require('./seeder-process')
 const { resolvePaths } = require('./paths')
 const { createLoginItem } = require('./login')
 const { startUpdates } = require('./updates')
-const { installMenuEntry } = require('./appimage')
+const { installMenuEntry, shouldInstallMenuEntry } = require('./appimage')
 const { createFileWindows } = require('./file-windows')
 const { createMainPlace } = require('./main-window')
 const spelling = require('./spellcheck')
@@ -62,7 +62,7 @@ const ICON = path.join(__dirname, 'build', 'icon.png')
 // The macOS menu bar wants a one-colour template image, which it draws
 // black or white to match the bar; @2x is picked up beside it.
 const TRAY_MAC = path.join(__dirname, 'build', 'trayTemplate.png')
-if (!SMOKE && process.platform === 'linux' && process.env.APPIMAGE) {
+if (shouldInstallMenuEntry({ portable: !!PORTABLE, moving: !!MOVING })) {
   try { installMenuEntry({ appImage: process.env.APPIMAGE, image: nativeImage.createFromPath(ICON) }) } catch (err) { console.error('[pearoffice] menu entry', err.message) }
 }
 if (app.isPackaged && !PORTABLE) app.setAsDefaultProtocolClient('pearoffice')
