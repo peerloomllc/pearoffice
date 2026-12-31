@@ -76,7 +76,7 @@ class Utils {
     parseCol(col) {
         return {
             ref: {
-                col: this.columnNameToNumber(col),
+                col: this.columnNameToNumber(col.replace('$', '')),
                 row: undefined,
             },
         };

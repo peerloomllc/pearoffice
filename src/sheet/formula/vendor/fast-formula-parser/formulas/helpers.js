@@ -79,6 +79,9 @@ class FormulaHelpers {
 
         if (typeof obj === 'number')
             number = obj;
+        // PearOffice: an empty cell
+        else if (obj === null || obj === undefined)
+            number = 0;
         // TRUE -> 1, FALSE -> 0
         else if (typeof obj === 'boolean') {
             if (allowBoolean) {
@@ -203,7 +206,8 @@ class FormulaHelpers {
             return param;
 
         const isArray = param.isArray;
-        if (param.value != null) param = param.value;
+        // PearOffice: null is the value of an empty cell.
+        if (param.value !== undefined) param = param.value;
 
         // return an un-parsed type.
         if (type == null)
@@ -231,6 +235,9 @@ class FormulaHelpers {
         if (isArray) {
             param = param[0][0];
         }
+        // PearOffice: an empty cell is "", FALSE or 0, as the function takes it.
+        if (param === null)
+            param = type === Types.STRING ? '' : type === Types.BOOLEAN ? false : 0;
         const paramType = this.type(param);
         if (type === Types.STRING) {
             if (paramType === Types.BOOLEAN)

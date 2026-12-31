@@ -14,6 +14,7 @@ const {
     Name,
     Number,
     Boolean,
+    AbsoluteRow,
     Column,
 
     // At,
@@ -362,8 +363,18 @@ class Parsing extends EmbeddedActionsParser {
             },
             {
                 ALT: () => {
+                    // PearOffice: a column only in A:C, else a name of one to
+                    // three letters.
+                    const beforeColon = $.LA(0).tokenType === Colon;
                     const column = $.CONSUME(Column).image;
-                    return $.ACTION(() => this.utils.parseCol(column))
+                    const inRange = beforeColon || $.LA(1).tokenType === Colon;
+                    return $.ACTION(() => inRange ? this.utils.parseCol(column) : context.getVariable(column))
+                }
+            },
+            {
+                ALT: () => {
+                    const row = $.CONSUME(AbsoluteRow).image;
+                    return $.ACTION(() => this.utils.parseRow(row.slice(1)))
                 }
             },
             // A row check should be here, but the token is same with Number,

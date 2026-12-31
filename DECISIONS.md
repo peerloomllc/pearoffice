@@ -2,6 +2,14 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-31 - An empty cell is 0, "" or FALSE, and short names are names
+Tier: T1. Approved by Tim 2026-12-31 (`../proposals/2026-12-31-pearoffice-import-and-lookups.md`).
+Context: `=B2=""` was FALSE for an empty B2, `ROUND`, `ABS` and others gave an error for one, a lookup that found one gave `#NULL!`, and since 2026-12-30 such an error is also the answer of every total over it. `=A1*tax` was 0 for a cell named `tax`, because one to three letters were read as a column, and `=SUM($A:$A)` was 0.
+Decision: An empty cell is whichever of 0, "" and FALSE the formula needs, named directly or found by a function. One to three letters are a column only beside a colon, else a name; without such a name they give `#NAME?`.
+A formula whose answer is an empty cell shows nothing, where Excel shows 0, as `=B2` always has here.
+Measured: 220 public workbooks with Excel's own values, 132,929 formula cells: 329 more are right, none was lost.
+Alternatives: only the lookups. The empty cell a lookup finds goes through the same comparison and the same functions as one named directly.
+Compat: Nothing stored changes. Until everyone has this version, a cell can look different in 1.1.19.
 ## 2026-12-31 - An imported cell that reads another workbook keeps its saved value
 Tier: T1. Approved by Tim 2026-12-31 (`../proposals/2026-12-31-pearoffice-import-and-lookups.md`, part 1).
 Context: PearOffice cannot open the other file, so such a formula gave `#REF!`, and since 2026-12-30 every total over it did too.

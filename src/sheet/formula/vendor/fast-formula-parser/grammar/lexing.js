@@ -67,6 +67,12 @@ const Boolean = createToken({
     pattern: /TRUE|FALSE/i
 });
 
+// PearOffice: the row in $1:$3
+const AbsoluteRow = createToken({
+    name: 'AbsoluteRow',
+    pattern: /[$][0-9]+/
+});
+
 const Column = createToken({
     name: 'Column',
     pattern: /[$]?[A-Za-z]{1,3}/,
@@ -216,6 +222,7 @@ const allTokens = [
     Sheet,
     Cell,
     Boolean,
+    AbsoluteRow,
     Column,
     Name,
     Number,

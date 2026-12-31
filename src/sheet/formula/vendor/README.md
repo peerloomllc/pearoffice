@@ -30,6 +30,13 @@ Changes from upstream:
   wildcards from `src/sheet/formula/wildcard.js`, and `VLOOKUP` finds rows with
   `src/sheet/formula/kept.js` and reads only the cells it needs from a range.
   `INDEX` keeps the tab of its range.
+- Empty cells: `formulas/helpers.js` (`accept`, `acceptNumber`) and
+  `formulas/operators.js` (`compareOp`) take null as 0, "" or FALSE, and
+  `EMPTY_CELL` in `grammar/hooks.js` is what a function gives when its answer is
+  an empty cell. Upstream gave #NULL! for that.
+- `grammar/parsing.js`: one to three letters are a column only beside a colon,
+  else a name. `grammar/lexing.js` and `grammar/utils.js` read `$A:$A` and
+  `$1:$1`.
 - `formulas/functions/math.js`: factorials past the largest number are not
   multiplied out. `formulas/functions/date.js`: holidays are looked up in a set.
   `formulas/helpers.js`: `flattenDeep` works for lists of any length.
