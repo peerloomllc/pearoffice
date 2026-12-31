@@ -30,6 +30,7 @@ const { FuseVersion, FuseV1Options } = require('@electron/fuses')
 // where the Linux program was.
 const FUSES = {
   version: FuseVersion.V1,
+  resetAdHocDarwinSignature: true, // a Mac does not start an unsigned build without it
   [FuseV1Options.RunAsNode]: false,
   [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
   [FuseV1Options.EnableNodeCliInspectArguments]: false
