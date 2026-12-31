@@ -31,8 +31,8 @@
 // (keyringRecord.js, claims). The seeder cannot open a keyring.
 //
 // blind-peer is pinned to an exact version in package.json because this file
-// wraps two of its internal methods (_onaddcore, _onaddcores) and reads its
-// core records for the storage limit.
+// wraps two of its internal methods (_onaddcore, _onaddcores), starts its core
+// trackers (_oncoreopen) and reads its core records for the storage limit.
 
 const BlindPeer = require('blind-peer')
 const Corestore = require('corestore')
@@ -69,10 +69,18 @@ const FIT_INTERVAL_MS = 60 * 60 * 1000
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
+// The key hypercore stores a core under.
+function discoveryKey (key) {
+  const out = b4a.alloc(32)
+  sodium.crypto_generichash(out, b4a.from('hypercore'), key)
+  return out
+}
+
 class Seeder extends BlindPeer {
   constructor (dataDir, opts = {}) {
     super(dataDir + '/blind-peer', opts)
     this.rules = opts.rules
+    this.turns = new WeakMap() // stream -> its last request being admitted
   }
 
   async _onaddcore (stream, record) {
@@ -82,9 +90,44 @@ class Seeder extends BlindPeer {
   }
 
   async _onaddcores (stream, request) {
-    const space = await this.rules.admit(stream, request.referrer)
-    await this.rules.track(space, (request.cores || []).map((c) => c.key))
+    const keys = (request.cores || []).map((c) => c.key)
+    // In the order they came: view cores name no space and belong to the one
+    // the request before them named.
+    const before = this.turns.get(stream)
+    const turn = (async () => {
+      await before
+      await this.rules.track(await this.rules.admit(stream, request.referrer), keys)
+    })()
+    this.turns.set(stream, turn.catch(() => {}))
+    await turn
+    await this._listAgain(keys, request)
     return super._onaddcores(stream, request)
+  }
+
+  // blind-peer lists and downloads a core only if its store has no length for
+  // it yet. A core it deleted, or one that came in while it was only another
+  // core's referrer, has one but is not on the list: put it there, with a
+  // tracker, which does the downloading.
+  async _listAgain (keys, { priority, referrer }) {
+    const infos = await this.store.storage.getInfos(keys.map(discoveryKey))
+    const missing = []
+    for (let i = 0; i < keys.length; i++) {
+      if (!infos[i] || !infos[i].head || (await this.db.getCoreRecord(keys[i]))) continue
+      this.db.addCore({ key: keys[i], priority: Math.min(priority, 2), announce: false, referrer })
+      missing.push(keys[i])
+    }
+    if (!missing.length) return
+    await this.flush()
+    for (const key of missing) {
+      const core = this.store.get({ key })
+      await core.ready()
+      const id = hex(core.discoveryKey)
+      if (!this.activeReplication.has(id)) this._oncoreopen(core.core)
+      const tracker = this.activeReplication.get(id)
+      tracker.updated = true // the new record says 0 bytes
+      await tracker.refresh()
+      await core.close()
+    }
   }
 }
 
