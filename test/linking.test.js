@@ -187,3 +187,36 @@ test('linking a new device and the recovery phrase', async (t) => {
     await assert.rejects(call(C, 'app:restorePhrase', { phrase }), /already has files/)
   })
 })
+
+test('a linked device whose files come late still gets edit access', async (t) => {
+  const testnet = await createTestnet(3)
+  const mkSwarm = ({ keyPair }) => new Hyperswarm({ keyPair, bootstrap: testnet.bootstrap })
+  const open = []
+  async function device (dir) {
+    const e = createSheetEngine({ corestore: new Corestore(dir), createSwarm: mkSwarm })
+    open.push(e)
+    await e.init({})
+    return e
+  }
+  t.after(async () => {
+    for (const e of open) { try { await e.close() } catch {} }
+    await testnet.destroy()
+    cleanup()
+  })
+
+  const dirA = tmpDir()
+  const dirB = tmpDir()
+  let A = await device(dirA)
+  const { sheetId } = await call(A, 'sheet:create', { title: 'Mine' })
+  let B = await device(dirB)
+  const { link } = await call(A, 'link:start')
+  await linkDevice(A, B, { link })
+  await A.close()
+  await B.close()
+  B = await device(dirB)
+  // Past the last look at which files still need edit access (engine.js, 10 s).
+  await new Promise((resolve) => setTimeout(resolve, 12000))
+  assert.equal(B.bases.get(sheetId).writable, false)
+  A = await device(dirA)
+  await waitFor('B can write', async () => B.bases.get(sheetId).writable, { timeout: 40000 })
+})

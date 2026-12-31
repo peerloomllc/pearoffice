@@ -330,17 +330,16 @@ function createMoves ({ engine, sheets, getJoin, getDeleting = () => null, getPi
   }
 
   // On start: follow sheets that moved while this device was off, and ask to
-  // be admitted wherever this identity is a member but this device is not yet
-  // known (after a key move, or on a newly linked device).
+  // be admitted wherever this device is not yet known (after a key move, or on
+  // a newly linked device, also when the sheet's list of people has not
+  // arrived yet). Only a member's device is let in (join.js takeDevice).
   async function resume () {
-    const me = hex(engine.identity.publicKey)
     for (const [sheetId, base] of engine.bases) {
       try {
         if (await viewGet(sheetId, 'moved')) { await onMoved(sheetId); continue }
         await base.update()
-        const member = await viewGet(sheetId, 'member/' + me)
         const known = await viewGet(sheetId, 'device/' + hex(base.local.key))
-        if (member && !known) followDevice(sheetId)
+        if (!known) followDevice(sheetId)
       } catch (e) { log('resume failed for ' + sheetId.slice(0, 8) + ': ' + e.message) }
     }
   }

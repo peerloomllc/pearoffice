@@ -80,17 +80,16 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
     const mux = Protomux.from(conn)
     muxes.add(mux)
     conn.on('close', () => muxes.delete(mux))
-    for (const sheetId of engine.bases.keys()) listen(mux, sheetId)
+    // Answer channels a peer opens for a sheet this device holds, also one that
+    // was not open here yet when the connection came up.
+    mux.pair({ protocol: PROTOCOL }, (id) => {
+      const sheetId = id ? b4a.toString(id) : ''
+      if (engine.bases.has(sheetId)) openChannel(mux, sheetId)
+    })
     for (const [sheetId, j] of joins) if (!j.done) openChannel(mux, sheetId)
   }
 
-  // Answer channels a peer opens for a sheet this device holds.
-  function listen (mux, sheetId) {
-    mux.pair({ protocol: PROTOCOL, id: b4a.from(sheetId) }, () => openChannel(mux, sheetId))
-  }
-
   function addSheet (sheetId) {
-    for (const mux of muxes) listen(mux, sheetId)
     onAdded(sheetId)
   }
 
