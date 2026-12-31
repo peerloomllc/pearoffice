@@ -233,7 +233,8 @@ Code that works for any kind of file sits apart from each editor's own
   function with huge arguments), `kept.js` (ranges kept for the next formula),
   `criteria.js`, `wildcard.js`, `lists.js` (functions over lists of any
   length), `errors.js` (functions over cells that give the first error in them:
-  a new one goes in here), `oneValue.js` (whether a formula can only give one value). A stopped
+  a new one goes in here), `near.js` (a number at Excel's 15 digits) and
+  `rounding.js`, `oneValue.js` (whether a formula can only give one value). A stopped
   cell shows `#LIMIT!`; `stopped` in `sheet:view` says why (`stopReason` in
   `SheetView.jsx`).
 - `src/ui/windows.jsx` - everything that opens over the app: `Backdrop` around a
@@ -702,6 +703,13 @@ take five scenes: files, sheet, document, slides, sharing.
   `node scripts/smoke-packaged.js <app executable>` runs the same parts
   against an installed app (120 s limit each). Skipped (with a message) when
   there is no display.
+
+`test/basic-functions.test.js` checks about 7,000 small formulas
+(`test/fixtures/variations.js`: the cases below with each value replaced in
+turn, ranges with mixed content, rounding, dates) against LibreOffice's answers
+in `test/fixtures/variations.json`, and Excel's answers by hand. After a change
+there, `node scripts/variation-expectations.js` (needs `soffice`) writes the
+file again and lists where PearOffice differs.
 
 `test/functions.test.js` checks 411 cases covering 374 of the engine's 390
 functions (`test/fixtures/function-corpus.js`) against LibreOffice's answers in

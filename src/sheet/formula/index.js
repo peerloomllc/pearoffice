@@ -113,6 +113,11 @@ const LOOKUPS = new Set(['COUNTIF', 'COUNTIFS', 'SUMIF', 'SUMIFS', 'AVERAGEIF', 
 const READ_ONLY = new Set([...LOOKUPS, 'SUM', 'AVERAGE', 'COUNT', 'COUNTA'])
 const MAX_KEPT_CELLS = 2000000 // in the ranges kept for the next formula
 
+// What SUBTOTAL and AGGREGATE do, by number.
+const TOTALS = [null, 'AVERAGE', 'COUNT', 'COUNTA', 'MAX', 'MIN', 'PRODUCT', 'STDEV.S', 'STDEV.P', 'SUM', 'VAR.S', 'VAR.P', 'MEDIAN',
+  'MODE.SNGL', 'LARGE', 'SMALL', 'PERCENTILE.INC', 'QUARTILE.INC', 'PERCENTILE.EXC', 'QUARTILE.EXC']
+const isTotal = (raw) => typeof raw === 'string' && raw[0] === '=' && /\b(SUBTOTAL|AGGREGATE)\s*\(/i.test(raw.replace(/"[^"]*"/g, ''))
+
 const readingOrder = (a, b) => a.row - b.row || a.col - b.col
 const width = (block) => block.reduce((n, line) => (line.length > n ? line.length : n), 0)
 
@@ -182,6 +187,22 @@ function evaluateSheet (doc) {
       hiddenByTab.set(tab.id, set)
     }
     return hiddenByTab.get(tab.id)
+  }
+
+  // Each tab's cells that are a subtotal: row -> its columns.
+  const totalsByTab = new Map()
+  const totalsOf = (tab) => {
+    if (!totalsByTab.has(tab.id)) {
+      const rows = new Map()
+      for (const [key, raw] of doc.getMap('tab:' + tab.id).get('cells').entries()) {
+        if (!isTotal(raw)) continue
+        const [rowId, colId] = key.split(':')
+        const row = tab.rowIndex.get(rowId)
+        rows.set(row, (rows.get(row) || new Set()).add(tab.colIndex.get(colId)))
+      }
+      totalsByTab.set(tab.id, rows)
+    }
+    return totalsByTab.get(tab.id)
   }
 
   const mergesByTab = new Map()
@@ -604,11 +625,17 @@ function evaluateSheet (doc) {
     }
     // SUBTOTAL 101-111 and AGGREGATE with options 1, 3, 5 or 7 skip hidden
     // rows (proposals/2026-10-04-sheet-tools.md). Rows a filter hides do not
-    // count: a filter is one person's own and every device must agree.
+    // count: a filter is one person's own and every device must agree. A cell
+    // that is a subtotal itself is left out, so nothing counts twice, except
+    // by AGGREGATE with options 4 to 7.
     p.funsNeedContextAndNoDataRetrieve.push('SUBTOTAL', 'AGGREGATE')
-    const plain = { SUBTOTAL: p.functions.SUBTOTAL, AGGREGATE: p.functions.AGGREGATE }
+    const total = (code, ...args) => {
+      const name = TOTALS[code]
+      if (!name) throw FormulaError.VALUE
+      return p.functions[name](...args)
+    }
     const scalar = (context, a) => context.utils.extractRefValue(a).val
-    const valuesOf = (context, a, skipHidden) => {
+    const valuesOf = (context, a, skipHidden, skipTotals) => {
       if (!a || !a.ref) return { value: scalar(context, a), isArray: Array.isArray(a && a.value) }
       const r = a.ref
       const t = r.sheet ? tabByName(r.sheet) : tab
@@ -616,19 +643,20 @@ function evaluateSheet (doc) {
       const from = r.from || r
       const to = r.to || r
       const hidden = skipHidden ? hiddenRowsOf(t) : null
+      const totals = skipTotals ? totalsOf(t) : new Map()
       const out = []
       spend(Math.max(0, Math.min(to.row, t.rows.length) - from.row + 1) * Math.max(0, Math.min(to.col, t.cols.length) - from.col + 1))
       for (let row = from.row; row <= Math.min(to.row, t.rows.length); row++) {
         if (hidden && hidden.has(t.rows[row - 1])) continue
         const line = []
-        for (let col = from.col; col <= Math.min(to.col, t.cols.length); col++) line.push(valueAt(t, row, col))
+        const skip = totals.get(row)
+        for (let col = from.col; col <= Math.min(to.col, t.cols.length); col++) line.push(skip && skip.has(col) ? null : valueAt(t, row, col))
         out.push(line)
       }
       return { value: out.length ? out : [[null]], isArray: true }
     }
-    // formulajs reads only the first range, so several are joined into one.
-    const joined = (context, refs, skip) => {
-      const lines = refs.flatMap((a) => { const v = valuesOf(context, a, skip).value; return Array.isArray(v) ? v : [[v]] })
+    const joined = (context, refs, skip, skipTotals) => {
+      const lines = refs.flatMap((a) => { const v = valuesOf(context, a, skip, skipTotals).value; return Array.isArray(v) ? v : [[v]] })
       return { value: lines.flat().map((v) => [v]), isArray: true }
     }
     // An error in them is the answer, unless it is to be left out. 2 and 3
@@ -641,7 +669,9 @@ function evaluateSheet (doc) {
     }
     p.functions.SUBTOTAL = (context, code, ...refs) => {
       const n = Math.trunc(Number(scalar(context, code)))
-      return plain.SUBTOTAL({ value: n }, withoutErrors(joined(context, refs, n >= 101 && n <= 111), n % 100))
+      const what = n > 100 ? n - 100 : n
+      if (what > 11) throw FormulaError.VALUE
+      return total(what, withoutErrors(joined(context, refs, n > 100, true), what))
     }
     p.functions.AGGREGATE = (context, code, options, ...rest) => {
       const n = Math.trunc(Number(scalar(context, code)))
@@ -649,8 +679,8 @@ function evaluateSheet (doc) {
       const skip = [1, 3, 5, 7].includes(opt)
       const leaveOut = [2, 3, 6, 7].includes(opt)
       // 14 to 19 take an array and k; the others any number of ranges.
-      if (n >= 14) return plain.AGGREGATE({ value: n }, { value: opt }, withoutErrors(valuesOf(context, rest[0], skip), n, leaveOut), ...rest.slice(1).map((a) => ({ value: scalar(context, a) })))
-      return plain.AGGREGATE({ value: n }, { value: opt }, withoutErrors(joined(context, rest, skip), n, leaveOut))
+      if (n >= 14) return total(n, withoutErrors(valuesOf(context, rest[0], skip, opt < 4), n, leaveOut), { value: scalar(context, rest[1]) })
+      return total(n, withoutErrors(joined(context, rest, skip, opt < 4), n, leaveOut))
     }
     // HYPERLINK(address, [label]) shows the label (else the address) and
     // makes its own cell a link (proposals/2026-10-18-sheet-links.md). A

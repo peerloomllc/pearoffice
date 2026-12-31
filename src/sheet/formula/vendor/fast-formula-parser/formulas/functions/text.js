@@ -76,8 +76,7 @@ const TextFunctions = {
         let text = '';
         // does not allow union
         H.flattenParams(params, Types.STRING, false, item => {
-            item = H.accept(item, Types.STRING);
-            text += item;
+            text += H.accept({value: item === undefined ? null : item}, Types.STRING);
         });
         return text
     },
@@ -173,11 +172,11 @@ const TextFunctions = {
 
     MID: (text, startNum, numChars) => {
         text = H.accept(text, Types.STRING);
-        startNum = H.accept(startNum, Types.NUMBER);
-        numChars = H.accept(numChars, Types.NUMBER);
+        startNum = Math.trunc(H.accept(startNum, Types.NUMBER));
+        numChars = Math.trunc(H.accept(numChars, Types.NUMBER));
         if (startNum > text.length)
             return '';
-        if (startNum < 1 || numChars < 1)
+        if (startNum < 1 || numChars < 0)
             throw FormulaError.VALUE;
         return text.slice(startNum - 1, startNum + numChars - 1);
     },
@@ -236,6 +235,8 @@ const TextFunctions = {
         num_chars = H.accept(num_chars, [Types.NUMBER]);
         new_text = H.accept(new_text, [Types.STRING]);
 
+        if (start_num < 1 || num_chars < 0)
+            throw FormulaError.VALUE;
         let arr = old_text.split("");
         arr.splice(start_num - 1, num_chars, new_text);
 
@@ -248,7 +249,7 @@ const TextFunctions = {
 
     REPT: (text, number_times) => {
         text = H.accept(text, Types.STRING);
-        number_times = H.accept(number_times, Types.NUMBER);
+        number_times = Math.trunc(H.accept(number_times, Types.NUMBER));
         let str = "";
 
         for (let i = 0; i < number_times; i++) {
@@ -259,7 +260,7 @@ const TextFunctions = {
 
     RIGHT: (text, numChars) => {
         text = H.accept(text, Types.STRING);
-        numChars = H.accept(numChars, Types.NUMBER, 1);
+        numChars = Math.trunc(H.accept(numChars, Types.NUMBER, 1));
 
         if (numChars < 0)
             throw FormulaError.VALUE;
@@ -305,6 +306,10 @@ const TextFunctions = {
     },
 
     TEXT: (value, formatText) => {
+        // PearOffice: text that is no number stays as it is.
+        const text = [H.accept(value)].flat(2)[0];
+        if (typeof text === 'string' && (text.trim() === '' || isNaN(text)))
+            return text;
         value = H.accept(value, Types.NUMBER);
         formatText = H.accept(formatText, Types.STRING);
         // I know ssf contains bugs...

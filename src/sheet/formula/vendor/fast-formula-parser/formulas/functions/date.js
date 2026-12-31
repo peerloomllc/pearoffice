@@ -6,7 +6,7 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24;
 const d1900 = new Date(Date.UTC(1900, 0, 1));
 const WEEK_STARTS = [
     undefined, 0, 1, undefined, undefined, undefined, undefined, undefined, undefined,
-    undefined, undefined, undefined, 1, 2, 3, 4, 5, 6, 0];
+    undefined, undefined, 1, 2, 3, 4, 5, 6, 0];
 const WEEK_TYPES = [
     undefined,
     [1, 2, 3, 4, 5, 6, 7],
@@ -152,6 +152,8 @@ function isLeapYear(year) {
     return new Date(year, 1, 29).getMonth() === 1;
 }
 
+const lastOfFebruary = year => new Date(Date.UTC(year, 2, 0)).getUTCDate();
+
 const DateFunctions = {
     DATE: (year, month, day) => {
         year = H.accept(year, Types.NUMBER);
@@ -190,13 +192,8 @@ const DateFunctions = {
                 return Math.floor(endDate - startDate) / MS_PER_DAY;
             case 'md':
                 // The months and years of the dates are ignored.
-                startDate.setUTCFullYear(endDate.getUTCFullYear());
-                if (dayDiff < 0) {
-                    startDate.setUTCMonth(endDate.getUTCMonth() - 1)
-                } else {
-                    startDate.setUTCMonth(endDate.getUTCMonth())
-                }
-                return Math.floor(endDate - startDate) / MS_PER_DAY;
+                if (dayDiff >= 0) return dayDiff;
+                return Math.floor(endDate - Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth() - 1, startDate.getUTCDate())) / MS_PER_DAY;
             case 'ym':
                 // The days and years of the dates are ignored
                 offset = dayDiff < 0 ? -1 : 0;
@@ -270,14 +267,17 @@ const DateFunctions = {
 
     EDATE: (startDate, months) => {
         startDate = parseDate(startDate);
-        months = H.accept(months, Types.NUMBER);
-        startDate.setUTCMonth(startDate.getUTCMonth() + months);
+        months = Math.trunc(H.accept(months, Types.NUMBER));
+        // PearOffice: a month after January 31 is the last day of February.
+        const day = startDate.getUTCDate();
+        startDate.setUTCMonth(startDate.getUTCMonth() + months + 1, 0);
+        if (day < startDate.getUTCDate()) startDate.setUTCDate(day);
         return toSerial(startDate);
     },
 
     EOMONTH: (startDate, months) => {
         startDate = parseDate(startDate);
-        months = H.accept(months, Types.NUMBER);
+        months = Math.trunc(H.accept(months, Types.NUMBER));
         startDate.setUTCMonth(startDate.getUTCMonth() + months + 1, 0);
         return toSerial(startDate);
     },
@@ -291,8 +291,9 @@ const DateFunctions = {
         const date = parseDate(serialOrString);
 
         // https://stackoverflow.com/questions/6117814/get-week-of-year-in-javascript-like-in-php
-        const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-        const dayNum = d.getUTCDay();
+        // PearOffice: in UTC, as the date is; Sunday is the last day of its week.
+        const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+        const dayNum = d.getUTCDay() || 7;
         d.setUTCDate(d.getUTCDate() + 4 - dayNum);
         const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
         return Math.ceil((((d - yearStart) / 86400000) + 1) / 7)
@@ -406,13 +407,15 @@ const DateFunctions = {
     },
 
     TIME: (hour, minute, second) => {
-        hour = H.accept(hour, Types.NUMBER);
-        minute = H.accept(minute, Types.NUMBER);
-        second = H.accept(second, Types.NUMBER);
+        hour = Math.trunc(H.accept(hour, Types.NUMBER));
+        minute = Math.trunc(H.accept(minute, Types.NUMBER));
+        second = Math.trunc(H.accept(second, Types.NUMBER));
 
-        if (hour < 0 || hour > 32767 || minute < 0 || minute > 32767 || second < 0 || second > 32767)
+        // PearOffice: a time of day, so 25 hours are 1:00; minutes may count back.
+        const seconds = 3600 * hour + 60 * minute + second;
+        if (hour > 32767 || minute > 32767 || second > 32767 || seconds < 0)
             throw FormulaError.NUM;
-        return (3600 * hour + 60 * minute + second) / 86400;
+        return seconds % 86400 / 86400;
     },
 
     TIMEVALUE: (timeText) => {
@@ -443,10 +446,12 @@ const DateFunctions = {
         if (returnType === 21) {
             return DateFunctions.ISOWEEKNUM(serialOrString);
         }
-        const weekStart = WEEK_STARTS[returnType];
+        const weekStart = WEEK_STARTS[Math.trunc(returnType)];
+        if (weekStart === undefined)
+            throw FormulaError.NUM;
         const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
-        const offset = yearStart.getUTCDay() < weekStart ? 1 : 0;
-        return Math.ceil((((date - yearStart) / 86400000) + 1) / 7) + offset;
+        const offset = (yearStart.getUTCDay() - weekStart + 7) % 7; // days of the first week before January 1
+        return Math.floor((Math.floor((date - yearStart) / 86400000) + offset) / 7) + 1;
     },
 
     WORKDAY: (startDate, days, holidays) => {
@@ -455,7 +460,7 @@ const DateFunctions = {
 
     'WORKDAY.INTL': (startDate, days, weekend, holidays) => {
         startDate = parseDate(startDate);
-        days = H.accept(days, Types.NUMBER);
+        days = Math.trunc(H.accept(days, Types.NUMBER));
 
         weekend = H.accept(weekend, null, 1);
         // Using 1111111 will always return value error.
@@ -488,7 +493,10 @@ const DateFunctions = {
                 holidaysSet.add(dayOf(parseDate(item)));
             });
         }
-        startDate.setUTCDate(startDate.getUTCDate() + 1);
+        // PearOffice: back in time for a negative number of days.
+        const step = days < 0 ? -1 : 1;
+        days = Math.abs(days);
+        startDate.setUTCDate(startDate.getUTCDate() + step);
         let cnt = 0;
         while (cnt < days) {
             let skip = false;
@@ -502,9 +510,9 @@ const DateFunctions = {
             if (!skip) {
                 if (!holidaysSet.has(dayOf(startDate))) cnt++;
             }
-            startDate.setUTCDate(startDate.getUTCDate() + 1);
+            startDate.setUTCDate(startDate.getUTCDate() + step);
         }
-        return toSerial(startDate) - 1;
+        return toSerial(startDate) - step;
     },
 
     YEAR: (serialOrString) => {
@@ -545,17 +553,24 @@ const DateFunctions = {
                     sd = 30;
                 } else if (sd === 30 && ed === 31) {
                     ed = 30;
+                } else if (sm === 2 && sd === lastOfFebruary(sy)) {
+                    // PearOffice: the end of February counts as the 30th.
+                    sd = 30;
+                    if (em === 2 && ed === lastOfFebruary(ey)) ed = 30;
                 }
                 return Math.abs((ed + em * 30 + ey * 360) - (sd + sm * 30 + sy * 360)) / 360;
             case 1:
                 // Actual/actual
-                if (ey - sy < 2) {
-                    const yLength = isLeapYear(sy) && sy !== 1900 ? 366 : 365;
+                // PearOffice: up to a year, 366 days when February 29 is in it.
+                if (sy === ey || sy + 1 === ey && (sm > em || sm === em && sd >= ed)) {
+                    const leap = sy === ey ? lastOfFebruary(sy) === 29
+                        : lastOfFebruary(sy) === 29 && sm < 3 || lastOfFebruary(ey) === 29 && (em > 2 || em === 2 && ed === 29);
+                    const yLength = leap ? 366 : 365;
                     const days = DateFunctions.DAYS(endDate, startDate);
                     return days / yLength;
                 } else {
                     const years = (ey - sy) + 1;
-                    const days = (new Date(ey + 1, 0, 1) - new Date(sy, 0, 1)) / 1000 / 60 / 60 / 24;
+                    const days = (Date.UTC(ey + 1, 0, 1) - Date.UTC(sy, 0, 1)) / 1000 / 60 / 60 / 24;
                     const average = days / years;
                     return DateFunctions.DAYS(endDate, startDate) / average;
                 }
@@ -567,6 +582,8 @@ const DateFunctions = {
                 return Math.abs(DateFunctions.DAYS(endDate, startDate) / 365);
             case 4:
                 // European 30/360
+                sd = Math.min(sd, 30);
+                ed = Math.min(ed, 30);
                 return Math.abs((ed + em * 30 + ey * 360) - (sd + sm * 30 + sy * 360)) / 360;
         }
     },

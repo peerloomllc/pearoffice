@@ -1,5 +1,6 @@
 // https://github.com/looker/ssf/blob/master/ssf.js
 /* ssf.js (C) 2013-present SheetJS -- http://sheetjs.com */
+const {near} = require('../../../near');
 
 /**
  * Spreadsheet formatter.
@@ -55,7 +56,7 @@ const p2_32 = Math.pow(2, 32);
 
 function pad0r(v, d) {
     if (v > p2_32 || v < -p2_32) return pad0r1(v, d);
-    const i = Math.round(v);
+    const i = v < 0 ? -Math.round(-v) : Math.round(v); // PearOffice: -2.5 is -3
     return pad0r2(i, d);
 }
 
@@ -483,18 +484,25 @@ const write_num = (function make_write_num() {
 
     function rnd(val, d) {
         const dd = Math.pow(10, d);
-        return "" + (Math.round(val * dd) / dd);
+        const size = Math.round(near(Math.abs(val) * dd)) / dd; // PearOffice: -1.005 is -1.01
+        return "" + (val < 0 && size ? -size : size);
+    }
+
+    // PearOffice: the decimals of 1.005 to 2 places are 01 (see near.js).
+    function decimals(val, d) {
+        const p = Math.pow(10, d);
+        return val * p < 1e15 ? Math.round(near(val * p)) - Math.floor(val) * p : Math.round((val - Math.floor(val)) * p);
     }
 
     function dec(val, d) {
-        if (d < ('' + Math.round((val - Math.floor(val)) * Math.pow(10, d))).length) {
+        if (d < ('' + decimals(val, d)).length) {
             return 0;
         }
-        return Math.round((val - Math.floor(val)) * Math.pow(10, d));
+        return decimals(val, d);
     }
 
     function carry(val, d) {
-        if (d < ('' + Math.round((val - Math.floor(val)) * Math.pow(10, d))).length) {
+        if (d < ('' + decimals(val, d)).length) {
             return 1;
         }
         return 0;
