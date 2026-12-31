@@ -34,7 +34,7 @@ export function AtMenu ({ items, selected, sheetId, onPick, anchor }) {
     const el = anchor || [...document.querySelectorAll('input.editor')].find((x) => x.offsetParent !== null)
     if (!el) return setPos(null)
     const r = el.getBoundingClientRect()
-    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight
+    const vh = window.visualViewport ? window.visualViewport.height * window.visualViewport.scale : window.innerHeight
     const below = r.bottom + 4
     setPos(vh - below < 220 ? { left: Math.max(4, r.left), bottom: vh - r.top + 4 } : { left: Math.max(4, r.left), top: below })
   }, [anchor, items.length])

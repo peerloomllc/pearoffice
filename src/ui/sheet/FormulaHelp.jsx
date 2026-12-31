@@ -94,7 +94,7 @@ export function FormulaHelp ({ help, selected, onPick, anchor }) {
   useLayoutEffect(() => {
     if (!anchor) return setPos(null)
     const r = anchor.getBoundingClientRect()
-    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight
+    const vh = window.visualViewport ? window.visualViewport.height * window.visualViewport.scale : window.innerHeight
     const below = r.bottom + 4
     const room = vh - below
     setPos(room < 180 ? { left: Math.max(4, r.left), bottom: vh - r.top + 4 } : { left: Math.max(4, r.left), top: below })

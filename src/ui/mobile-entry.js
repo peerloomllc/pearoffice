@@ -37,4 +37,18 @@ if (!window.pearoffice) {
   }
 }
 
+// An iPhone zooms in by itself on text under 16 px that gets the focus, such as
+// a document's. Zooming is off for that moment.
+if (window.__pearPlatform === 'ios') {
+  const view = document.querySelector('meta[name="viewport"]')
+  const own = view.content
+  let timer = null
+  document.addEventListener('focusin', (e) => {
+    if (!e.target.isContentEditable || window.visualViewport.scale > 1.01) return
+    view.content = own + ', maximum-scale=1'
+    clearTimeout(timer)
+    timer = setTimeout(() => { view.content = own }, 1000)
+  })
+}
+
 require('./main.jsx')

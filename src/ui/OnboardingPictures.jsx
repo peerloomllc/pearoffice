@@ -15,7 +15,7 @@ const STRONG = 'var(--line-strong)'
 const MUTED = 'var(--muted)'
 const ERROR = 'var(--error)'
 
-const label = { fill: MUTED, fontSize: 11, fontFamily: 'inherit' }
+const label = { fill: MUTED, fontSize: 12, fontFamily: 'inherit' }
 
 function Grid ({ x, y, w, h, cols, rows }) {
   const lines = []

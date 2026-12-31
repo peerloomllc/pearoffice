@@ -7,7 +7,7 @@ import { call } from './bridge.js'
 
 const EDGE = 128
 const MAX_BYTES = 16 * 1024 // the worklet's cap
-const COLOURS = ['#5b8c3a', '#2f7d8c', '#8c5b3a', '#6a4c93', '#a23e48', '#3a5f8c', '#8c7a2f', '#3a8c6e']
+const COLOURS = ['#558236', '#2f7d8c', '#8c5b3a', '#6a4c93', '#a23e48', '#3a5f8c', '#86752d', '#378467']
 
 export function initials (name) {
   const words = String(name || '').trim().split(/\s+/).filter(Boolean)
@@ -21,10 +21,13 @@ export function colourFor (seed) {
   return COLOURS[h % COLOURS.length]
 }
 
+// Letters stay the size of their circle, whatever the phone's text size is.
+const letters = (px) => 'calc(' + Math.round(px) + 'px / var(--text-zoom, 1))'
+
 export function Avatar ({ name, src, seed, size = 28 }) {
-  const style = { width: size, height: size, fontSize: Math.round(size * 0.4) }
+  const style = { width: size, height: size, fontSize: letters(Math.max(12, size * 0.4)) }
   if (src) return <img className='avatar' src={src} alt='' style={style} />
-  return <span className='avatar initials' aria-hidden='true' style={{ ...style, background: colourFor(seed || name) }}>{initials(name)}</span>
+  return <span className='avatar initials' aria-hidden='true' style={{ ...style, background: colourFor(seed || name) }}>{size < 28 ? initials(name).slice(0, 1) : initials(name)}</span>
 }
 
 // Pictures by hash, shared by every list on the page.
@@ -98,7 +101,7 @@ export function PeopleStack ({ sheetId, members, present = new Map(), max = 3, s
   return (
     <button className='people-stack' title={names} aria-label={'People in this ' + noun + ': ' + names} onClick={onClick}>
       {shown.map((p) => <span key={p.identity} className={'stack-item' + (present.has(p.identity) && !p.isMe ? ' present' : '')}><MemberAvatar sheetId={sheetId} member={p} size={size} /></span>)}
-      {rest > 0 && <span className='avatar more-people' style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>+{rest}</span>}
+      {rest > 0 && <span className='avatar more-people' style={{ width: size, height: size, fontSize: letters(Math.max(11, size * 0.4)) }}>+{rest}</span>}
     </button>
   )
 }

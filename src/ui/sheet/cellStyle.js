@@ -50,7 +50,7 @@ export function textStyle (fmt, zoom = 1) {
   const deco = [f.u && 'underline', f.s && 'line-through'].filter(Boolean).join(' ')
   return {
     fontFamily: f.font ? fontCss(f.font) : undefined,
-    fontSize: f.size ? fontPx(f) * zoom + 'px' : undefined,
+    fontSize: f.size ? 'calc(' + fontPx(f) * zoom + 'px / var(--text-zoom, 1))' : undefined,
     textDecoration: deco || undefined,
     textAlign: f.align || undefined
   }

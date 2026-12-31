@@ -15,7 +15,7 @@ function page (to) {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>PearOffice</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
-:root { --paper: #f7f7f4; --ink: #1f2420; --muted: #6b716b; --line: #e2e3dd; --pear: #5b8c3a; color-scheme: light dark; }
+:root { --paper: #f7f7f4; --ink: #1f2420; --muted: #686e68; --line: #e2e3dd; --pear: #4d7631; color-scheme: light dark; }
 @media (prefers-color-scheme: dark) { :root { --paper: #171a17; --ink: #e6e8e3; --muted: #9aa198; --line: #2d322c; --pear: #8bc061; } }
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; user-select: none; cursor: default; }
 body { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 28px; box-sizing: border-box; gap: 10px; }

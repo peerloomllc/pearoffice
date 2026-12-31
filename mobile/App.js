@@ -4,7 +4,7 @@
 // src/ui/mobile-entry.js on top of the WebView bridge.
 
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, BackHandler, Keyboard, Linking, NativeModules, PermissionsAndroid, Platform, Share, StatusBar, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { ActivityIndicator, AppState, BackHandler, Keyboard, Linking, NativeModules, PermissionsAndroid, Platform, Share, StatusBar, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import { Worklet } from 'react-native-bare-kit'
@@ -274,10 +274,17 @@ async function loadHtml (dark) {
   await asset.downloadAsync()
   const js = await FileSystem.readAsStringAsync(asset.localUri, { encoding: FileSystem.EncodingType.UTF8 })
   const bg = dark ? '#171a17' : '#f7f7f4'
-  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + CSP + '"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">' +
+  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + CSP + '"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' +
     '<style>html,body,#root{height:100%;margin:0;background:' + bg + '}</style></head>' +
     '<body><div id="root"></div><script>' + js + '</script></body></html>'
 }
+
+// The phone's text size, followed up to 140%. Android zooms all text of the
+// page (textZoom), and --text-zoom lets cells and slides keep the size the
+// file gives them; an iPhone does it in the page's style (--text, app.css).
+const MAX_TEXT = 1.4
+const textPercent = (fontScale) => Math.round(Math.min(Math.max(fontScale, 1), MAX_TEXT) * 100)
+const textStyle = (percent) => "document.documentElement.style.setProperty('" + (Platform.OS === 'ios' ? "--text', '" + percent + '%' : "--text-zoom', '" + percent / 100) + "')"
 
 export default function App () {
   const dark = useColorScheme() === 'dark'
@@ -299,6 +306,9 @@ export default function App () {
     if (loaded.current && web.current) web.current.injectJavaScript(code + ';true;')
     else queued.current.push(code)
   }
+
+  const textSize = textPercent(useWindowDimensions().fontScale)
+  useEffect(() => { inject(textStyle(textSize)) }, [textSize, page])
 
   // Android draws the app edge to edge, so the keyboard covers the WebView
   // instead of shrinking it. Tell the page how much of it is covered (--kb),
@@ -465,14 +475,14 @@ export default function App () {
   if (error) {
     return (
       <View style={[styles.center, { backgroundColor: bg }]}>
-        <Text style={{ color: dark ? '#e6e8e3' : '#1f2420', padding: 24 }}>PearOffice could not start: {error}</Text>
+        <Text maxFontSizeMultiplier={MAX_TEXT} style={{ color: dark ? '#e6e8e3' : '#1f2420', padding: 24 }}>PearOffice could not start: {error}</Text>
       </View>
     )
   }
   if (!html) {
     return (
       <View style={[styles.center, { backgroundColor: bg }]}>
-        <ActivityIndicator color='#5b8c3a' />
+        <ActivityIndicator color={dark ? '#8bc061' : '#4d7631'} />
       </View>
     )
   }
@@ -485,6 +495,7 @@ export default function App () {
           ref={web}
           source={{ html, baseUrl: PAGE_URL }}
           originWhitelist={['*']}
+          textZoom={textSize}
           onShouldStartLoadWithRequest={onShouldStartLoad}
           setSupportMultipleWindows={false}
           injectedJavaScriptBeforeContentLoaded={'window.__pearPlatform = ' + JSON.stringify(Platform.OS) + ';window.__pearReloaded = ' + (page > 0) + ';true;'}
