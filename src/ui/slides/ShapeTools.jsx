@@ -27,7 +27,7 @@ export function colourOf (theme, c) {
   return /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : null
 }
 
-const pop = (button) => popAt(button, 260)
+const pop = (button) => popAt(button, window.matchMedia('(pointer: coarse)').matches ? 360 : 260)
 
 // The colour menu: the theme's colours, fixed colours and none. `kind`
 // names it (fill-palette, line-palette, chart-text-palette); `children`

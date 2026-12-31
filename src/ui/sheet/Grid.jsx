@@ -20,6 +20,9 @@ export const MAX_ZOOM = 2.5
 // Spreadsheet grid. Only the visible rows and columns are rendered, so large
 // sheets stay fast. Headers are drawn outside the scroll area and moved with
 // the scroll position.
+// The cell under a finger or the mouse, also when a handle lies over it.
+const cellUnder = (at) => document.elementsFromPoint(at.clientX, at.clientY).map((el) => el.closest('.cell')).find(Boolean)
+
 export const Grid = forwardRef(function Grid (props, ref) {
   const { fontsLoaded, view, cells, sel, ext = sel, range, spillBox, editing, onSelect, onEdit, onEditChange, onEditKey, onEditBlur, onEditCaret = () => {}, onKeyDown, onHeaderMenu, onCellMenu = () => {}, onFill = null, charts = [], selectedChart = null, chartActions = null, onResize, onRowResize = () => {}, onCopy, onPaste, zoom = 1, onZoom, inputMode, hiddenRows = null, hiddenCols = null, unhideMarks = null, onUnhide = () => {}, onAutoFit = () => {}, filterHead = null, onFilterMenu = () => {}, commentMarks = null, onComment = () => {}, invalidCells = null, chipCells = null, smartChips = null, sheetId = null, dateAt = null, onDatePick = () => {}, cfStyles = null, dropdownAt = null, onDropdown = () => {}, others = [], onPoint = () => false, pointBox = null, onOpenLink = () => {}, corner = null } = props
   // Row height and column widths scale with the zoom (pinch on a phone);
@@ -45,6 +48,7 @@ export const Grid = forwardRef(function Grid (props, ref) {
   // Drag to select a range.
   const dragging = useRef(false)
   const pointing = useRef(false) // dragging out a range into a formula
+  const pointDragged = useRef(false)
   // Drag the fill handle: the cell the pointer is over, while dragging.
   const [fillTo, setFillTo] = useState(null)
   const filling = useRef(false)
@@ -668,10 +672,16 @@ export const Grid = forwardRef(function Grid (props, ref) {
             // touch-action: none (in the CSS) stops the page scrolling while
             // the handle is dragged.
             onTouchMove={(e) => {
-              const t = e.touches[0]
-              const el = document.elementFromPoint(t.clientX, t.clientY)
-              const cell = el && el.closest && el.closest('.cell')
+              const cell = cellUnder(e.touches[0])
               if (cell) onSelect(Number(cell.dataset.r), Number(cell.dataset.c), true)
+            }}
+            // The handle covers a piece of the cells around it: a tap there
+            // is meant for the cell.
+            onMouseDown={(e) => {
+              const cell = cellUnder(e)
+              if (!cell) return
+              if (onPoint(Number(cell.dataset.r), Number(cell.dataset.c), false)) e.preventDefault()
+              else onSelect(Number(cell.dataset.r), Number(cell.dataset.c), false)
             }}
           />
           {/* The cells a formula being typed points at; on touch screens,
@@ -685,14 +695,18 @@ export const Grid = forwardRef(function Grid (props, ref) {
               <div
                 className='point-handle'
                 style={{ top: rowY[Math.min(pointBox.r2, view.rows) + 1] - 9, left: colX[Math.min(pointBox.c2, view.cols) + 1] - 9 }}
-                onTouchStart={(e) => { e.stopPropagation() }}
+                onTouchStart={(e) => { e.stopPropagation(); pointDragged.current = false }}
                 onTouchMove={(e) => {
-                  const t = e.touches[0]
-                  const el = document.elementFromPoint(t.clientX, t.clientY)
-                  const cell = el && el.closest && el.closest('.cell')
+                  pointDragged.current = true
+                  const cell = cellUnder(e.touches[0])
                   if (cell) onPoint(Number(cell.dataset.r), Number(cell.dataset.c), true)
                 }}
-                onTouchEnd={(e) => { e.stopPropagation(); e.preventDefault() }}
+                onTouchEnd={(e) => {
+                  e.stopPropagation()
+                  e.preventDefault()
+                  const cell = !pointDragged.current && cellUnder(e.changedTouches[0])
+                  if (cell) onPoint(Number(cell.dataset.r), Number(cell.dataset.c), false)
+                }}
               />
             </>
           )}

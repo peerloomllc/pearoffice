@@ -45,7 +45,7 @@ module.exports = async function sheetFiles (t) {
   await enter('Big', 'Enter', 'Big')
   await key('Up')
   await js('(() => { const s = document.querySelector(\'.tools [aria-label="Font size"]\'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, \'value\').set; set.call(s, \'24\'); s.dispatchEvent(new Event(\'change\', { bubbles: true })) })()')
-  await waitFor('bigger text', cellNode(31, 13) + ".querySelector('.cell-text').style.fontSize === '32px' && " + rowHead(31) + '.getBoundingClientRect().height > 35')
+  await waitFor('bigger text', cellNode(31, 13) + ".querySelector('.cell-text').style.fontSize.includes('32px') && " + rowHead(31) + '.getBoundingClientRect().height > 35')
   await js("document.querySelector('.tools [aria-label=\"Borders\"]').click()")
   await waitFor('borders menu', "!!document.querySelector('.borders-menu')")
   await js("[...document.querySelectorAll('.borders-menu .border-preset')].find((b) => b.textContent === 'All').click()")
@@ -428,7 +428,7 @@ module.exports = async function sheetFiles (t) {
   await sendMod('Home', ['control'])
   for (let i = 0; i < 12; i++) await key('Right')
   for (let i = 0; i < 30; i++) await key('Down')
-  await waitFor('imported formats', cellNode(30, 13) + ".querySelector('.cell-text').style.textDecoration === 'underline line-through' && " + cellNode(31, 13) + ".querySelector('.cell-text').style.fontSize === '32px' && !!" + cellNode(31, 13) + ".querySelector('.cell-borders') && " + rowHead(29) + '.getBoundingClientRect().height > 45')
+  await waitFor('imported formats', cellNode(30, 13) + ".querySelector('.cell-text').style.textDecoration === 'underline line-through' && " + cellNode(31, 13) + ".querySelector('.cell-text').style.fontSize.includes('32px') && !!" + cellNode(31, 13) + ".querySelector('.cell-borders') && " + rowHead(29) + '.getBoundingClientRect().height > 45')
   result.importedFormats = true
   step('import')
 
@@ -456,7 +456,7 @@ module.exports = async function sheetFiles (t) {
   await sendMod('Home', ['control'])
   for (let i = 0; i < 12; i++) await key('Right')
   for (let i = 0; i < 30; i++) await key('Down')
-  await waitFor('ods formats', cellNode(30, 13) + ".querySelector('.cell-text').style.textDecoration === 'underline line-through' && " + cellNode(31, 13) + ".querySelector('.cell-text').style.fontSize === '32px' && !!" + cellNode(31, 13) + ".querySelector('.cell-borders') && " + rowHead(29) + '.getBoundingClientRect().height > 45')
+  await waitFor('ods formats', cellNode(30, 13) + ".querySelector('.cell-text').style.textDecoration === 'underline line-through' && " + cellNode(31, 13) + ".querySelector('.cell-text').style.fontSize.includes('32px') && !!" + cellNode(31, 13) + ".querySelector('.cell-borders') && " + rowHead(29) + '.getBoundingClientRect().height > 45')
   // Colour rules and validation: the icons in B1 and B3, the list in P5.
   await sendMod('Home', ['control'])
   await waitFor('ods icons', '!!' + cellNode(1, 2) + ".querySelector('.cf-icon svg') && !!" + cellNode(3, 2) + ".querySelector('.cf-icon svg')")

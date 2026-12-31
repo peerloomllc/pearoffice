@@ -22,7 +22,10 @@ export function placeholderFor (role, phone) {
 // `layout` is slidesModel.textLayout's answer: where the text sits (top,
 // middle or bottom) and whether it wraps.
 export function TextFrame ({ frame, role, layout, children }) {
-  const style = { width: frame.w / TEXT_SCALE, height: frame.h / TEXT_SCALE, transform: 'scale(' + TEXT_SCALE + ')' }
+  // Android zooms the text of the whole page (--text-zoom, mobile/App.js);
+  // here the box grows and shrinks back with it, so a slide looks the same.
+  const zoomed = (n) => 'calc(' + n / TEXT_SCALE + 'px * var(--text-zoom, 1))'
+  const style = { width: zoomed(frame.w), height: zoomed(frame.h), transform: 'scale(calc(' + TEXT_SCALE + ' / var(--text-zoom, 1)))' }
   const anchor = layout ? layout.anchor : role === 'title' ? 'middle' : 'top'
   return <div className={'slide-text' + (role === 'title' ? ' role-title' : '')} data-anchor={anchor} data-wrap={layout && !layout.wrap ? 'false' : undefined} style={style}>{children}</div>
 }

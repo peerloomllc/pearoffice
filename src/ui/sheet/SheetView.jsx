@@ -165,7 +165,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
   const ICON = phone ? 20 : 18 // toolbar icon size
   function openPalette (kind, button) {
     if (palette === kind) { setPalette(null); return }
-    if (phone) setPaletteAt(popAt(button, kind === 'borders' ? 240 : 130))
+    if (phone) setPaletteAt(popAt(button, kind === 'borders' ? 290 : 170))
     else setPaletteAt(null)
     setPalette(kind)
   }
@@ -225,7 +225,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
       if (!grid) return
       const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0
       const vv = window.visualViewport
-      const covered = Math.max(kb, vv ? window.innerHeight - vv.height - vv.offsetTop : 0)
+      const covered = Math.max(kb, vv ? window.innerHeight - vv.height * vv.scale - (vv.scale > 1 ? 0 : vv.offsetTop) : 0)
       setCornerLift(Math.max(0, Math.round(covered - (window.innerHeight - grid.getBoundingClientRect().bottom))))
     }
     const watch = new MutationObserver(update)
