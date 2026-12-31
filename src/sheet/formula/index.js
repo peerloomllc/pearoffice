@@ -11,6 +11,7 @@ const FormulaError = require('./vendor/fast-formula-parser/formulas/error')
 const { installDeterministicMath } = require('./detmath')
 const { installPreciseStatistics } = require('./precise')
 const { fillFunctions } = require('./fills')
+const { OWN_CELL, FIRST_ERROR, firstError, passErrors } = require('./errors')
 const { makeRef } = require('./newer')
 const { LIFT } = require('./lift')
 const { keep } = require('./kept')
@@ -260,7 +261,7 @@ function evaluateSheet (doc) {
       // Asked again while it is being evaluated. Inside a probe that started
       // above this cell, stop the probe; otherwise it is a real cycle.
       if (probes.length && visiting.get(key) < probes[probes.length - 1]) throw new ProbeAbort(key)
-      return CIRCLE
+      return key === evaluating[evaluating.length - 1] ? OWN_CELL : CIRCLE
     }
     if (base && base.aborts.size && base.aborts.has(placeOf(key))) throw new ProbeAbort()
     const raw = rawAt(tab, row, col)
@@ -289,11 +290,12 @@ function evaluateSheet (doc) {
         parseDepth--
       }
       if (v === undefined) v = null
+      if (v === OWN_CELL) v = CIRCLE
       if (isBlock(v)) {
-        if (v.length === 1 && v[0].length === 1) v = v[0][0] === undefined ? null : v[0][0]
+        if (v.length === 1 && v[0].length === 1) v = v[0][0] === undefined ? null : v[0][0] === OWN_CELL ? CIRCLE : v[0][0]
         else if (!v.length || !v[0].length) v = null
         // A spilled block shows empty cells as 0, as in Excel.
-        else v = v.map((line) => line.map((x) => (x === null || x === undefined ? 0 : x)))
+        else v = v.map((line) => line.map((x) => (x === null || x === undefined ? 0 : x === OWN_CELL ? CIRCLE : x)))
       }
     } catch (err) {
       const why = err && err.details instanceof Error && !(err.details instanceof FormulaError) ? err.details : err
@@ -568,6 +570,7 @@ function evaluateSheet (doc) {
     // a reference to the block that cell's formula spills.
     p.funsNeedContextAndNoDataRetrieve.push('ANCHORARRAY')
     p.liftArgs = LIFT
+    for (const name of FIRST_ERROR) p.functions[name] = passErrors(p.functions[name])
     p.functions.ANCHORARRAY = (context, reference) => {
       if (!reference || !reference.ref || reference.ref.from || !reference.ref.row) throw FormulaError.REF
       const t = reference.ref.sheet ? tabByName(reference.ref.sheet) : tab
@@ -628,17 +631,26 @@ function evaluateSheet (doc) {
       const lines = refs.flatMap((a) => { const v = valuesOf(context, a, skip).value; return Array.isArray(v) ? v : [[v]] })
       return { value: lines.flat().map((v) => [v]), isArray: true }
     }
+    // An error in them is the answer, unless it is to be left out. 2 and 3
+    // are COUNT and COUNTA, which count past it.
+    const withoutErrors = (list, code, leaveOut) => {
+      if (leaveOut) return { value: [list.value].flat(2).filter((v) => !(v instanceof FormulaError)).map((v) => [v]), isArray: true }
+      const error = code !== 2 && code !== 3 && firstError(list.value)
+      if (error) throw error
+      return list
+    }
     p.functions.SUBTOTAL = (context, code, ...refs) => {
       const n = Math.trunc(Number(scalar(context, code)))
-      return plain.SUBTOTAL({ value: n }, joined(context, refs, n >= 101 && n <= 111))
+      return plain.SUBTOTAL({ value: n }, withoutErrors(joined(context, refs, n >= 101 && n <= 111), n % 100))
     }
     p.functions.AGGREGATE = (context, code, options, ...rest) => {
       const n = Math.trunc(Number(scalar(context, code)))
       const opt = Math.trunc(Number(scalar(context, options)))
       const skip = [1, 3, 5, 7].includes(opt)
+      const leaveOut = [2, 3, 6, 7].includes(opt)
       // 14 to 19 take an array and k; the others any number of ranges.
-      if (n >= 14) return plain.AGGREGATE({ value: n }, { value: opt }, valuesOf(context, rest[0], skip), ...rest.slice(1).map((a) => ({ value: scalar(context, a) })))
-      return plain.AGGREGATE({ value: n }, { value: opt }, joined(context, rest, skip))
+      if (n >= 14) return plain.AGGREGATE({ value: n }, { value: opt }, withoutErrors(valuesOf(context, rest[0], skip), n, leaveOut), ...rest.slice(1).map((a) => ({ value: scalar(context, a) })))
+      return plain.AGGREGATE({ value: n }, { value: opt }, withoutErrors(joined(context, rest, skip), n, leaveOut))
     }
     // HYPERLINK(address, [label]) shows the label (else the address) and
     // makes its own cell a link (proposals/2026-10-18-sheet-links.md). A

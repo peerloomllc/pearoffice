@@ -3147,6 +3147,625 @@
      1
     ]
    ]
+  },
+  "AH856": {
+   "formula": "=LARGE(A21:A24, {1;1})",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH859": {
+   "formula": "=SMALL(A21:A24, {1;1})",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH862": {
+   "formula": "=PERCENTILE.INC(A21:A24, {1;1})",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH865": {
+   "formula": "=QUARTILE.INC(A21:A24, {1;1})",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH868": {
+   "formula": "=RANK.EQ({3;3}, A21:A24)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH871": {
+   "formula": "=PERCENTRANK.INC(A21:A24, {3;3})",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH874": {
+   "formula": "=TRIMMEAN(A21:A24, {0.2;0.2})",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH877": {
+   "formula": "=NPV({0.1;0.1}, A21:A24)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH880": {
+   "formula": "=FORECAST({5;5}, A21:A24, B21:B24)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH883": {
+   "formula": "=PROB(A21:A24, B21:B24, {1;1}, 2)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH886": {
+   "formula": "=T.TEST(A21:A24, B21:B24, {2;2}, 1)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH889": {
+   "formula": "=Z.TEST(A21:A24, {2;2})",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH892": {
+   "formula": "=IFERROR(SUM(A21:A24), {\"x\";\"x\"})",
+   "libreoffice": [
+    [
+     "x"
+    ],
+    [
+     "x"
+    ]
+   ]
+  },
+  "AH895": {
+   "formula": "=SUMIF(B21:B24, {\">1\";\">1\"}, A21:A24)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH898": {
+   "formula": "=SUMIF(B21:B24, {\">2\";\">2\"}, A21:A24)",
+   "libreoffice": [
+    [
+     7
+    ],
+    [
+     7
+    ]
+   ]
+  },
+  "AH901": {
+   "formula": "=SUMIF(A21:A24, {\">1\";\">1\"})",
+   "libreoffice": [
+    [
+     7
+    ],
+    [
+     7
+    ]
+   ]
+  },
+  "AH904": {
+   "formula": "=AVERAGEIF(B21:B24, {\">1\";\">1\"}, A21:A24)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH907": {
+   "formula": "=AVERAGEIF(B21:B24, {\">2\";\">2\"}, A21:A24)",
+   "libreoffice": [
+    [
+     3.5
+    ],
+    [
+     3.5
+    ]
+   ]
+  },
+  "AH910": {
+   "formula": "=COUNTIF(A21:A24, {\">1\";\">1\"})",
+   "libreoffice": [
+    [
+     2
+    ],
+    [
+     2
+    ]
+   ]
+  },
+  "AH913": {
+   "formula": "=VLOOKUP({-1;-1}, C21:D24, 2)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH916": {
+   "formula": "=HLOOKUP({-1;-1}, K31:N32, 2)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH919": {
+   "formula": "=VLOOKUP({0;0}, C21:D24, 2)",
+   "libreoffice": [
+    [
+     "E"
+    ],
+    [
+     "E"
+    ]
+   ]
+  },
+  "AH922": {
+   "formula": "=HLOOKUP({0;0}, K31:N32, 2)",
+   "libreoffice": [
+    [
+     "E"
+    ],
+    [
+     "E"
+    ]
+   ]
+  },
+  "AH925": {
+   "formula": "=VLOOKUP({5;5}, C21:D24, 2)",
+   "libreoffice": [
+    [
+     "E"
+    ],
+    [
+     "E"
+    ]
+   ]
+  },
+  "AH928": {
+   "formula": "=HLOOKUP({5;5}, K31:N32, 2)",
+   "libreoffice": [
+    [
+     "E"
+    ],
+    [
+     "E"
+    ]
+   ]
+  },
+  "AH931": {
+   "formula": "=VLOOKUP({50;50}, C21:D24, 2)",
+   "libreoffice": [
+    [
+     "D"
+    ],
+    [
+     "D"
+    ]
+   ]
+  },
+  "AH934": {
+   "formula": "=HLOOKUP({50;50}, K31:N32, 2)",
+   "libreoffice": [
+    [
+     "D"
+    ],
+    [
+     "D"
+    ]
+   ]
+  },
+  "AH937": {
+   "formula": "=VLOOKUP({55;55}, C21:D24, 2)",
+   "libreoffice": [
+    [
+     "D"
+    ],
+    [
+     "D"
+    ]
+   ]
+  },
+  "AH940": {
+   "formula": "=HLOOKUP({55;55}, K31:N32, 2)",
+   "libreoffice": [
+    [
+     "D"
+    ],
+    [
+     "D"
+    ]
+   ]
+  },
+  "AH943": {
+   "formula": "=VLOOKUP({90;90}, C21:D24, 2)",
+   "libreoffice": [
+    [
+     "A"
+    ],
+    [
+     "A"
+    ]
+   ]
+  },
+  "AH946": {
+   "formula": "=HLOOKUP({90;90}, K31:N32, 2)",
+   "libreoffice": [
+    [
+     "A"
+    ],
+    [
+     "A"
+    ]
+   ]
+  },
+  "AH949": {
+   "formula": "=VLOOKUP({95;95}, C21:D24, 2)",
+   "libreoffice": [
+    [
+     "A"
+    ],
+    [
+     "A"
+    ]
+   ]
+  },
+  "AH952": {
+   "formula": "=HLOOKUP({95;95}, K31:N32, 2)",
+   "libreoffice": [
+    [
+     "A"
+    ],
+    [
+     "A"
+    ]
+   ]
+  },
+  "AH955": {
+   "formula": "=VLOOKUP({1000;1000}, C21:D24, 2)",
+   "libreoffice": [
+    [
+     "A"
+    ],
+    [
+     "A"
+    ]
+   ]
+  },
+  "AH958": {
+   "formula": "=HLOOKUP({1000;1000}, K31:N32, 2)",
+   "libreoffice": [
+    [
+     "A"
+    ],
+    [
+     "A"
+    ]
+   ]
+  },
+  "AH961": {
+   "formula": "=VLOOKUP({5;5}, C21:D21, 2)",
+   "libreoffice": [
+    [
+     "E"
+    ],
+    [
+     "E"
+    ]
+   ]
+  },
+  "AH964": {
+   "formula": "=VLOOKUP({-5;-5}, C21:D21, 2)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH967": {
+   "formula": "=HLOOKUP({5;5}, K31:K32, 2)",
+   "libreoffice": [
+    [
+     "E"
+    ],
+    [
+     "E"
+    ]
+   ]
+  },
+  "AH970": {
+   "formula": "=VLOOKUP({5;5}, E21:F25, 2)",
+   "libreoffice": [
+    [
+     "three"
+    ],
+    [
+     "three"
+    ]
+   ]
+  },
+  "AH973": {
+   "formula": "=VLOOKUP({7;7}, E21:F25, 2)",
+   "libreoffice": [
+    [
+     "three"
+    ],
+    [
+     "three"
+    ]
+   ]
+  },
+  "AH976": {
+   "formula": "=VLOOKUP({3;3}, E21:F25, 2)",
+   "libreoffice": [
+    [
+     "one"
+    ],
+    [
+     "one"
+    ]
+   ]
+  },
+  "AH979": {
+   "formula": "=VLOOKUP({5;5}, E21:F25, 2, FALSE)",
+   "libreoffice": [
+    [
+     "two"
+    ],
+    [
+     "two"
+    ]
+   ]
+  },
+  "AH982": {
+   "formula": "=VLOOKUP({\"PEAR\";\"PEAR\"}, K21:L23, 2)",
+   "libreoffice": [
+    [
+     3
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  "AH985": {
+   "formula": "=VLOOKUP({\"pears\";\"pears\"}, K21:L23, 2)",
+   "libreoffice": [
+    [
+     3
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  "AH988": {
+   "formula": "=VLOOKUP({\"aaa\";\"aaa\"}, K21:L23, 2)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH991": {
+   "formula": "=VLOOKUP({\"PEAR\";\"PEAR\"}, K21:L23, 2, FALSE)",
+   "libreoffice": [
+    [
+     3
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  "AH994": {
+   "formula": "=VLOOKUP({\"pea\";\"pea\"}, K21:L23, 2, FALSE)",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
+  },
+  "AH997": {
+   "formula": "=HLOOKUP({\"APPLE\";\"APPLE\"}, K21:L23, 2, FALSE)",
+   "libreoffice": [
+    [
+     "Banana"
+    ],
+    [
+     "Banana"
+    ]
+   ]
+  },
+  "AH1000": {
+   "formula": "=VLOOKUP(NA(), C21:D24, {2;2})",
+   "libreoffice": [
+    [
+     {
+      "error": "#N/A"
+     }
+    ],
+    [
+     {
+      "error": "#N/A"
+     }
+    ]
+   ]
   }
  }
 }

@@ -1752,6 +1752,732 @@
   "H436": {
    "formula": "=SEARCH(\"e*r\", C6)",
    "libreoffice": 1
+  },
+  "H437": {
+   "formula": "=SUM(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H438": {
+   "formula": "=AVERAGE(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H439": {
+   "formula": "=AVERAGEA(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H440": {
+   "formula": "=MAX(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H441": {
+   "formula": "=MAXA(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H442": {
+   "formula": "=MIN(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H443": {
+   "formula": "=MINA(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H444": {
+   "formula": "=MEDIAN(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H445": {
+   "formula": "=PRODUCT(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H446": {
+   "formula": "=SUMSQ(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H447": {
+   "formula": "=SUMPRODUCT(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H448": {
+   "formula": "=STDEV.S(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H449": {
+   "formula": "=STDEV.P(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H450": {
+   "formula": "=STDEVA(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H451": {
+   "formula": "=VAR.S(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H452": {
+   "formula": "=VAR.P(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H453": {
+   "formula": "=VARA(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H454": {
+   "formula": "=AVEDEV(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H455": {
+   "formula": "=DEVSQ(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H456": {
+   "formula": "=GEOMEAN(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H457": {
+   "formula": "=HARMEAN(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H458": {
+   "formula": "=SKEW(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H459": {
+   "formula": "=KURT(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H460": {
+   "formula": "=MODE.SNGL(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H461": {
+   "formula": "=GCD(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H462": {
+   "formula": "=LCM(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H463": {
+   "formula": "=AND(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H464": {
+   "formula": "=OR(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H465": {
+   "formula": "=XOR(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H466": {
+   "formula": "=COUNT(A21:A24)",
+   "libreoffice": 3
+  },
+  "H467": {
+   "formula": "=COUNTA(A21:A24)",
+   "libreoffice": 4
+  },
+  "H468": {
+   "formula": "=COUNTBLANK(A21:A24)",
+   "libreoffice": 0
+  },
+  "H469": {
+   "formula": "=CORREL(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H470": {
+   "formula": "=PEARSON(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H471": {
+   "formula": "=RSQ(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H472": {
+   "formula": "=SLOPE(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H473": {
+   "formula": "=INTERCEPT(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H474": {
+   "formula": "=STEYX(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H475": {
+   "formula": "=COVARIANCE.P(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H476": {
+   "formula": "=COVARIANCE.S(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H477": {
+   "formula": "=CHISQ.TEST(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H478": {
+   "formula": "=F.TEST(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H479": {
+   "formula": "=SUMX2MY2(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H480": {
+   "formula": "=SUMX2PY2(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H481": {
+   "formula": "=SUMXMY2(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H482": {
+   "formula": "=SUMPRODUCT(A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H483": {
+   "formula": "=LARGE(A21:A24, 1)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H484": {
+   "formula": "=SMALL(A21:A24, 1)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H485": {
+   "formula": "=PERCENTILE.INC(A21:A24, 1)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H486": {
+   "formula": "=QUARTILE.INC(A21:A24, 1)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H487": {
+   "formula": "=RANK.EQ(3, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H488": {
+   "formula": "=PERCENTRANK.INC(A21:A24, 3)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H489": {
+   "formula": "=TRIMMEAN(A21:A24, 0.2)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H490": {
+   "formula": "=NPV(0.1, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H491": {
+   "formula": "=IRR(A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H492": {
+   "formula": "=FORECAST(5, A21:A24, B21:B24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H493": {
+   "formula": "=PROB(A21:A24, B21:B24, 1, 2)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H494": {
+   "formula": "=T.TEST(A21:A24, B21:B24, 2, 1)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H495": {
+   "formula": "=Z.TEST(A21:A24, 2)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H496": {
+   "formula": "=NETWORKDAYS(E1, E3, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H497": {
+   "formula": "=TEXTJOIN(\",\", TRUE, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H498": {
+   "formula": "=INDEX(FREQUENCY(A21:A24, O1:O2), 1, 1)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H499": {
+   "formula": "=INDEX(LINEST(A21:A24, B21:B24), 1, 1)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H500": {
+   "formula": "=INDEX(TREND(A21:A24, B21:B24, 5), 1, 1)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H501": {
+   "formula": "=MDETERM(A21:B22)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H502": {
+   "formula": "=SUM(1, A22)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H503": {
+   "formula": "=SUM(A21, A23)",
+   "libreoffice": 4
+  },
+  "H504": {
+   "formula": "=SUM(A23:A24)",
+   "libreoffice": 7
+  },
+  "H505": {
+   "formula": "=SUM((A21:A22, A24))",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H506": {
+   "formula": "=SUM(B21:B24, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H507": {
+   "formula": "=SUM(N21:N24)",
+   "libreoffice": {
+    "error": "#DIV/0!"
+   }
+  },
+  "H508": {
+   "formula": "=IFERROR(SUM(A21:A24), \"x\")",
+   "libreoffice": "x"
+  },
+  "H509": {
+   "formula": "=SUMPRODUCT(B21:B24, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H510": {
+   "formula": "=INDEX(1/0, 1, 1)",
+   "libreoffice": {
+    "error": "#DIV/0!"
+   }
+  },
+  "H511": {
+   "formula": "=CONCATENATE(A21, A22)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H512": {
+   "formula": "=OR(TRUE, A22)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H513": {
+   "formula": "=SUBTOTAL(1, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H514": {
+   "formula": "=SUBTOTAL(2, A21:A24)",
+   "libreoffice": 3
+  },
+  "H515": {
+   "formula": "=SUBTOTAL(3, A21:A24)",
+   "libreoffice": 4
+  },
+  "H516": {
+   "formula": "=SUBTOTAL(4, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H517": {
+   "formula": "=SUBTOTAL(9, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H518": {
+   "formula": "=SUBTOTAL(102, A21:A24)",
+   "libreoffice": 3
+  },
+  "H519": {
+   "formula": "=SUBTOTAL(109, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H520": {
+   "formula": "=AGGREGATE(9, 6, A21:A24)",
+   "libreoffice": 8
+  },
+  "H521": {
+   "formula": "=AGGREGATE(9, 2, A21:A24)",
+   "libreoffice": 8
+  },
+  "H522": {
+   "formula": "=AGGREGATE(9, 4, A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H523": {
+   "formula": "=AGGREGATE(1, 7, A21:A24)",
+   "libreoffice": 2.66666666666667
+  },
+  "H524": {
+   "formula": "=AGGREGATE(2, 4, A21:A24)",
+   "libreoffice": 3
+  },
+  "H525": {
+   "formula": "=AGGREGATE(3, 6, A21:A24)",
+   "libreoffice": 3
+  },
+  "H526": {
+   "formula": "=AGGREGATE(12, 6, A21:A24)",
+   "libreoffice": 3
+  },
+  "H527": {
+   "formula": "=AGGREGATE(14, 6, A21:A24, 1)",
+   "libreoffice": 4
+  },
+  "H528": {
+   "formula": "=AGGREGATE(15, 6, A21:A24, 2)",
+   "libreoffice": 3
+  },
+  "H529": {
+   "formula": "=AGGREGATE(14, 4, A21:A24, 1)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H530": {
+   "formula": "=AGGREGATE(16, 6, A21:A24, 0.5)",
+   "libreoffice": 3
+  },
+  "H531": {
+   "formula": "=SUMIF(B21:B24, \">1\", A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H532": {
+   "formula": "=SUMIF(B21:B24, \">2\", A21:A24)",
+   "libreoffice": 7
+  },
+  "H533": {
+   "formula": "=SUMIF(A21:A24, \">1\")",
+   "libreoffice": 7
+  },
+  "H534": {
+   "formula": "=SUMIFS(A21:A24, B21:B24, \">1\")",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H535": {
+   "formula": "=AVERAGEIF(B21:B24, \">1\", A21:A24)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H536": {
+   "formula": "=AVERAGEIF(B21:B24, \">2\", A21:A24)",
+   "libreoffice": 3.5
+  },
+  "H537": {
+   "formula": "=COUNTIF(A21:A24, \">1\")",
+   "libreoffice": 2
+  },
+  "H538": {
+   "formula": "=MAXIFS(A21:A24, B21:B24, \">1\")",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H539": {
+   "formula": "=MAXIFS(A21:A24, B21:B24, \">2\")",
+   "libreoffice": 4
+  },
+  "H540": {
+   "formula": "=DSUM(M21:N24, \"Amount\", O21:O22)",
+   "libreoffice": 4
+  },
+  "H541": {
+   "formula": "=DSUM(M21:N24, \"Amount\", Q21:Q22)",
+   "libreoffice": {
+    "error": "#DIV/0!"
+   }
+  },
+  "H542": {
+   "formula": "=DMAX(M21:N24, \"Amount\", Q21:Q22)",
+   "libreoffice": {
+    "error": "#DIV/0!"
+   }
+  },
+  "H543": {
+   "formula": "=DAVERAGE(M21:N24, \"Amount\", Q21:Q22)",
+   "libreoffice": {
+    "error": "#DIV/0!"
+   }
+  },
+  "H544": {
+   "formula": "=VLOOKUP(-1, C21:D24, 2)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H545": {
+   "formula": "=HLOOKUP(-1, K31:N32, 2)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H546": {
+   "formula": "=VLOOKUP(0, C21:D24, 2)",
+   "libreoffice": "E"
+  },
+  "H547": {
+   "formula": "=HLOOKUP(0, K31:N32, 2)",
+   "libreoffice": "E"
+  },
+  "H548": {
+   "formula": "=VLOOKUP(5, C21:D24, 2)",
+   "libreoffice": "E"
+  },
+  "H549": {
+   "formula": "=HLOOKUP(5, K31:N32, 2)",
+   "libreoffice": "E"
+  },
+  "H550": {
+   "formula": "=VLOOKUP(50, C21:D24, 2)",
+   "libreoffice": "D"
+  },
+  "H551": {
+   "formula": "=HLOOKUP(50, K31:N32, 2)",
+   "libreoffice": "D"
+  },
+  "H552": {
+   "formula": "=VLOOKUP(55, C21:D24, 2)",
+   "libreoffice": "D"
+  },
+  "H553": {
+   "formula": "=HLOOKUP(55, K31:N32, 2)",
+   "libreoffice": "D"
+  },
+  "H554": {
+   "formula": "=VLOOKUP(90, C21:D24, 2)",
+   "libreoffice": "A"
+  },
+  "H555": {
+   "formula": "=HLOOKUP(90, K31:N32, 2)",
+   "libreoffice": "A"
+  },
+  "H556": {
+   "formula": "=VLOOKUP(95, C21:D24, 2)",
+   "libreoffice": "A"
+  },
+  "H557": {
+   "formula": "=HLOOKUP(95, K31:N32, 2)",
+   "libreoffice": "A"
+  },
+  "H558": {
+   "formula": "=VLOOKUP(1000, C21:D24, 2)",
+   "libreoffice": "A"
+  },
+  "H559": {
+   "formula": "=HLOOKUP(1000, K31:N32, 2)",
+   "libreoffice": "A"
+  },
+  "H560": {
+   "formula": "=VLOOKUP(5, C21:D21, 2)",
+   "libreoffice": "E"
+  },
+  "H561": {
+   "formula": "=VLOOKUP(-5, C21:D21, 2)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H562": {
+   "formula": "=HLOOKUP(5, K31:K32, 2)",
+   "libreoffice": "E"
+  },
+  "H563": {
+   "formula": "=VLOOKUP(5, E21:F25, 2)",
+   "libreoffice": "three"
+  },
+  "H564": {
+   "formula": "=VLOOKUP(7, E21:F25, 2)",
+   "libreoffice": "three"
+  },
+  "H565": {
+   "formula": "=VLOOKUP(3, E21:F25, 2)",
+   "libreoffice": "one"
+  },
+  "H566": {
+   "formula": "=VLOOKUP(5, E21:F25, 2, FALSE)",
+   "libreoffice": "two"
+  },
+  "H567": {
+   "formula": "=VLOOKUP(\"PEAR\", K21:L23, 2)",
+   "libreoffice": 3
+  },
+  "H568": {
+   "formula": "=VLOOKUP(\"pears\", K21:L23, 2)",
+   "libreoffice": 3
+  },
+  "H569": {
+   "formula": "=VLOOKUP(\"aaa\", K21:L23, 2)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H570": {
+   "formula": "=VLOOKUP(\"PEAR\", K21:L23, 2, FALSE)",
+   "libreoffice": 3
+  },
+  "H571": {
+   "formula": "=VLOOKUP(\"pea\", K21:L23, 2, FALSE)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
+  },
+  "H572": {
+   "formula": "=HLOOKUP(\"APPLE\", K21:L23, 2, FALSE)",
+   "libreoffice": "Banana"
+  },
+  "H573": {
+   "formula": "=VLOOKUP(NA(), C21:D24, 2)",
+   "libreoffice": {
+    "error": "#N/A"
+   }
   }
  }
 }

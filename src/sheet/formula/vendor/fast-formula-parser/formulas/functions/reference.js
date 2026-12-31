@@ -5,6 +5,33 @@ const {rowsLike, rowsAround, goThrough} = require('../../../../kept');
 const Collection = require('../../grammar/type/collection');
 const H = FormulaHelpers;
 
+// PearOffice: capitals do not matter.
+const plain = value => typeof value === 'string' ? value.toUpperCase() : value;
+
+// PearOffice: the position of the last value that is not above `lookup` in a
+// sorted list, between `from` and `to`. Values of another type are skipped.
+function closest(at, from, to, lookup) {
+    lookup = plain(lookup);
+    let found = -1, previous;
+    for (let i = from; i < to; i++) {
+        const value = plain(at(i));
+        if (value === null || typeof value !== typeof lookup)
+            continue;
+        if (found !== -1) {
+            // if the previous two values are greater than lookup value, throw #N/A
+            if (previous > lookup && value > lookup)
+                throw FormulaError.NA;
+            if (previous === lookup ? value !== lookup : previous < lookup && value > lookup)
+                return found;
+        }
+        found = i;
+        previous = value;
+    }
+    if (found === -1 || previous > lookup)
+        throw FormulaError.NA;
+    return found;
+}
+
 const ReferenceFunctions = {
 
     ADDRESS: (rowNumber, columnNumber, absNum, a1, sheetText) => {
@@ -116,30 +143,8 @@ const ReferenceFunctions = {
         const lookupType = typeof lookupValue; // 'number', 'string', 'boolean'
 
         // approximate lookup (assume the array is sorted)
-        if (rangeLookup) {
-            let prevValue = lookupType === typeof tableArray[0][0] ? tableArray[0][0] : null;
-            for (let i = 1; i < tableArray[0].length; i++) {
-                const currValue = tableArray[0][i];
-                const type = typeof currValue;
-                // skip the value if type does not match
-                if (type !== lookupType)
-                    continue;
-                // if the previous two values are greater than lookup value, throw #N/A
-                if (prevValue > lookupValue && currValue > lookupValue) {
-                    throw FormulaError.NA;
-                }
-                if (currValue === lookupValue)
-                    return tableArray[rowIndexNum - 1][i];
-                // if previous value <= lookup value and current value > lookup value
-                if (prevValue != null && currValue > lookupValue && prevValue <= lookupValue) {
-                    return tableArray[rowIndexNum - 1][i - 1];
-                }
-                prevValue = currValue;
-            }
-            if (prevValue == null)
-                throw FormulaError.NA;
-            return prevValue;
-        }
+        if (rangeLookup)
+            return tableArray[rowIndexNum - 1][closest(i => tableArray[0][i], 0, tableArray[0].length, lookupValue)];
         // exact lookup with wildcard support
         else {
             let index = -1;
@@ -148,7 +153,7 @@ const ReferenceFunctions = {
                 index = tableArray[0].findIndex(item => typeof item === 'string' && pattern.test(item));
             } else {
                 index = tableArray[0].findIndex(item => {
-                    return item === lookupValue;
+                    return plain(item) === plain(lookupValue);
                 });
             }
             // the exact match is not found
@@ -192,6 +197,9 @@ const ReferenceFunctions = {
         } else if (areaNum > 1) {
             throw FormulaError.REF;
         }
+        // PearOffice: an error is the answer.
+        if (range instanceof FormulaError)
+            throw range;
 
         if (rowNum === 0 && colNum === 0) {
             return range;
@@ -336,28 +344,7 @@ const ReferenceFunctions = {
             // PearOffice: only the rows around the value when the column is sorted
             const {from, to} = rowsAround(tableArray, lookupValue);
             goThrough(tableArray, to - from);
-            let prevValue = lookupType === typeof tableArray[from][0] ? tableArray[from][0] : null;
-            for (let i = from + 1; i < to; i++) {
-                const currValue = tableArray[i][0];
-                const type = typeof currValue;
-                // skip the value if type does not match
-                if (type !== lookupType)
-                    continue;
-                // if the previous two values are greater than lookup value, throw #N/A
-                if (prevValue > lookupValue && currValue > lookupValue) {
-                    throw FormulaError.NA;
-                }
-                if (currValue === lookupValue)
-                    return result(i);
-                // if previous value <= lookup value and current value > lookup value
-                if (prevValue != null && currValue > lookupValue && prevValue <= lookupValue) {
-                    return result(i - 1);
-                }
-                prevValue = currValue;
-            }
-            if (prevValue == null)
-                throw FormulaError.NA;
-            return prevValue;
+            return result(closest(i => tableArray[i][0], from, to, lookupValue));
         }
         // exact lookup with wildcard support
         else {
@@ -369,12 +356,12 @@ const ReferenceFunctions = {
             } else {
                 const rows = rowsLike(tableArray, lookupValue);
                 if (rows) {
-                    const row = rows.find(r => tableArray[r][0] === lookupValue);
+                    const row = rows.find(r => plain(tableArray[r][0]) === plain(lookupValue));
                     if (row !== undefined) index = row;
                 } else {
                     goThrough(tableArray, tableArray.length);
                     index = tableArray.findIndex(currRow => {
-                        return currRow[0] === lookupValue;
+                        return plain(currRow[0]) === plain(lookupValue);
                     });
                 }
             }

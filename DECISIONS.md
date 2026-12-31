@@ -7,6 +7,15 @@ Tier: T2 (the library that stores and encrypts everything). Approved by Tim 2026
 Decision: hypercore 11.37.1 to 11.43.2 and hypercore-storage 3.3.1 to 3.6.0, as in the other apps. A core that is truncated and appended to in one batch, as Autobase does when it rewinds a view, now encrypts the new blocks with the new fork (hypercore 970c366), and the proofs in data from other devices are checked more closely (43aaf3d). Our two patches (`hypercoreSnapshotPatch.js`, `hypercoreEncryptionPatch.js`) are gone: the new version has both fixes. The native addons stay at the versions BareKit links, `rocksdb-native` at 3.17.2 through `overrides`.
 Alternatives: only taking over the encryption fix as a third patch.
 Compat: The stored format gets one new optional field, which 1.1.19 skips. Checked with 1.1.19 as owner, member and seeder in every mix: files sync both ways, also after edits made apart, and each version opens the other's data. The release notes still say that an older version may not open the data, since nobody promises that it always will.
+
+## 2026-12-30 - An error in a cell is the answer of a total over it
+Tier: T1. Approved by Tim 2026-12-30.
+Context: SUM, AVERAGE, SUMPRODUCT and others left out a cell with an error, so a total could be too low without a sign. MAX, MEDIAN and others gave #VALUE! whatever the error was.
+Decision: A function over cells gives the first error in them, by its own name, as in Excel (`src/sheet/formula/errors.js`). COUNT and COUNTA count past it, functions with a criterion look only at the cells that fit, and AGGREGATE leaves errors out with option 2, 3, 6 or 7. VLOOKUP and HLOOKUP give the asked column for a value above the last one, take the last of equal keys for the closest match and do not tell capitals apart.
+A total whose range has its own cell in it (`=SUM(A:A)` at the bottom of column A) goes on leaving out that cell, where Excel warns and shows 0: sheets made here may have such totals.
+Measured: 220 public workbooks with Excel's own values. In the 171 without links to other workbooks no right answer was lost. In the 49 others 543 cells that were right by luck (the cell that cannot be read was 0) now show #REF!, and 299 now match Excel.
+Alternatives: keep the number and mark the cell; `#CIRCULAR!` for a total with its own cell in it.
+Compat: Nothing stored changes. Until everyone has this version, a cell can look different in 1.1.19.
 Rollback: Revert the PR.
 
 ## 2026-12-30 - The name of a seeder stays on the device that gave it

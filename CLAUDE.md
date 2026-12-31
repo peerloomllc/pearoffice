@@ -232,7 +232,8 @@ Code that works for any kind of file sits apart from each editor's own
   them: a new one goes in here, and `test/formula-limits.test.js` tries every
   function with huge arguments), `kept.js` (ranges kept for the next formula),
   `criteria.js`, `wildcard.js`, `lists.js` (functions over lists of any
-  length), `oneValue.js` (whether a formula can only give one value). A stopped
+  length), `errors.js` (functions over cells that give the first error in them:
+  a new one goes in here), `oneValue.js` (whether a formula can only give one value). A stopped
   cell shows `#LIMIT!`; `stopped` in `sheet:view` says why (`stopReason` in
   `SheetView.jsx`).
 - `src/ui/windows.jsx` - everything that opens over the app: `Backdrop` around a
