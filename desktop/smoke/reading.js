@@ -162,6 +162,25 @@ module.exports = async function reading (t) {
   await waitFor('names closed', `${count} === 0`)
   step('an error over a panel')
 
+  // Back in a document the cursor is where it was, also after a panel with a text field.
+  await js("document.querySelector('.sidebar .new-sheet').click()")
+  await waitFor('New', "[...document.querySelectorAll('button')].some((b) => /^Document/.test(b.textContent.trim()))")
+  await js("[...document.querySelectorAll('button')].find((b) => /^Document/.test(b.textContent.trim())).click()")
+  const doc = "document.querySelector('.doc-body')"
+  await waitFor('a document', `!!${doc} && !!${doc}.editor`)
+  await js(`${doc}.editor.view.focus()`)
+  await type('abcd')
+  await waitFor('typed', `${doc}.textContent === 'abcd'`)
+  await key('Left'); await key('Left')
+  await more('Tags...')
+  await waitFor('tags', "!!document.querySelector('.panel-backdrop input')")
+  await js("document.querySelector('.panel-backdrop input').focus()")
+  await key('Escape')
+  await waitFor('tags closed', `${count} === 0`)
+  await type('X')
+  await waitFor('typed where the cursor was', `${doc}.textContent === 'abXcd'`, 4000).catch(async () => { throw new Error('the cursor moved: ' + await js(`${doc}.textContent`)) })
+  step('the cursor stays in a document')
+
   result.unreadable = unreadable
   if (unreadable.length) throw new Error('hard to read: ' + unreadable.slice(0, 8).join(' | '))
   return result.error
