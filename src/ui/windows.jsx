@@ -23,8 +23,11 @@ let outside = null
 function giveBack (before) {
   if (document.activeElement && document.activeElement !== document.body) return
   const to = before && before.isConnected && before !== document.body ? before : outside
+  if (!to || !to.isConnected) return
+  // A text editor puts its cursor back too; plain focus() puts it at the start.
+  if (to.editor) to.editor.view.focus()
   // Back in a panel the page may scroll: the phone's keyboard comes up over it.
-  if (to && to.isConnected) to.focus({ preventScroll: !to.closest('.panel-backdrop') })
+  else to.focus({ preventScroll: !to.closest('.panel-backdrop') })
 }
 
 function stops (box) {
