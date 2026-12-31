@@ -26,7 +26,8 @@ document.addEventListener('focusin', (e) => {
 function giveBack (before) {
   if (document.activeElement && document.activeElement !== document.body) return
   const to = before && before.isConnected && before !== document.body ? before : outside
-  if (to && to.isConnected) to.focus({ preventScroll: true })
+  // Back in a panel the page may scroll: the phone's keyboard comes up over it.
+  if (to && to.isConnected) to.focus({ preventScroll: !to.closest('.panel-backdrop') })
 }
 
 function stops (box) {
