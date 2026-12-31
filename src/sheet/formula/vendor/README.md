@@ -30,6 +30,13 @@ Changes from upstream:
   wildcards from `src/sheet/formula/wildcard.js`, and `VLOOKUP` finds rows with
   `src/sheet/formula/kept.js` and reads only the cells it needs from a range.
   `INDEX` keeps the tab of its range.
+- Excel's answers (DECISIONS.md 2026-12-31, `test/basic-functions.test.js`):
+  `formulas/operators.js` compares text without capitals and numbers at 15
+  digits, and `--TRUE` is 1; `IF` reads its test; `CEILING`, `FLOOR`, `MROUND`,
+  `PRODUCT` and `SUMPRODUCT` in `math.js`; `CONCAT`, `MID`, `REPLACE`, `REPT`,
+  `RIGHT` and `TEXT` in `text.js`; `DATEDIF` (MD), `EDATE`, `EOMONTH`,
+  `ISOWEEKNUM`, `TIME`, `WEEKNUM`, `WORKDAY.INTL` and `YEARFRAC` in `date.js`;
+  `ssf/ssf.js` rounds the decimals it shows at 15 digits.
 - Empty cells: `formulas/helpers.js` (`accept`, `acceptNumber`) and
   `formulas/operators.js` (`compareOp`) take null as 0, "" or FALSE, and
   `EMPTY_CELL` in `grammar/hooks.js` is what a function gives when its answer is

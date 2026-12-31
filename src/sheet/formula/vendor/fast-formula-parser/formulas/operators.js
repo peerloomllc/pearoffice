@@ -1,6 +1,7 @@
 const FormulaError = require('../formulas/error');
 const {FormulaHelpers} = require('../formulas/helpers');
 const {spendText} = require('../../../limits');
+const {near} = require('../../../near');
 
 const Prefix = {
     unaryOp: (prefixes, value, isArray) => {
@@ -17,11 +18,10 @@ const Prefix = {
         if (value == null) {
             value = 0;
         }
-        // positive means no changes
-        if (sign === 1) {
+        // PearOffice: only + leaves the value as it is; --TRUE is 1.
+        if (!prefixes.includes('-')) {
             return value;
         }
-        // negative
         try {
             value = FormulaHelpers.acceptNumber(value, isArray);
         } catch (e) {
@@ -34,7 +34,7 @@ const Prefix = {
         }
 
         if (typeof value === "number" && isNaN(value)) return FormulaError.VALUE;
-        return -value;
+        return sign === 1 ? +value : -value;
     }
 };
 
@@ -72,6 +72,16 @@ const Infix = {
         if (value2 == null) value2 = emptyAs(value1);
 
         const type1 = typeof value1, type2 = typeof value2;
+        // PearOffice: text is compared without regard to capitals.
+        if (type1 === 'string' && type2 === 'string') {
+            value1 = value1.toUpperCase();
+            value2 = value2.toUpperCase();
+        }
+        // PearOffice: numbers are compared at 15 digits, so 0.1+0.2 is 0.3.
+        if (type1 === 'number' && type2 === 'number' && value1 !== value2 && Math.abs(value1 - value2) < Math.abs(value1) * 1e-14) {
+            value1 = near(value1);
+            value2 = near(value2);
+        }
 
         if (type1 === type2) {
             // same type comparison

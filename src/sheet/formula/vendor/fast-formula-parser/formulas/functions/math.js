@@ -1,6 +1,7 @@
 const FormulaError = require('../error');
 const {FormulaHelpers, Types, Factorials, Criteria} = require('../helpers');
 const {Infix} = require('../operators');
+const {near} = require('../../../../near');
 const H = FormulaHelpers;
 
 // Max number in excel is 2^1024-1, same as javascript, thus I will not check if number is valid in some functions.
@@ -91,7 +92,7 @@ const MathFunctions = {
         significance = H.accept(significance, Types.NUMBER);
         if (significance === 0)
             return 0;
-        if (number / significance % 1 === 0)
+        if (near(number / significance) % 1 === 0)
             return number;
         const absSignificance = Math.abs(significance);
         const times = Math.floor(Math.abs(number) / absSignificance);
@@ -200,7 +201,7 @@ const MathFunctions = {
             return 0;
         if (number > 0 && significance < 0)
             throw FormulaError.NUM;
-        if (number / significance % 1 === 0)
+        if (near(number / significance) % 1 === 0)
             return number;
         const absSignificance = Math.abs(significance);
         const times = Math.floor(Math.abs(number) / absSignificance);
@@ -397,9 +398,9 @@ const MathFunctions = {
             return 0;
         if (number > 0 && multiple < 0 || number < 0 && multiple > 0)
             throw FormulaError.NUM;
-        if (number / multiple % 1 === 0)
+        if (near(number / multiple) % 1 === 0)
             return number;
-        return Math.round(number / multiple) * multiple;
+        return Math.round(near(number / multiple)) * multiple;
     },
 
     MULTINOMIAL: (...numbers) => {
@@ -449,17 +450,20 @@ const MathFunctions = {
     },
 
     PRODUCT: (...numbers) => {
-        let product = 1;
+        let product = 1, some = false;
         H.flattenParams(numbers, null, true, (number, info) => {
             const parsedNumber = Number(number);
             if (info.isLiteral && !isNaN(parsedNumber)) {
                 product *= parsedNumber;
+                some = true;
             } else {
-                if (typeof number === "number")
+                if (typeof number === "number") {
                     product *= number;
+                    some = true;
+                }
             }
         }, 1);
-        return product;
+        return some ? product : 0; // PearOffice: 0 when there is no number
     },
 
     QUOTIENT: (numerator, denominator) => {
@@ -665,7 +669,7 @@ const MathFunctions = {
 
         array1.forEach(row => {
             row.forEach(value => {
-                result += value;
+                if (typeof value === "number") result += value; // PearOffice
             })
         });
 

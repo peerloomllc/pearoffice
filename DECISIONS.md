@@ -2,6 +2,15 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-31 - Basic functions give Excel's answers
+Tier: T1. Approved by Tim 2026-12-31 (`../proposals/2026-12-31-pearoffice-import-and-lookups.md`, part 3).
+Context: Comparing thousands of small formulas with LibreOffice showed wrong answers without an error, all of them from the libraries: `ROUNDUP(5,0)` was 6, `IF` took any cell as TRUE, `SUBTOTAL` counted other subtotals again, `MEDIAN` took text as 0, `EDATE` from January 31 gave March, `ISOWEEKNUM` read the date in the device's own timezone.
+Decision: Excel's answer in each case, also where LibreOffice gives another (TRUE in a range does not count, text is compared without capitals). Numbers are rounded and compared at Excel's 15 digits (`src/sheet/formula/near.js`), so `ROUND(1.005,2)` is 1.01 and `0.1+0.2=0.3` is TRUE; a cell shown with two decimals follows the same rule. `INT` and `MOD` keep the full number, as in Excel.
+The comparison stays: `test/fixtures/variations.js`, with the answers both agree on. `node scripts/variation-expectations.js` lists where they differ.
+Measured: 220 public workbooks with Excel's own values: 64 more cells are right. 28 cells of one workbook were right only because two errors cancelled each other out.
+Compat: Nothing stored changes. Until everyone has this version, a cell can look different in 1.1.19.
+Rollback: Revert the PR.
+
 ## 2026-12-31 - An empty cell is 0, "" or FALSE, and short names are names
 Tier: T1. Approved by Tim 2026-12-31 (`../proposals/2026-12-31-pearoffice-import-and-lookups.md`).
 Context: `=B2=""` was FALSE for an empty B2, `ROUND`, `ABS` and others gave an error for one, a lookup that found one gave `#NULL!`, and since 2026-12-30 such an error is also the answer of every total over it. `=A1*tax` was 0 for a cell named `tax`, because one to three letters were read as a column, and `=SUM($A:$A)` was 0.
@@ -10,6 +19,8 @@ A formula whose answer is an empty cell shows nothing, where Excel shows 0, as `
 Measured: 220 public workbooks with Excel's own values, 132,929 formula cells: 329 more are right, none was lost.
 Alternatives: only the lookups. The empty cell a lookup finds goes through the same comparison and the same functions as one named directly.
 Compat: Nothing stored changes. Until everyone has this version, a cell can look different in 1.1.19.
+Rollback: Revert the PR.
+
 ## 2026-12-31 - An imported cell that reads another workbook keeps its saved value
 Tier: T1. Approved by Tim 2026-12-31 (`../proposals/2026-12-31-pearoffice-import-and-lookups.md`, part 1).
 Context: PearOffice cannot open the other file, so such a formula gave `#REF!`, and since 2026-12-30 every total over it did too.

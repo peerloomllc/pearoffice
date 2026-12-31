@@ -5,8 +5,11 @@
 
 const formulajs = require('@formulajs/formulajs')
 const FormulaError = require('./vendor/fast-formula-parser/formulas/error')
+const { FormulaHelpers: H, Types } = require('./vendor/fast-formula-parser/formulas/helpers')
+const { Infix } = require('./vendor/fast-formula-parser/formulas/operators')
 const engineering = require('./vendor/fast-formula-parser/formulas/functions/engineering')
-const lists = require('./lists')
+const { lists, ranges } = require('./lists')
+const { rounding } = require('./rounding')
 const { newerFunctions } = require('./newer')
 const { arrayFunctions } = require('./arrays')
 const { criteriaFunctions } = require('./criteria')
@@ -27,24 +30,11 @@ function row (impl) {
   }
 }
 
-// Excel's ...A functions ignore empty cells in a range (formulajs counts
-// them as 0).
-function skipEmpty (impl) {
-  const clean = (a) => Array.isArray(a) ? a.map(clean).flat().filter((v) => v !== null && v !== undefined && v !== '') : a
-  return (...args) => impl(...args.map(clean))
-}
-
 // name -> formulajs implementation
 const FILLS = {
   ...lists,
   UPPER: formulajs.UPPER,
   TEXTJOIN: formulajs.TEXTJOIN,
-  STDEV: formulajs.STDEV.S,
-  'STDEV.S': formulajs.STDEV.S,
-  'STDEV.P': formulajs.STDEV.P,
-  VAR: formulajs.VAR.S,
-  'VAR.S': formulajs.VAR.S,
-  'VAR.P': formulajs.VAR.P,
   PMT: formulajs.PMT,
   IPMT: formulajs.IPMT,
   PPMT: formulajs.PPMT,
@@ -57,47 +47,24 @@ const FILLS = {
 
   // Empty stubs upstream (found by test/fixtures/function-corpus.js,
   // 2026-10-04): every one of these returned #ERROR!.
-  SWITCH: formulajs.SWITCH,
-  SUBSTITUTE: formulajs.SUBSTITUTE,
   FREQUENCY: column(formulajs.FREQUENCY),
-  SMALL: formulajs.SMALL,
-  MAXA: skipEmpty(lists.MAXA),
-  MINA: skipEmpty(lists.MINA),
   PERMUTATIONA: formulajs.PERMUTATIONA,
   LINEST: row(formulajs.LINEST),
   TREND: column(formulajs.TREND),
-  'MODE.MULT': column(formulajs.MODE.MULT),
-  'MODE.SNGL': formulajs.MODE.SNGL,
   PEARSON: formulajs.PEARSON,
   RSQ: formulajs.RSQ,
   SLOPE: formulajs.SLOPE,
   STEYX: formulajs.STEYX,
-  'PERCENTILE.EXC': formulajs.PERCENTILE.EXC,
-  'PERCENTILE.INC': formulajs.PERCENTILE.INC,
   PROB: formulajs.PROB,
-  'QUARTILE.EXC': formulajs.QUARTILE.EXC,
-  'QUARTILE.INC': formulajs.QUARTILE.INC,
-  SKEW: formulajs.SKEW,
-  'SKEW.P': formulajs.SKEW.P,
-  STDEVA: skipEmpty(formulajs.STDEVA),
-  STDEVPA: skipEmpty(formulajs.STDEVPA),
-  VARA: skipEmpty(formulajs.VARA),
-  VARPA: skipEmpty(formulajs.VARPA),
-  TRIMMEAN: formulajs.TRIMMEAN,
   'Z.TEST': formulajs.Z.TEST,
 
   // Wrong answers upstream: SEARCH was case-sensitive, TRIM kept inner
-  // runs of spaces, TRUNC ignored its digits, AVERAGEA skipped TRUE.
+  // runs of spaces.
   TRIM: formulajs.TRIM,
-  TRUNC: formulajs.TRUNC,
-  AVERAGEA: skipEmpty(lists.AVERAGEA),
 
   // Not in fast-formula-parser at all.
-  COUNTA: formulajs.COUNTA,
   COUNTBLANK: formulajs.COUNTBLANK,
   ISODD: formulajs.ISODD,
-  VALUE: formulajs.VALUE,
-  LOOKUP: formulajs.LOOKUP,
   SLN: formulajs.SLN,
   SYD: formulajs.SYD,
   DB: formulajs.DB,
@@ -272,20 +239,17 @@ function unwrap (arg) {
 }
 
 // formulajs makes one list of a range by joining its rows again and again,
-// which took time by the square of their number, so it gets the list. These
-// two do not make a list.
-const KEEP_ROWS = new Set(['SWITCH', 'SUBSTITUTE'])
-
+// which took time by the square of their number, so it gets the list.
 function wrap (name, impl) {
-  const list = KEEP_ROWS.has(name) ? unwrap : (a) => { const v = unwrap(a); return Array.isArray(v) ? flat(v).slice() : v }
-  return (...args) => {
-    const result = impl(...args.map(list))
-    if (result instanceof Error) {
-      const code = ERRORS.has(result.message) ? result.message : '#VALUE!'
-      throw new FormulaError(code)
-    }
-    return result
+  const list = (a) => { const v = unwrap(a); return Array.isArray(v) ? flat(v).slice() : v }
+  return (...args) => checked(impl(...args.map(list)))
+}
+function checked (result) {
+  if (result instanceof Error) {
+    const code = ERRORS.has(result.message) ? result.message : '#VALUE!'
+    throw new FormulaError(code)
   }
+  return result
 }
 
 // Excel orders mixed values numbers < text < booleans, and compares text
@@ -311,7 +275,8 @@ function compare (a, b) {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-const isColumn = (block) => Array.isArray(block) && Array.isArray(block[0]) && block[0].length === 1
+const isBlock = (v) => Array.isArray(v) && Array.isArray(v[0])
+const isColumn = (block) => isBlock(block) && block[0].length === 1
 
 function MATCH (lookup, array, type) {
   lookup = unwrap(lookup)
@@ -350,14 +315,63 @@ function MATCH (lookup, array, type) {
   return found + 1
 }
 
+// The last value that is not above the one looked for. A block without a
+// result range is searched in its first column, or in its first row when it is
+// wider than high, and answers from its last one.
+function LOOKUP (lookup, vector, result) {
+  const given = unwrap(vector)
+  const block = isBlock(given) ? given : [[].concat(given)]
+  const wide = block[0].length > block.length
+  const at = MATCH(lookup, wide ? [block[0]] : isColumn(block) ? block : block.map((r) => [r[0]]), 1) - 1
+  const from = result === undefined ? (wide ? block[block.length - 1] : block.map((r) => r[r.length - 1])) : flat(unwrap(result))
+  if (at >= from.length) throw FormulaError.NA
+  return from[at] === undefined ? null : from[at]
+}
+
+function SWITCH (...args) {
+  const [value, ...rest] = args.map(unwrap)
+  if (value instanceof FormulaError) throw value
+  for (let i = 0; i + 1 < rest.length; i += 2) {
+    if (rest[i] instanceof FormulaError) throw rest[i]
+    if (Infix.compareOp(value, '=', rest[i], Array.isArray(value), Array.isArray(rest[i]))) return rest[i + 1]
+  }
+  if (rest.length % 2) return rest[rest.length - 1]
+  throw FormulaError.NA
+}
+
+function SUBSTITUTE (text, old, fresh, nth) {
+  text = H.accept(text, Types.STRING)
+  old = H.accept(old, Types.STRING)
+  fresh = H.accept(fresh, Types.STRING)
+  const parts = old ? text.split(old) : [text]
+  if (nth === undefined) return parts.join(fresh)
+  nth = Math.trunc(H.accept(nth, Types.NUMBER))
+  if (nth < 1) throw FormulaError.VALUE
+  if (nth >= parts.length) return text
+  return parts.slice(0, nth).join(old) + fresh + parts.slice(nth).join(old)
+}
+
+// The number a text shows: "1,234.5", "$5", "12%" or "(5)", which is -5.
+const SHOWN = /^(\()?([+-])?[$€£¥]?\s*([+-])?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(e[+-]?\d+)?\s*(%)?(\))?$/i
+function VALUE (text) {
+  text = [H.accept(text)].flat(2)[0]
+  if (typeof text === 'number' || text === null) return text || 0
+  if (text instanceof FormulaError) throw text
+  const m = typeof text === 'string' && SHOWN.exec(text.trim())
+  if (!m || !m[1] !== !m[7] || (m[2] && m[3])) throw FormulaError.VALUE
+  const n = Number(m[4].replace(/,/g, '') + (m[5] || '')) / (m[6] ? 100 : 1)
+  return m[1] || (m[2] || m[3]) === '-' ? -n : n
+}
+
 function fillFunctions () {
-  const out = { ...criteriaFunctions, MATCH, CHOOSE, SEARCH, SEARCHB: SEARCH, LOGEST, 'T.TEST': TTEST, MDETERM, MINVERSE }
+  const out = { ...criteriaFunctions, ...rounding, MATCH, LOOKUP, SWITCH, SUBSTITUTE, VALUE, CHOOSE, SEARCH, SEARCHB: SEARCH, LOGEST, 'T.TEST': TTEST, MDETERM, MINVERSE }
   for (const name of COMPLEX_RESULTS) out[name] = complexOut(engineering[name])
   Object.assign(out, newerFunctions(), arrayFunctions())
   for (const [name, impl] of Object.entries(FILLS)) {
     if (typeof impl !== 'function') throw new Error('formulajs has no ' + name)
     out[name] = wrap(name, impl)
   }
+  for (const [name, impl] of Object.entries(ranges)) out[name] = (...args) => checked(impl(...args))
   return out
 }
 

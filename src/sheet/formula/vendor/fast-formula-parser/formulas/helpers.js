@@ -245,8 +245,11 @@ class FormulaHelpers {
             else
                 param = `${param}`
         } else if (type === Types.BOOLEAN) {
-            if (paramType === Types.STRING)
-                throw FormulaError.VALUE;
+            // PearOffice: the text "TRUE" is TRUE.
+            if (paramType === Types.STRING) {
+                if (!/^(true|false)$/i.test(param)) throw FormulaError.VALUE;
+                param = param.length === 4;
+            }
             if (paramType === Types.NUMBER)
                 param = Boolean(param);
         } else if (type === Types.NUMBER) {

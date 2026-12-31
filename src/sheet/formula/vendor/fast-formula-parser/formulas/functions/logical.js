@@ -49,11 +49,16 @@ const LogicalFunctions = {
 
     // Special
     IF: (context, logicalTest, valueIfTrue, valueIfFalse) => {
-        logicalTest = H.accept(logicalTest, Types.BOOLEAN);
-        valueIfTrue = H.accept(valueIfTrue); // do not parse type
-        valueIfFalse = H.accept(valueIfFalse, null, false); // do not parse type
-
-        return logicalTest ? valueIfTrue : valueIfFalse;
+        // PearOffice: the test comes in as a reference; it was taken as TRUE
+        // whatever was in the cell. A value left out is 0.
+        if (logicalTest !== null) {
+            const {val, isArray} = context.utils.extractRefValue(logicalTest);
+            logicalTest = H.accept({value: val, isArray}, Types.BOOLEAN);
+        }
+        const chosen = logicalTest ? valueIfTrue : valueIfFalse;
+        if (chosen === undefined)
+            return logicalTest ? H.accept(chosen) : false;
+        return chosen === null ? 0 : H.accept(chosen); // do not parse type
     },
 
     IFERROR: (value, valueIfError) => {
