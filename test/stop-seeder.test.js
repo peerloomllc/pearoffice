@@ -134,6 +134,30 @@ test('stop backing up to a seeder', async (t) => {
     assert.equal((await call(editor, 'seeder:list'))[0].seederKey, seederKey)
   })
 
+  await t.test('used again after the drop, it backs the file up again', async () => {
+    const own = (await call(editor, 'sheet:list')).find((x) => x.title === 'Editor notes').sheetId
+    const base = editor.bases.get(own)
+    const cores = () => [base.local, ...base.views()].filter((c) => c.length)
+    const held = async () => {
+      for (const c of cores()) {
+        if (!(await seeder.peer.db.getCoreRecord(c.key))) return false
+        const s = seeder.peer.store.get({ key: c.key })
+        await s.ready()
+        const ok = s.contiguousLength >= (c === base.local ? c.length : c.signedLength)
+        await s.close()
+        if (!ok) return false
+      }
+      return true
+    }
+    await waitFor('backed up', held)
+    await call(editor, 'seeder:stopUsing', { seederKey })
+    await editor.seeding.settled()
+    assert.equal(await seeder.runDrops(Date.now() + 8 * DAY), 1)
+    for (const c of cores()) assert.equal(await seeder.peer.db.getCoreRecord(c.key), null)
+    await call(editor, 'seeder:pair', { link: seeder.openPairing().link })
+    await waitFor('backed up again', held)
+  })
+
   await t.test('forgetting a device drops only the sheets nobody else paired registered', async () => {
     const { sheetId: solo } = await call(owner, 'sheet:create', { title: 'Solo' })
     await call(owner, 'sheet:setCell', { sheetId: solo, row: 1, col: 1, input: 's' })

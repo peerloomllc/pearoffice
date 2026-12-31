@@ -1,1 +1,1 @@
-Copied from peerloom-seeder (a796547) by scripts/vendor-peerloom-seeder.js. Do not edit here.
+Copied from peerloom-seeder (9375fcf) by scripts/vendor-peerloom-seeder.js. Do not edit here.
