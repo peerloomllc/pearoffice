@@ -19,6 +19,8 @@ A formula whose answer is an empty cell shows nothing, where Excel shows 0, as `
 Measured: 220 public workbooks with Excel's own values, 132,929 formula cells: 329 more are right, none was lost.
 Alternatives: only the lookups. The empty cell a lookup finds goes through the same comparison and the same functions as one named directly.
 Compat: Nothing stored changes. Until everyone has this version, a cell can look different in 1.1.19.
+Rollback: Revert the PR.
+
 ## 2026-12-31 - An imported cell that reads another workbook keeps its saved value
 Tier: T1. Approved by Tim 2026-12-31 (`../proposals/2026-12-31-pearoffice-import-and-lookups.md`, part 1).
 Context: PearOffice cannot open the other file, so such a formula gave `#REF!`, and since 2026-12-30 every total over it did too.
