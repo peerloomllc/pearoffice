@@ -2,6 +2,13 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-30 - The name of a seeder stays on the device that gave it
+Tier: T2 (a new field in the device's own records). Approved by Tim 2026-12-30.
+Decision: A device's record of a seeder it is paired with (localDb `seeders:<key>`) gets a `name` of up to 40 characters, shown in place of its key. It is sent to nobody, also not to the person's other devices: each device is paired by itself and has its own list. New ones are called "Seeder", "Seeder 2" and so on, the one on the same computer "Seeder on this computer"; those paired by an older version get their name the first time the list is read, the oldest first. In Share, someone else's seeder is named after the person who added it.
+Alternatives: the same name on all of a person's devices, through `own-devices` and the keyring.
+Compat: Older versions ignore the field.
+Rollback: Revert the PR. The leftover name does no harm.
+
 ## 2026-12-30 - The spelling lists are part of the app, and a print page loads nothing
 Tier: T1. Approved by Tim 2026-12-30.
 Decision: `scripts/spelling-lists.js` takes every language's list from the Electron release the app is built with, and `desktop/spellcheck.js` copies the person's into Electron's `Dictionaries` folder before Electron looks for it. The address Electron would fetch from is replaced by one that never answers. Same as PearNote, without its Windows part, which PearOffice's own menu does not need. A Mac checks spelling itself.

@@ -12,6 +12,7 @@ const history = require('../doc/history')
 const { capture } = require('../doc/docModel')
 const { Y_PREFIX } = require('./sheets')
 const { createFileHelpers } = require('./fileMethods')
+const { NOT_HERE } = require('../shared/text')
 
 const MAX_CELLS = 5000 // cells listed for an old sheet
 
@@ -21,7 +22,7 @@ function createHistoryMethods (sheets) {
   // Every edit in the file's view, with who wrote it.
   async function editsOf (ctx, sheetId) {
     const base = ctx.bases.get(sheetId)
-    if (!base) throw new Error('unknown file: ' + sheetId)
+    if (!base) throw new Error(NOT_HERE)
     await base.ready()
     const view = base.view
     const writers = new Map()

@@ -298,7 +298,7 @@ test('pictures after a move: a removed person cannot read new ones', async (t) =
   assert.equal(await pictureHash(editor, newId, pic.ref), want)
   await waitFor('gone knows it was removed', async () => !!(await gone.localDb.get('moves:' + oldId))?.value?.removed, { timeout: 40000 })
   assert.equal(!!gone.bases.get(newId), false)
-  await assert.rejects(call(gone, 'doc:picture', { sheetId: newId, ref: pic.ref, hash: want }), /unknown file/)
+  await assert.rejects(call(gone, 'doc:picture', { sheetId: newId, ref: pic.ref, hash: want }), /not on this device/)
 
   // Given the core key and range anyway, with the only key it has (the old
   // file's picture key) or none, it gets ciphertext.

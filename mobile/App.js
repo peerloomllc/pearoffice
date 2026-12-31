@@ -466,7 +466,7 @@ export default function App () {
     } catch (err) {
       return reply({ error: String(err && err.message ? err.message : err) })
     }
-    if (!worklet || !worklet.IPC) return reply({ error: 'The sync engine is not running.' })
+    if (!worklet || !worklet.IPC) return reply({ error: 'PearOffice stopped working. Close it completely and open it again.' })
     const res = await callWorklet(method, args || {})
     reply(res.error ? { error: res.error } : { result: res.result ?? null })
   }

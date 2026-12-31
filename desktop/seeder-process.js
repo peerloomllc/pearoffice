@@ -5,6 +5,8 @@
 const { spawn } = require('node:child_process')
 const { EventEmitter } = require('node:events')
 
+const STOPPED = 'The seeder on this computer stopped. Turn it off and on again.'
+
 class SeederProcess extends EventEmitter {
   constructor ({ barePath, bundlePath, dataDir, onLog }) {
     super()
@@ -22,9 +24,9 @@ class SeederProcess extends EventEmitter {
     if (this._proc) return this._ready
     this._proc = spawn(this._barePath, this._args, { stdio: ['pipe', 'pipe', 'pipe'] })
     this._ready = new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error('seeder did not start')), 60000)
+      const t = setTimeout(() => reject(new Error('The seeder on this computer did not start. Turn it off and on again.')), 60000)
       this.once('ready', (d) => { clearTimeout(t); this.seederKey = d.seederKey; resolve(d) })
-      this._proc.once('exit', (code) => { clearTimeout(t); reject(new Error('seeder exited (' + code + ')')) })
+      this._proc.once('exit', () => { clearTimeout(t); reject(new Error(STOPPED)) })
       this._proc.once('error', (err) => { clearTimeout(t); reject(err) })
     })
     this._proc.stdout.setEncoding('utf8') // keeps a letter cut by a chunk's edge whole
@@ -37,7 +39,7 @@ class SeederProcess extends EventEmitter {
       if (this.listenerCount('error')) this.emit('error', err)
     })
     this._proc.on('exit', (code) => {
-      for (const p of this._pending.values()) p.reject(new Error('seeder stopped'))
+      for (const p of this._pending.values()) p.reject(new Error(STOPPED))
       this._pending.clear()
       this._proc = null
       this.emit('exit', code)
@@ -48,7 +50,7 @@ class SeederProcess extends EventEmitter {
   get running () { return !!this._proc }
 
   call (method, args = {}) {
-    if (!this._proc) return Promise.reject(new Error('seeder not running'))
+    if (!this._proc) return Promise.reject(new Error(STOPPED))
     const id = this._next++
     return new Promise((resolve, reject) => {
       this._pending.set(id, { resolve, reject })

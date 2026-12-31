@@ -10,7 +10,7 @@ const { yOps, fileOps } = require('./yOps')
 const { hasPictures, missingLabel } = require('./pictures')
 const { cleanShared } = require('./tags')
 const mediaModel = require('../media/mediaModel')
-const { shownText, NAME_MAX } = require('../shared/text')
+const { shownText, NAME_MAX, NOT_HERE } = require('../shared/text')
 
 const DONATE_AFTER_MS = 14 * 24 * 3600 * 1000
 const INVITE_HOURS = 24
@@ -29,7 +29,7 @@ function createFileHelpers (sheets) {
 
   async function viewGet (ctx, sheetId, key) {
     const base = ctx.bases.get(sheetId)
-    if (!base) throw new Error('unknown file: ' + sheetId)
+    if (!base) throw new Error(NOT_HERE)
     await base.ready()
     const node = await base.view.get(key)
     return node ? node.value : null
@@ -83,7 +83,7 @@ function createFileHelpers (sheets) {
   }
 
   async function requireEdit (ctx, sheetId) {
-    if (await isFrozen(ctx, sheetId)) throw new Error('This copy of the file is frozen')
+    if (await isFrozen(ctx, sheetId)) throw new Error('This is an old copy of the file. It can no longer be changed.')
     const role = await myRole(ctx, sheetId)
     if (role !== 'owner' && role !== 'editor') throw new Error('You can view this file but not edit it')
     const base = ctx.bases.get(sheetId)
@@ -299,7 +299,7 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
 
     members: async ({ sheetId }, ctx) => {
       const base = ctx.bases.get(sheetId)
-      if (!base) throw new Error('unknown file: ' + sheetId)
+      if (!base) throw new Error(NOT_HERE)
       await base.ready()
       const me = hex(ctx.identity.publicKey)
       const members = []
@@ -327,7 +327,7 @@ function createFileMethods (sheets, { getJoin, getMoves, getProfiles, getPicture
     compact: async ({ sheetId }) => getMoves().compact(sheetId),
     history: async ({ sheetId }) => {
       const base = sheets.getBase(sheetId)
-      if (!base) throw new Error('unknown file: ' + sheetId)
+      if (!base) throw new Error(NOT_HERE)
       return { updates: base.view.core.length, openInvites: await getMoves().openInvites(sheetId) }
     },
 
