@@ -229,13 +229,13 @@ ZSP_IDENTIFIER="$BUNDLE_ID"
 echo "==> Checking published versions..."
 GH_VERSION=$(_github_latest_version "$GH_TOKEN" "$RELEASES_REPO")
 ZSP_VERSION_CURRENT=$(_zapstore_latest_version "$ZSP_IDENTIFIER")
-PLAY_VERSION_CURRENT=$(_play_latest_version "$ZSP_IDENTIFIER" "${PLAY_SERVICE_ACCOUNT_JSON:-}" "${PLAY_TRACK:-alpha}")
+PLAY_VERSION_CURRENT=$(_play_latest_version "$ZSP_IDENTIFIER" "${PLAY_SERVICE_ACCOUNT_JSON:-}" "${PLAY_TRACK:-production}")
 ASC_VERSION_CURRENT=$(_appstore_latest_version)
 
 echo "    GitHub       : ${GH_VERSION:-unknown} ($RELEASES_REPO)"
 echo "    Zapstore     : ${ZSP_VERSION_CURRENT:-unknown}"
 if _play_configured; then
-  echo "    Google Play  : ${PLAY_VERSION_CURRENT:-unknown} (${PLAY_TRACK:-alpha} track)"
+  echo "    Google Play  : ${PLAY_VERSION_CURRENT:-unknown} (${PLAY_TRACK:-production} track)"
 else
   echo "    Google Play  : (not configured — uploaded by hand, step 10 prints how)"
 fi
@@ -332,7 +332,7 @@ else PUBLISH_ZAPSTORE=false; echo "    ✗ Zapstore (skipped)"; fi
 
 if $SKIP_ANDROID || $SKIP_PLAY; then echo "    - Google Play (skipped via flag)"
 elif _play_configured; then
-  if _ask "Publish to Google Play (${PLAY_TRACK:-alpha} track)?" y; then PUBLISH_PLAY=true; echo "    ✓ Google Play"
+  if _ask "Publish to Google Play (${PLAY_TRACK:-production} track)?" y; then PUBLISH_PLAY=true; echo "    ✓ Google Play"
   else echo "    ✗ Google Play (skipped)"; fi
 else
   echo "    - Google Play (not configured — the app bundle is still built; step 10 prints the Console steps)"
