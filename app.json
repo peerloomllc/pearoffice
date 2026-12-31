@@ -236,7 +236,7 @@
         "expo-image-picker",
         {
           "photosPermission": "PearOffice adds the photos you choose to your documents.",
-          "cameraPermission": "PearOffice uses the camera to scan invite, device and seeder QR codes, and to take photos for your documents.",
+          "cameraPermission": "PearOffice uses the camera to scan invite, device and seeder QR codes, and to take a profile picture if you choose to.",
           "microphonePermission": "PearOffice does not record sound. iOS asks because the camera, which PearOffice uses to scan QR codes, can also record it."
         }
       ]

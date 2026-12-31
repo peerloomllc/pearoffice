@@ -20,10 +20,16 @@ const b4a = require('b4a')
 const { createPeering, pair: pairWithSeeder, createAsker } = require('../seeder/vendor/peerloom-seeder/src/client')
 const { PAIR_WINDOW_MS, DROP_GRACE_MS } = require('../seeder/protocol')
 const m = require('./membership')
-const { shownText, NAME_MAX } = require('../shared/text')
+const { shownText, NAME_MAX, NOT_HERE } = require('../shared/text')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 const SWEEP_MS = 5000
+const SEEDER_NAME_MAX = 40
+
+// "Seeder", then "Seeder 2", for one without a name of its own.
+function freeName (taken) {
+  for (let n = 1; ; n++) { const name = n === 1 ? 'Seeder' : 'Seeder ' + n; if (!taken.includes(name)) return name }
+}
 
 function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null, log = () => {} }) {
   let peering = null
@@ -159,18 +165,52 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
     }
   }
 
-  async function pairedSeeders () {
+  // What this device keeps of each: { seederKey, pairedAt, name }. The name is
+  // for the person using this device and goes nowhere else.
+  let naming = null
+  async function records () {
+    if (!naming) naming = nameOld()
+    await naming
+    return read()
+  }
+
+  async function read () {
     const out = []
-    for await (const { value } of engine.localDb.createReadStream({ gt: 'seeders:', lt: 'seeders:~' })) out.push(value.seederKey)
+    for await (const { value } of engine.localDb.createReadStream({ gt: 'seeders:', lt: 'seeders:~' })) out.push(value)
     return out
+  }
+
+  const pairedSeeders = async () => (await records()).map((r) => r.seederKey)
+
+  // Remembers a seeder; one known already keeps its name.
+  async function remember (seederKey, name) {
+    const all = await records()
+    const old = all.find((r) => r.seederKey === seederKey)
+    await engine.localDb.put('seeders:' + seederKey, { seederKey, pairedAt: Date.now(), name: (old && old.name) || shownText(name, SEEDER_NAME_MAX) || freeName(all.map((r) => r.name)) })
+  }
+
+  // Seeders paired before they had names, the oldest first.
+  async function nameOld () {
+    const all = await read()
+    for (const r of all.filter((x) => !x.name).sort((a, b) => (a.pairedAt || 0) - (b.pairedAt || 0))) {
+      r.name = freeName(all.map((x) => x.name))
+      await engine.localDb.put('seeders:' + r.seederKey, r)
+    }
+  }
+
+  async function rename (seederKey, name) {
+    const rec = (await engine.localDb.get('seeders:' + seederKey))?.value
+    const clean = shownText(name, SEEDER_NAME_MAX)
+    if (!rec || !clean) return
+    await engine.localDb.put('seeders:' + seederKey, { ...rec, name: clean })
   }
 
   // Pair with a seeder from the link it shows, either a PearOffice seeder's
   // or a shared PeerLoom seeder's. Resolves once the seeder has accepted this
   // device.
-  async function pair (link, { timeoutMs = PAIR_WINDOW_MS } = {}) {
+  async function pair (link, { timeoutMs = PAIR_WINDOW_MS, name } = {}) {
     const { seederKey } = await pairWithSeeder({ swarm: engine.swarm, link, app: 'PearOffice', timeoutMs })
-    await engine.localDb.put('seeders:' + seederKey, { seederKey, pairedAt: Date.now() })
+    await remember(seederKey, name)
     // Pairing again is a deliberate choice: files this person took the
     // seeder off (Stop using, or per file) back up to it again. Taken off by
     // someone else stays off.
@@ -266,7 +306,7 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
   async function keyringClaim (seederKey, locator, sig) {
     await ask(seederKey, { t: 'keyring-claim', locator, sig })
     if (!(await engine.localDb.get('seeders:' + seederKey))) {
-      await engine.localDb.put('seeders:' + seederKey, { seederKey, pairedAt: Date.now() })
+      await remember(seederKey)
       sweep().catch(() => {})
     }
     return { paired: true }
@@ -285,7 +325,7 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
   // The seeders a sheet backs up to, and our paired ones it could.
   async function sheetSeeders (sheetId) {
     const base = engine.bases.get(sheetId)
-    if (!base) throw new Error('No such file')
+    if (!base) throw new Error(NOT_HERE)
     await base.ready()
     const mine = new Set(await pairedSeeders())
     const listed = []
@@ -296,12 +336,13 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
     const member = (await base.view.get('member/' + me))?.value
     const canAdd = base.writable && !!member && (member.role === 'owner' || member.role === 'editor')
     const available = canAdd ? [...mine].filter((k) => !listed.some((x) => x.seederKey === k)) : []
-    return { listed, available }
+    const names = Object.fromEntries((await records()).map((r) => [r.seederKey, r.name]))
+    return { listed, available, names }
   }
 
   async function removeFromSheet (sheetId, seederKey) {
     const base = engine.bases.get(sheetId)
-    if (!base) throw new Error('No such file')
+    if (!base) throw new Error(NOT_HERE)
     const listing = (await base.view.get('seeder/' + seederKey))?.value
     if (!listing) throw new Error('This file does not back up to that seeder')
     if (!(await canStop(base, listing))) throw new Error('Only the owner or whoever added this seeder can stop it')
@@ -311,7 +352,7 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
 
   async function addToSheet (sheetId, seederKey) {
     const base = engine.bases.get(sheetId)
-    if (!base) throw new Error('No such file')
+    if (!base) throw new Error(NOT_HERE)
     if (!(await pairedSeeders()).includes(seederKey)) throw new Error('This device is not paired with that seeder')
     await engine.append(sheetId, m.seederOp({ sheetId, identity: engine.identity, seederKey }))
     // Listed again: cancel the drop that taking it off scheduled, then
@@ -379,7 +420,7 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
     for (const [, base] of engine.bases) {
       for (const key of await seedersOf(base).catch(() => [])) counts.set(key, (counts.get(key) || 0) + 1)
     }
-    return (await pairedSeeders()).map((seederKey) => ({ seederKey, sheets: counts.get(seederKey) || 0 }))
+    return (await records()).map(({ seederKey, name, pairedAt }) => ({ seederKey, name, pairedAt, sheets: counts.get(seederKey) || 0 }))
   }
 
   async function close () {
@@ -390,7 +431,7 @@ function createSeeding ({ engine, dhtOf = (dht) => dht, getPictures = () => null
     if (p) await Promise.resolve(p.close()).catch(() => {})
   }
 
-  return { start, pair, list, hint, keyringPut, keyringGet, keyringClaim, register, sweep, close, requestDrop, requestKeep, sheetSeeders, removeFromSheet, addToSheet, stopUsing, stopPreview, settled, get peering () { return peering } }
+  return { start, pair, list, rename, hint, keyringPut, keyringGet, keyringClaim, register, sweep, close, requestDrop, requestKeep, sheetSeeders, removeFromSheet, addToSheet, stopUsing, stopPreview, settled, get peering () { return peering } }
 }
 
 module.exports = { createSeeding }

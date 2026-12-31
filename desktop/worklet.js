@@ -92,7 +92,7 @@ class Worklet extends EventEmitter {
 
   call (method, args = {}, { timeoutMs = 15000 } = {}) {
     if (this._initError && method !== 'init') return Promise.reject(this._initError)
-    if (!this._proc) return Promise.reject(new Error('worklet not running'))
+    if (!this._proc) return Promise.reject(new Error('PearOffice stopped working. Close it completely and open it again.'))
     const id = this._nextId++
     this.waiting.set(id, (args && args.sheetId) || null)
     const signs = this.signs
@@ -103,7 +103,7 @@ class Worklet extends EventEmitter {
         // answers after that, or is started again (engine.js).
         if (this.signs === signs && this.started && !this.stopping) { pending.timer = setTimeout(late, timeoutMs); return }
         this._pending.delete(id)
-        reject(new Error(`worklet ${method} timed out after ${timeoutMs}ms`))
+        reject(new Error('This took too long. Try again.'))
       }
       pending.timer = setTimeout(late, timeoutMs)
       this._pending.set(id, pending)

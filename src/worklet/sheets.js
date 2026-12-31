@@ -15,6 +15,7 @@ const Y = require('yjs')
 const b4a = require('b4a')
 const model = require('../sheet/sheetModel')
 const { evaluateSheet } = require('../sheet/formula')
+const { NOT_HERE } = require('../shared/text')
 
 const Y_PREFIX = 'y/'
 
@@ -112,12 +113,12 @@ function createSheets ({ emit, getBase, getLocalDb = () => null, getStore = () =
   function load (sheetId) {
     // Asked about a sheet this device does not hold (yet): fail without
     // leaving an entry behind, so a later call after joining loads it.
-    if (!open.has(sheetId) && !getBase(sheetId)) return Promise.reject(new Error('unknown file: ' + sheetId))
+    if (!open.has(sheetId) && !getBase(sheetId)) return Promise.reject(new Error(NOT_HERE))
     const e = entryFor(sheetId)
     if (!e.loading) {
       e.loading = (async () => {
         const base = getBase(sheetId)
-        if (!base) throw new Error('unknown file: ' + sheetId)
+        if (!base) throw new Error(NOT_HERE)
         await base.ready()
         const fork = base.view.core.fork
         const snap = await readSnapshot(sheetId)

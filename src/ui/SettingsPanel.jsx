@@ -6,20 +6,29 @@ import { readPref, writePref, toolbarPref, setToolbarPref } from './prefs.js'
 import { spellcheckOn, SPELLCHECK_KEY } from './spellcheck.js'
 import { themePref, setThemePref } from './theme.js'
 
-import { AboutContent, BitcoinContent } from './About.jsx'
+import { AboutContent, BitcoinContent, VERSION } from './About.jsx'
 import { DataFolder } from './DataFolder.jsx'
 import { guarded } from './ErrorBoundary.jsx'
 import { Backdrop } from './windows.jsx'
 
 // What the relay has done since the app started, under "Connect anywhere".
-// The error code stays in the text on purpose: a user copying this line into
-// an email tells us exactly which direct attempt failed.
 export function relaySummary (r, on) {
   if (!on) return 'Off. Your devices sync only when they can connect directly.'
   const dials = r.relayDials || 0
-  const why = r.lastDirectFailure ? ` Last direct try failed (${r.lastDirectFailure.code}).` : ''
-  if (dials > 0) return `Asked the relay ${dials} time${dials > 1 ? 's' : ''} since PearOffice started.${why}`
+  const why = r.lastDirectFailure ? ' The last direct try did not work.' : ''
+  if (dials > 0) return `Used the relay ${dials} time${dials > 1 ? 's' : ''} since PearOffice started.${why}`
   return `On. Not needed yet, every connection has been direct.${why}`
+}
+
+// The same with the error code, for an email to us.
+export function relayDetails (r, on) {
+  const system = { ios: 'iOS', android: 'Android' }[window.pearoffice.os] || (/Mac/.test(navigator.platform) ? 'macOS' : /Win/.test(navigator.platform) ? 'Windows' : 'Linux')
+  const { code, at } = r.lastDirectFailure
+  const two = (n) => String(n).padStart(2, '0')
+  const d = new Date(at)
+  const dials = r.relayDials || 0
+  return `PearOffice ${VERSION}, ${system}. Connect anywhere: ${on ? 'on' : 'off'}, relay used ${dials} time${dials === 1 ? '' : 's'}. ` +
+    `Last direct try: ${code}, ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}.`
 }
 
 const TITLES = { settings: 'Settings', about: 'About PearOffice', bitcoin: 'Bitcoin Lightning' }
@@ -37,6 +46,7 @@ export const SettingsPanel = guarded(function SettingsPanel ({ me, onMe, phraseN
   // until the worklet says otherwise, so an unanswered read does not flicker.
   const [relayOn, setRelayOn] = useState(true)
   const [relayInfo, setRelayInfo] = useState(null)
+  const [copied, setCopied] = useState(false)
   useEffect(() => { call('app:relay').then((r) => { setRelayOn(r.useRelay !== false); setRelayInfo(r) }).catch(() => {}) }, [])
   const picRef = useRef(null)
   const { name, avatar, identity } = me
@@ -157,6 +167,19 @@ export const SettingsPanel = guarded(function SettingsPanel ({ me, onMe, phraseN
               <input type='checkbox' checked={relayOn} onChange={async (e) => { const on = e.target.checked; setRelayOn(on); try { setRelayOn((await call('app:setRelay', { on })).useRelay) } catch (err) { onError(err.message) } }} />
               <span>Connect anywhere<br /><span className='small muted'>Your devices normally talk straight to each other and to your seeders. Some networks block that direct link. With this on, PearOffice falls back to a PeerLoom relay that passes the scrambled data along. The relay cannot read your files. It only sees that two devices are talking and how much data went by, and it keeps nothing. Turn it off to stay strictly device to device, accepting that on those networks nothing syncs until a direct link works.</span>{relayInfo && <><br /><span className='small muted relay-summary'>{relaySummary(relayInfo, relayOn)}</span></>}</span>
             </label>
+            {relayInfo && relayInfo.lastDirectFailure && (
+              <div className='row center'>
+                <button
+                  className='link-button relay-details'
+                  onClick={async () => {
+                    const text = relayDetails(relayInfo, relayOn)
+                    try { await navigator.clipboard.writeText(text) } catch { await call('app:setClipboard', { text }).catch(() => {}) }
+                    setCopied(true)
+                  }}
+                >{copied ? 'Copied' : 'Copy details for support'}
+                </button>
+              </div>
+            )}
 
             <h3>Appearance</h3>
             <div className='row theme-choice' role='group' aria-label='Appearance'>

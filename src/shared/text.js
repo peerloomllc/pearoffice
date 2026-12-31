@@ -8,4 +8,7 @@ function shownText (value, max = TITLE_MAX) {
   return typeof value === 'string' ? value.slice(0, max) : ''
 }
 
-module.exports = { shownText, TITLE_MAX, NAME_MAX }
+// What a call about a file this device does not have fails with.
+const NOT_HERE = 'This file is not on this device.'
+
+module.exports = { shownText, TITLE_MAX, NAME_MAX, NOT_HERE }

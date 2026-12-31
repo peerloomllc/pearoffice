@@ -41,7 +41,7 @@ import { cropStyle } from './pictureGroup.js'
 import { CommentMark, commentKey, threadRanges, inTextOrder, threadsAt, markThread, unmarkThread } from './commentMarks.js'
 import { CommentsPanel, CommentsSheet } from './DocComments.jsx'
 import { threadsIn } from '../../shared/comments.js'
-import { shownText } from '../../shared/text.js'
+import { shownText, NOT_HERE } from '../../shared/text.js'
 import { Menu } from '../Menu.jsx'
 import { PictureView, pictureCache, preparePicture, isPicture, toB64, fromB64, noteCopied, pictureClipboard, foreignPictures, adoptPictures } from './pictures.js'
 import {
@@ -156,7 +156,7 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
       setInfo(s)
     } catch (err) {
       // The document left this device (removed, deleted, moved): go back.
-      if (/^unknown file/.test(err.message)) { goneRef.current(); return }
+      if (err.message.includes(NOT_HERE)) { goneRef.current(); return }
       errorRef.current(err.message)
     }
   }, [sheetId, ydoc])
@@ -286,7 +286,7 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
   const note = info.frozen
     ? (info.frozen.removed
         ? 'The owner removed you from this document. This is a read-only copy of what you had.'
-        : info.frozen.tidied ? 'Updating this document...' : 'This document moved to new keys. Opening the new copy...')
+        : info.frozen.tidied ? 'Updating this document...' : 'The owner changed who is in this document. Opening the new copy...')
     : info.newer ? 'This document was made with a newer version of PearOffice. Update PearOffice to edit it.' : null
 
   return (

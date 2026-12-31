@@ -158,7 +158,8 @@ Code that works for any kind of file sits apart from each editor's own
   ops, built and checked), `join.js` (the `pearoffice/join/1` handshake: only the
   owner's devices let people in, and list them before they send the key;
   `letInOld` is for people joining with 1.1.19, for one release),
-  `moves.js` (removal by moving to fresh keys), `seeding.js` (seeder client),
+  `moves.js` (removal by moving to fresh keys), `seeding.js` (seeder client; localDb `seeders:<key>` holds
+  the name you gave a seeder, which stays on this device),
   `linking.js` (linking a person's devices, recovery phrase),
   `presence.js` (who has a sheet open, and their cell),
   `ownDevices.js` (a person's devices tell each other about their files:

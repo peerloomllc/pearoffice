@@ -36,6 +36,7 @@ const slidesModel = require('../slides/slidesModel')
 const model = require('../sheet/sheetModel')
 const mediaModel = require('../media/mediaModel')
 const fonts = require('../shared/fonts')
+const { NOT_HERE } = require('../shared/text')
 
 const MAX_BYTES = 1024 * 1024 // per picture, after the UI shrank it
 const MAX_FETCH = 2 * 1024 * 1024 // a reference to more than this is not downloaded
@@ -111,7 +112,7 @@ function createPictures ({ engine, sheets, getSeeding = () => null, log = () => 
 
   function fileKey (sheetId) {
     const base = engine.bases.get(sheetId)
-    if (!base || !base.encryptionKey) throw new Error('unknown file: ' + sheetId)
+    if (!base || !base.encryptionKey) throw new Error(NOT_HERE)
     return base.encryptionKey
   }
 

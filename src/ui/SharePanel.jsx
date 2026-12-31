@@ -176,7 +176,7 @@ export const SharePanel = guarded(function SharePanel ({ sheetId, noun = 'file',
 
             {confirming && (
               <Popup title={'Remove ' + (confirming.name || 'Unnamed') + '?'} confirm={removing ? 'Removing...' : 'Remove'} danger disabled={removing} onConfirm={() => remove(confirming)} onClose={() => { if (!removing) setConfirming(null) }}>
-                <p>Removing someone moves the {noun} to new keys. They keep what they already had and see nothing new. Anyone editing the old copy at that moment may lose that last change.</p>
+                <p>They keep what they already have and see nothing new. Anyone else typing in the {noun} at that moment may lose their last change.</p>
               </Popup>
             )}
           </>
@@ -234,6 +234,12 @@ function Backups ({ sheetId, noun, members, onError }) {
     const p = members.find((x) => x.identity === identity)
     return p ? (p.isMe ? 'you' : p.name || 'someone') : 'someone'
   }
+  // The name you gave it on this device, else whose it is.
+  const seederName = (s) => {
+    if (s.mine) return info.names[s.seederKey]
+    const who = nameOf(s.addedBy)
+    return who === 'you' ? 'Your seeder' : (who === 'someone' ? 'Someone' : who) + "'s seeder"
+  }
   return (
     <>
       <h3>Backed up to</h3>
@@ -241,13 +247,13 @@ function Backups ({ sheetId, noun, members, onError }) {
       <ul className='people backups'>
         {info.listed.map((s) => (
           <li key={s.seederKey}>
-            <span className='who'><span className='mono'>{s.seederKey.slice(0, 12)}...</span> <span className='muted'>added by {nameOf(s.addedBy)}</span></span>
+            <span className='who'>{seederName(s)} {(s.mine || nameOf(s.addedBy) === 'you') && <span className='muted'>{s.mine ? 'added by ' + nameOf(s.addedBy) : 'paired on another device'}</span>}</span>
             {s.canStop && <button className='link-button' disabled={busy === s.seederKey} onClick={() => change('seeder:removeFromSheet', s.seederKey)}>{busy === s.seederKey ? 'Stopping...' : 'Stop'}</button>}
           </li>
         ))}
         {info.available.map((k) => (
           <li key={k}>
-            <span className='who'><span className='mono'>{k.slice(0, 12)}...</span> <span className='muted'>your seeder, not used here</span></span>
+            <span className='who'>{info.names[k]} <span className='muted'>your seeder, not used here</span></span>
             <button className='link-button' disabled={busy === k} onClick={() => change('seeder:addToSheet', k)}>{busy === k ? 'Adding...' : 'Back up here'}</button>
           </li>
         ))}

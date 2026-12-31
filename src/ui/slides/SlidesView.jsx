@@ -31,7 +31,7 @@ import { sampleChart } from './SlideChart.jsx'
 import { usePearLinks, pearLink } from '../pearLinks.js'
 import { linkClick, LinkBar } from '../doc/DocView.jsx'
 import { History } from '../History.jsx'
-import { shownText } from '../../shared/text.js'
+import { shownText, NOT_HERE } from '../../shared/text.js'
 
 // The slide deck editor (proposals/2026-10-06-slides.md). As with documents
 // it keeps its own copy of the deck's Yjs doc: loaded whole with
@@ -106,7 +106,7 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
       delete s.state
       setInfo(s)
     } catch (err) {
-      if (/^unknown file/.test(err.message)) { goneRef.current(); return }
+      if (err.message.includes(NOT_HERE)) { goneRef.current(); return }
       errorRef.current(err.message)
     }
   }, [sheetId, ydoc])
@@ -436,7 +436,7 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
   const note = info.frozen
     ? (info.frozen.removed
         ? 'The owner removed you from these slides. This is a read-only copy of what you had.'
-        : info.frozen.tidied ? 'Updating these slides...' : 'These slides moved to new keys. Opening the new copy...')
+        : info.frozen.tidied ? 'Updating these slides...' : 'The owner changed who is in these slides. Opening the new copy...')
     : info.newer ? 'These slides were made with a newer version of PearOffice. Update PearOffice to edit them.' : null
 
   const ICON = phone ? 20 : 18

@@ -7,7 +7,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 module.exports = async function app (t) {
-  const { js, step, waitFor, openSettings, win, getTray, dataDir, result, sleep } = t
+  const { js, wc, step, waitFor, openSettings, win, getTray, dataDir, result, sleep } = t
 
   // The About button sits level with the Settings gear.
   result.aboutLevel = await js("(() => { const c = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2 }; return Math.round((c(document.querySelector('.me-bar .about-button svg')) - c(document.querySelector('.me-row .gear'))) * 10) / 10 })()")
@@ -113,6 +113,7 @@ module.exports = async function app (t) {
   await waitFor('relay on again', "(async () => (await window.pearoffice.call('app:relay')).useRelay === true)()")
   await js("document.querySelector('.panel .close').click()")
   result.relaySwitch = true
+  await relayDetails(t)
   step('connect anywhere')
 
   // Check spelling: on by default; off reaches every editor (they inherit
@@ -232,6 +233,24 @@ module.exports = async function app (t) {
   await js("[...document.querySelectorAll('.panel button')].find((b) => b.textContent.trim() === 'Pair this device with it').click()")
   await waitFor('paired with the local seeder', "document.querySelector('.panel').textContent.includes('Paired. Your files are backing up to it.')", 60000)
   seederMs.pair = Date.now() - t0
+  // It has a name, which can be changed, and lists this device by its name.
+  const row = "document.querySelector('.seeder-panel .seeder-row')"
+  await waitFor('its name', `/^Seeder on this computer.*file.*, paired on /.test(${row}.textContent)`)
+  await js(`${row}.querySelector('[aria-label^="Rename"]').click()`)
+  await waitFor('name field', `document.activeElement === ${row}.querySelector('input')`)
+  await wc.insertText('Living room')
+  await js(`${row}.querySelector('[aria-label="Save name"]').click()`)
+  await waitFor('renamed', `/^Living room/.test(${row}.textContent)`)
+  await js("document.querySelector('.panel .close').click()")
+  await openSettings()
+  await js("document.querySelector('.panel .settings-seeder').click()")
+  const own = (await js("window.pearoffice.call('app:devices')")).find((d) => d.thisDevice).name
+  await waitFor('this device on its seeder', `(document.querySelector('.host-devices .device-name') || {}).textContent === ${JSON.stringify(own)}`)
+  await waitFor('the name is kept', `!!${row} && /^Living room/.test(${row}.textContent)`)
+  await js(`${row}.querySelector('.danger').click()`)
+  await waitFor('asks with the name', "(document.querySelector('.popup h2') || {}).textContent === 'Stop using \"Living room\"?'")
+  await js("document.querySelector('.popup-buttons button').click()")
+  result.seederName = true
   await t.shot('PEAROFFICE_SMOKE_SEEDER_SHOT', 300)
   t0 = Date.now()
   await js("[...document.querySelectorAll('.panel button')].find((b) => b.textContent.trim() === 'Show pairing code').click()")
@@ -325,7 +344,7 @@ module.exports = async function app (t) {
   step('invite link')
 
   // Stop backing up this sheet to the local seeder, then add it back.
-  await waitFor('backups listed', "[...document.querySelectorAll('.backups button')].some((b) => b.textContent.trim() === 'Stop')", 30000)
+  await waitFor('backups listed', "[...document.querySelectorAll('.backups li')].some((l) => l.textContent.startsWith('Living room added by you') && l.textContent.endsWith('Stop'))", 30000)
   await js("[...document.querySelectorAll('.backups button')].find((b) => b.textContent.trim() === 'Stop').click()")
   await waitFor('seeder stopped', "[...document.querySelectorAll('.backups button')].some((b) => b.textContent.trim() === 'Back up here')", 30000)
   await js("[...document.querySelectorAll('.backups button')].find((b) => b.textContent.trim() === 'Back up here').click()")
@@ -363,7 +382,29 @@ module.exports = async function app (t) {
   await waitFor('opened from the list', "!!document.querySelector('.grid .body')")
   step('file list')
 
-  return Math.abs(result.aboutLevel) <= 0.5 && result.startButtonsEqual && result.nudgeShown && result.nudgeGone && result.toolbarPosition && result.relaySwitch && result.spelling && result.replaceScreen && result.unlinkedNotice && result.about && result.donation && result.kinds === 'Spreadsheet, Document, Slides' && result.fileIcons === result.sheetsAfter && result.keepOnline && result.avatar && result.autostart && result.backups && result.sheetsAfter === result.sheetsBefore - 1 && result.sheetCounts === result.sheetsBefore + ' ' + result.sheetsAfter && result.inviteLink.startsWith('pearoffice://join?s=')
+  return Math.abs(result.aboutLevel) <= 0.5 && result.startButtonsEqual && result.nudgeShown && result.nudgeGone && result.seederName && result.toolbarPosition && result.relaySwitch && result.spelling && result.replaceScreen && result.unlinkedNotice && result.about && result.donation && result.kinds === 'Spreadsheet, Document, Slides' && result.fileIcons === result.sheetsAfter && result.keepOnline && result.avatar && result.autostart && result.backups && result.sheetsAfter === result.sheetsBefore - 1 && result.sheetCounts === result.sheetsBefore + ' ' + result.sheetsAfter && result.inviteLink.startsWith('pearoffice://join?s=')
+}
+
+// After a direct try that failed, Settings says so in plain words and copies
+// the details (a made-up answer from the engine).
+async function relayDetails (t) {
+  const { ipcMain, clipboard } = require('electron')
+  const handlers = ipcMain._invokeHandlers
+  const real = handlers && handlers.get('worklet:call')
+  if (!real) return
+  handlers.set('worklet:call', async (e, method, args) => {
+    const out = await real(e, method, args)
+    return method === 'app:relay' ? { ...out, relayDials: 3, lastDirectFailure: { code: 'HOLEPUNCH_ABORTED', at: new Date(2026, 11, 30, 14, 5).getTime() } } : out
+  })
+  try {
+    await t.openSettings()
+    await t.waitFor('relay in plain words', "(document.querySelector('.relay-summary') || {}).textContent === 'Used the relay 3 times since PearOffice started. The last direct try did not work.'")
+    await t.js("document.querySelector('.relay-details').click()")
+    await t.waitFor('details copied', "document.querySelector('.relay-details').textContent === 'Copied'")
+    const text = String(await clipboard.readText())
+    if (!/^PearOffice \S+, (Linux|macOS|Windows)\. Connect anywhere: on, relay used 3 times\. Last direct try: HOLEPUNCH_ABORTED, 2026-12-30 14:05\.$/.test(text)) throw new Error('copied details: ' + text)
+    await t.js("document.querySelector('.panel .close').click()")
+  } finally { handlers.set('worklet:call', real) }
 }
 
 // Screenshots and smoke checks of the Linked devices list with a second device,

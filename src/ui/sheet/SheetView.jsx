@@ -39,6 +39,7 @@ import { FontSelect, FontPanel } from '../FontSelect.jsx'
 import { useToolOverflow } from '../toolOverflow.jsx'
 import { columnTexts, suggestion } from './autocomplete.js'
 import { Backdrop, Popup } from '../windows.jsx'
+import { NOT_HERE } from '../../shared/text.js'
 
 const COLOURS = ['#1f2420', '#b3261e', '#c2410c', '#a16207', '#15803d', '#0e7490', '#1d4ed8', '#7e22ce']
 const FONTS = [['', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']]
@@ -335,7 +336,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     } catch (err) {
       if (seq !== loadSeq.current) return
       // The sheet left this device (removed, deleted, moved): go back.
-      if (/^unknown file/.test(err.message)) { goneRef.current(); return }
+      if (err.message.includes(NOT_HERE)) { goneRef.current(); return }
       onError(err.message)
     }
   }, [sheetId, tabId, onError])
@@ -1425,7 +1426,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     ? 'The owner removed you from this sheet. This is a read-only copy of what you had.'
     : view.frozen.tidied
       ? 'Updating this sheet...'
-      : 'This sheet moved to new keys. Opening the new copy...')
+      : 'The owner changed who is in this sheet. Opening the new copy...')
   const note = frozenNote || (view.newer ? 'This sheet was made with a newer version of PearOffice. Update PearOffice to edit it.' : null)
 
   const fmt = (selected && selected.fmt) || {}

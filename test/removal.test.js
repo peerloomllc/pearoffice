@@ -87,7 +87,7 @@ test('removal moves the sheet to fresh keys', async (t) => {
     assert.equal(await gone.localDb.get('groups:joined:' + newId), null)
     const moved = (await gone.bases.get(oldId).view.get('moved')).value
     assert.ok(!(hex(gone.identity.publicKey) in moved.sealed))
-    await assert.rejects(call(gone, 'sheet:setCell', { sheetId: oldId, row: 4, col: 1, input: 'x' }), /frozen/)
+    await assert.rejects(call(gone, 'sheet:setCell', { sheetId: oldId, row: 4, col: 1, input: 'x' }), /old copy of the file/)
   })
 
   await t.test('a member who was offline during the move follows when back', async () => {

@@ -8,7 +8,7 @@
 const b4a = require('b4a')
 const { DROP_GRACE_MS } = require('../seeder/protocol')
 const m = require('./membership')
-const { shownText } = require('../shared/text')
+const { shownText, NOT_HERE } = require('../shared/text')
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 const MOVE_CLEANUP_MS = DROP_GRACE_MS
@@ -75,7 +75,7 @@ function createDeleting ({ engine, sheets, getSeeding, getPictures = () => null,
 
   async function deleteForEveryone (sheetId) {
     const base = engine.bases.get(sheetId)
-    if (!base) throw new Error('unknown file: ' + sheetId)
+    if (!base) throw new Error(NOT_HERE)
     const sheet = await viewGet(base, 'sheet')
     if (!sheet || sheet.owner !== hex(engine.identity.publicKey)) throw new Error('Only the owner can delete a file for everyone')
     // A newly linked device can write only once another of the owner's

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowSquareOut, CaretLeft, QrCode as QrIcon, X } from '@phosphor-icons/react'
+import { ArrowSquareOut, CaretLeft, Check, PencilSimple, QrCode as QrIcon, X } from '@phosphor-icons/react'
 import { call } from './bridge.js'
 import { scanQr } from './scanQr.js'
 import { toSvg } from '../shared/qr.js'
@@ -51,7 +51,7 @@ function LocalSeeder ({ onPaired, onError }) {
                 setBusy(true)
                 try {
                   const p = await call('app:seederHostPair')
-                  await call('seeder:pair', { link: p.link })
+                  await call('seeder:pair', { link: p.link, name: 'Seeder on this computer' })
                   onPaired()
                   refresh()
                 } catch (err) { onError(err.message) }
@@ -79,39 +79,54 @@ function LocalSeeder ({ onPaired, onError }) {
 function HostDevices ({ onError }) {
   const [devices, setDevices] = useState(null)
   const [confirming, setConfirming] = useState(null)
+  const [names, setNames] = useState({}) // your own devices, by key
   async function load () {
+    call('app:devices').then((l) => setNames(Object.fromEntries(l.map((d) => [d.deviceKey, d.name])))).catch(() => {})
     try { setDevices(await call('app:seederHostDevices')) } catch (err) { onError(err.message) }
   }
   useEffect(() => { load() }, [])
   if (!devices || !devices.length) return null
   return (
-    <ul className='people host-devices'>
-      {devices.map((d) => (
-        <li key={d.deviceKey}>
-          <span className='who'><span className='mono'>{d.deviceKey.slice(0, 12)}...</span> <span className='muted'>{d.sheets} file{d.sheets === 1 ? '' : 's'}</span></span>
-          <button type='button' className='link-button' onClick={() => setConfirming(d.deviceKey)}>Forget</button>
-        </li>
-      ))}
-      {confirming && (
-        <Popup
-          title='Forget this device?' confirm='Forget' danger
-          onConfirm={async () => {
-            setConfirming(null)
-            try { await call('app:seederHostForget', { deviceKey: confirming }) } catch (err) { onError(err.message) }
-            load()
-          }}
-          onClose={() => setConfirming(null)}
-        >
-          <p>The seeder stops accepting that device. Files no other paired device backs up are deleted from it after 7 days.</p>
-        </Popup>
-      )}
-    </ul>
+    <>
+      <h3>Devices paired with it</h3>
+      <ul className='people host-devices'>
+        {devices.map((d) => (
+          <li key={d.deviceKey}>
+            <Paired name={names[d.deviceKey] || 'Another device'} sheets={d.sheets} at={d.pairedAt} />
+            <button type='button' className='link-button' onClick={() => setConfirming(d.deviceKey)}>Forget</button>
+          </li>
+        ))}
+        {confirming && (
+          <Popup
+            title='Forget this device?' confirm='Forget' danger
+            onConfirm={async () => {
+              setConfirming(null)
+              try { await call('app:seederHostForget', { deviceKey: confirming }) } catch (err) { onError(err.message) }
+              load()
+            }}
+            onClose={() => setConfirming(null)}
+          >
+            <p>The seeder stops accepting that device. Files no other paired device backs up are deleted from it after 7 days.</p>
+          </Popup>
+        )}
+      </ul>
+    </>
   )
 }
 
 const PREFIXES = ['pearoffice://seeder?', 'peerloom://seeder?']
 const names = (list) => list.map((x) => x.title || 'Untitled file').join(', ')
 const files = (n) => n + ' file' + (n === 1 ? '' : 's')
+
+// A seeder or a device: its name, and below it "3 files, paired on 12/3/2026".
+function Paired ({ name, sheets, at }) {
+  return (
+    <span className='device-text'>
+      <span className='device-name'>{name}</span>
+      <span className='device-status'>{files(sheets || 0)}{at ? ', paired on ' + new Date(at).toLocaleDateString() : ''}</span>
+    </span>
+  )
+}
 
 export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onBack = null, onClose, onError }) {
   const desktop = !isMobile()
@@ -120,6 +135,7 @@ export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onB
   const [busy, setBusy] = useState(false)
   const [seeders, setSeeders] = useState(null)
   const [msg, setMsg] = useState(null)
+  const [editing, setEditing] = useState(null) // { seederKey, name } while renaming
   const [modal, setModal] = useState(null) // a Popup's props and `text`, or null
   const close = () => setModal(null)
 
@@ -177,14 +193,19 @@ export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onB
     }
   }
 
-  async function askStop (seederKey) {
+  async function saveName () {
+    if (!editing.name.trim()) return
+    try { await call('seeder:rename', { seederKey: editing.seederKey, name: editing.name.trim() }); setEditing(null); load() } catch (err) { onError(err.message) }
+  }
+
+  async function askStop ({ seederKey, name }) {
     let preview = null
     try { preview = await call('seeder:stopPreview', { seederKey }) } catch {}
     const parts = []
     if (preview && preview.stop.length) parts.push('Stops backing up ' + names(preview.stop) + '.')
     if (preview && preview.keep.length) parts.push('Others still back up ' + names(preview.keep) + ' there.')
     setModal({
-      title: 'Stop using this seeder?',
+      title: 'Stop using "' + name + '"?',
       text: parts.join(' ') || 'No files back up to it.',
       confirm: 'Stop using',
       danger: true,
@@ -227,14 +248,39 @@ export const SeederPanel = guarded(function SeederPanel ({ initialLink = '', onB
         {msg && <p className='muted small'>{msg}</p>}
         {desktop && window.pearoffice && window.pearoffice.platform === 'desktop' && <LocalSeeder onPaired={() => { setMsg('Paired. Your files are backing up to it.'); load() }} onError={onError} />}
         {seeders && seeders.length > 0 && (
-          <ul className='people'>
-            {seeders.map((s) => (
-              <li key={s.seederKey} className='seeder-row'>
-                <span className='who'><span className='mono'>{s.seederKey.slice(0, 16)}...</span> <span className='muted small'>{files(s.sheets || 0)}</span></span>
-                <button type='button' className='danger' onClick={() => askStop(s.seederKey)}>Stop using</button>
-              </li>
-            ))}
-          </ul>
+          <>
+            <h3>Your seeders</h3>
+            <ul className='people'>
+              {seeders.map((s) => (
+                <li key={s.seederKey} className='seeder-row'>
+                  {editing && editing.seederKey === s.seederKey
+                    ? (
+                      <>
+                        <input
+                          aria-label='Seeder name'
+                          placeholder='e.g. Living room'
+                          maxLength={40}
+                          value={editing.name}
+                          ref={(el) => { if (el && !el.dataset.picked) { el.dataset.picked = '1'; el.select(); el.focus() } }}
+                          onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') { e.preventDefault(); saveName() } else if (e.key === 'Escape') { e.preventDefault(); setEditing(null) }
+                          }}
+                        />
+                        <button type='button' className='icon-button' aria-label='Save name' title='Save' onClick={saveName}><Check size={18} /></button>
+                      </>
+                      )
+                    : (
+                      <>
+                        <Paired name={s.name} sheets={s.sheets} at={s.pairedAt} />
+                        <button type='button' className='icon-button' aria-label={'Rename ' + s.name} title='Rename' onClick={() => setEditing({ seederKey: s.seederKey, name: s.name })}><PencilSimple size={18} /></button>
+                        <button type='button' className='danger' onClick={() => askStop(s)}>Stop using</button>
+                      </>
+                      )}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         {modal && <Popup {...modal}>{modal.text && <p>{modal.text}</p>}</Popup>}
       </form>
