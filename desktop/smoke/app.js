@@ -343,6 +343,14 @@ module.exports = async function app (t) {
   await waitFor('picture in the share panel', "!!document.querySelector('.people img.avatar')")
   step('invite link')
 
+  // A link opened from outside meanwhile: Join is on top, and Share is still
+  // there after it.
+  wc.send('worklet:event', { name: 'app:deeplink', data: { url: await js("document.querySelector('.invite-link input').value") } })
+  await waitFor('Join on top of Share', "(() => { const p = document.querySelector('.panel[aria-label=\"Join a file\"]'); if (!p) return false; const r = p.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + 12); return p.contains(at) })()")
+  await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))")
+  await waitFor('Share after Join', "!document.querySelector('.panel[aria-label=\"Join a file\"]') && !!document.querySelector('.panel .invite-actions')")
+  step('a link over an open panel')
+
   // Stop backing up this sheet to the local seeder, then add it back.
   await waitFor('backups listed', "[...document.querySelectorAll('.backups li')].some((l) => l.textContent.startsWith('Living room added by you') && l.textContent.endsWith('Stop'))", 30000)
   await js("[...document.querySelectorAll('.backups button')].find((b) => b.textContent.trim() === 'Stop').click()")

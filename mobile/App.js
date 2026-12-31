@@ -311,11 +311,11 @@ export default function App () {
   useEffect(() => { inject(textStyle(textSize)) }, [textSize, page])
 
   // Android draws the app edge to edge, so the keyboard covers the WebView
-  // instead of shrinking it. Tell the page how much of it is covered (--kb),
-  // and bottom sheets move up by that much (src/ui/app.css).
+  // instead of shrinking it. Tell the page how high the keyboard is
+  // (src/ui/mobile-entry.js); bottom sheets move up (--kb, src/ui/app.css).
   useEffect(() => {
     if (Platform.OS !== 'android') return
-    const setKb = (px) => inject("document.documentElement.style.setProperty('--kb', '" + Math.max(0, Math.round(px)) + "px')")
+    const setKb = (px) => inject('window.__pearKeyboard(' + px + ')')
     // The keyboard and the WebView both end just above the navigation bar,
     // so the keyboard's height is how much of the page it covers.
     const show = Keyboard.addListener('keyboardDidShow', (e) => setKb(e.endCoordinates.height))

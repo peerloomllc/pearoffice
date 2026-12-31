@@ -99,9 +99,12 @@ function useWindow (ref, onClose) {
 // The dimmed layer around a panel, its only child. A press beside the panel closes it.
 export function Backdrop ({ className = '', onClose, children }) {
   const ref = useRef(null)
+  // Over the panels already open, wherever it is in the page: an invite link
+  // can open Join while Share is open.
+  const [zIndex] = useState(() => Math.max(19, ...windows.map((w) => w.box.style.zIndex)) + 1)
   const keys = useWindow(ref, onClose)
   return (
-    <div ref={ref} className={'panel-backdrop' + (className && ' ' + className)} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }} onKeyDown={keys}>
+    <div ref={ref} style={{ zIndex }} className={'panel-backdrop' + (className && ' ' + className)} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }} onKeyDown={keys}>
       {React.cloneElement(children, { tabIndex: -1, 'aria-modal': !className })}
     </div>
   )
