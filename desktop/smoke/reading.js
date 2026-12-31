@@ -110,6 +110,7 @@ module.exports = async function reading (t) {
   await type('=A1*2')
   await key('Return')
   await hears('A3, empty')
+  await waitFor('the result', "document.querySelector('.cell[data-r=\"2\"][data-c=\"1\"]').textContent === '240'")
   await key('Up')
   await hears('A2, 240, formula')
   await key('Up')

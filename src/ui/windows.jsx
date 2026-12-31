@@ -19,9 +19,6 @@ const modal = (box) => window.getComputedStyle(box).pointerEvents !== 'none'
 // What had the focus last outside a window: for when what opened one is gone,
 // such as a menu item.
 let outside = null
-document.addEventListener('focusin', (e) => {
-  if (!e.target.closest('.panel-backdrop, .popup-backdrop, [role="menu"]')) outside = e.target
-})
 
 function giveBack (before) {
   if (document.activeElement && document.activeElement !== document.body) return
@@ -51,12 +48,18 @@ function onKey (e, w) {
   if (all.length) all[e.shiftKey ? all.length - 1 : 0].focus()
 }
 
-// Keys while the focus is not in the window on top, for example after its
-// button went away.
-window.addEventListener('keydown', (e) => {
-  const w = top()
-  if (w && !w.box.contains(e.target) && modal(w.box)) onKey(e, w)
-}, true)
+// Not in the tests that load a screen's file without a page.
+if (typeof document !== 'undefined') {
+  document.addEventListener('focusin', (e) => {
+    if (!e.target.closest('.panel-backdrop, .popup-backdrop, [role="menu"]')) outside = e.target
+  })
+  // Keys while the focus is not in the window on top, for example after its
+  // button went away.
+  window.addEventListener('keydown', (e) => {
+    const w = top()
+    if (w && !w.box.contains(e.target) && modal(w.box)) onKey(e, w)
+  }, true)
+}
 
 // Android's Back button (App.jsx): true when there was something to close.
 export function closeTop () {
