@@ -10,7 +10,6 @@ import { WebView } from 'react-native-webview'
 import { Worklet } from 'react-native-bare-kit'
 import { Asset } from 'expo-asset'
 import * as FileSystem from 'expo-file-system/legacy'
-import * as Sharing from 'expo-sharing'
 import * as Print from 'expo-print'
 import * as DocumentPicker from 'expo-document-picker'
 import * as ImagePicker from 'expo-image-picker'
@@ -20,6 +19,7 @@ import b4a from 'b4a'
 import { requestLocalNetworkPermission } from '../modules/local-network'
 import { excludeFromBackup } from '../modules/backup-exclusion'
 import { copyToCache, fileInfo, onShared, takeShared } from '../modules/open-with'
+import { clearLeftovers, clearOldShared, dropCopy, shareFile } from './shareFile'
 import { isInvite } from '../src/shared/invite'
 import { isPearcalLink } from '../src/shared/pearcal'
 import ui from '../assets/app-ui-hash.json'
@@ -54,12 +54,10 @@ const UTIS = {
 // Phone features the web UI cannot reach on its own, answered by the shell.
 async function shellMethod (method, args) {
   if (method === 'app:shareFile') {
-    // Export: write the file to the cache and open the share sheet (save to
+    // Export: write a temporary copy and open the share sheet (save to
     // Files or Drive, send it, ...). A WebView cannot download a blob itself.
     const safe = String(args.name || 'PearOffice.xlsx').replace(/[\\/:*?"<>|]/g, ' ')
-    const uri = FileSystem.cacheDirectory + safe
-    await FileSystem.writeAsStringAsync(uri, args.base64, { encoding: FileSystem.EncodingType.Base64 })
-    await Sharing.shareAsync(uri, { mimeType: args.mime, dialogTitle: safe, UTI: UTIS[args.mime] || 'public.data' })
+    await shareFile(safe, (uri) => FileSystem.writeAsStringAsync(uri, args.base64, { encoding: FileSystem.EncodingType.Base64 }), { mimeType: args.mime, UTI: UTIS[args.mime] || 'public.data' })
     return { ok: true }
   }
   if (method === 'app:savePdf') {
@@ -71,10 +69,7 @@ async function shellMethod (method, args) {
       ? { width: Math.round(ps.width * 72), height: Math.round(ps.height * 72), margins: { left: 0, top: 0, right: 0, bottom: 0 } }
       : args.paper === 'letter' ? { width: 612, height: 792 } : { width: 595, height: 842 }
     const { uri: tmp } = await Print.printToFileAsync({ html: String(args.html || ''), ...size })
-    const uri = FileSystem.cacheDirectory + safe
-    await FileSystem.deleteAsync(uri, { idempotent: true })
-    await FileSystem.moveAsync({ from: tmp, to: uri })
-    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: safe, UTI: UTIS['application/pdf'] })
+    await shareFile(safe, (uri) => FileSystem.moveAsync({ from: tmp, to: uri }), { mimeType: 'application/pdf', UTI: UTIS['application/pdf'] })
     return { ok: true }
   }
   if (method === 'app:pickFile' && args && args.images && args.source === 'photos') {
@@ -90,6 +85,7 @@ async function shellMethod (method, args) {
     if (res.canceled || !res.assets || !res.assets[0]) return { canceled: true }
     const photo = res.assets[0]
     const base64 = photo.base64 || await FileSystem.readAsStringAsync(photo.uri, { encoding: FileSystem.EncodingType.Base64 })
+    dropCopy(photo.uri)
     return { name: photo.fileName || String(photo.uri).split('/').pop(), mime: photo.mimeType || null, base64 }
   }
   if (method === 'app:pickFile') {
@@ -102,6 +98,7 @@ async function shellMethod (method, args) {
     if (res.canceled || !res.assets || !res.assets[0]) return { canceled: true }
     const file = res.assets[0]
     const base64 = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 })
+    dropCopy(file.uri)
     return { name: file.name, mime: file.mimeType || null, base64 }
   }
   // The licences of everything in the app (scripts/build-ui.mjs --mobile).
@@ -361,6 +358,13 @@ export default function App () {
     sendLink(takeShared())
     const offShared = onShared(sendLink)
     return () => { alive = false; listeners.delete(onEvent); sub.remove(); offShared() }
+  }, [])
+
+  // Copies made for the share screen (mobile/shareFile.js).
+  useEffect(() => {
+    clearLeftovers().then(clearOldShared)
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') clearOldShared() })
+    return () => sub.remove()
   }, [])
 
   // GrapheneOS: Vanadium's renderer, frozen while the app is in the
