@@ -2,6 +2,16 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2026-12-30 - An error in a cell is the answer of a total over it
+Tier: T1. Approved by Tim 2026-12-30.
+Context: SUM, AVERAGE, SUMPRODUCT and others left out a cell with an error, so a total could be too low without a sign. MAX, MEDIAN and others gave #VALUE! whatever the error was.
+Decision: A function over cells gives the first error in them, by its own name, as in Excel (`src/sheet/formula/errors.js`). COUNT and COUNTA count past it, functions with a criterion look only at the cells that fit, and AGGREGATE leaves errors out with option 2, 3, 6 or 7. VLOOKUP and HLOOKUP give the asked column for a value above the last one, take the last of equal keys for the closest match and do not tell capitals apart.
+A total whose range has its own cell in it (`=SUM(A:A)` at the bottom of column A) goes on leaving out that cell, where Excel warns and shows 0: sheets made here may have such totals.
+Measured: 220 public workbooks with Excel's own values. In the 171 without links to other workbooks no right answer was lost. In the 49 others 543 cells that were right by luck (the cell that cannot be read was 0) now show #REF!, and 299 now match Excel.
+Alternatives: keep the number and mark the cell; `#CIRCULAR!` for a total with its own cell in it.
+Compat: Nothing stored changes. Until everyone has this version, a cell can look different in 1.1.19.
+Rollback: Revert the PR.
+
 ## 2026-12-30 - The name of a seeder stays on the device that gave it
 Tier: T2 (a new field in the device's own records). Approved by Tim 2026-12-30.
 Decision: A device's record of a seeder it is paired with (localDb `seeders:<key>`) gets a `name` of up to 40 characters, shown in place of its key. It is sent to nobody, also not to the person's other devices: each device is paired by itself and has its own list. New ones are called "Seeder", "Seeder 2" and so on, the one on the same computer "Seeder on this computer"; those paired by an older version get their name the first time the list is read, the oldest first. In Share, someone else's seeder is named after the person who added it.
