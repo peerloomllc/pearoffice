@@ -1,5 +1,5 @@
-// Smoke test part "docs": a document typed with real keys, paste and the
-// outline, others' cursors, .md import, Word, Markdown and PDF export,
+// Smoke test part "docs": a click under the text, a document typed with real
+// keys, paste and the outline, others' cursors, .md import, Word, Markdown and PDF export,
 // pictures and copying a picture between documents.
 
 const path = require('node:path')
@@ -14,7 +14,13 @@ module.exports = async function docs (t) {
   await waitFor('kind choices', "!!document.querySelector('.kind-choice.kind-doc:not(:disabled)')")
   await js("document.querySelector('.kind-choice.kind-doc').click()")
   await waitFor('doc editor', "!!document.querySelector('.doc-body[contenteditable=\"true\"]') && !!document.querySelector('.doc-tools')")
-  await js("document.querySelector('.doc-body').focus()")
+  // A click on the empty page under the text puts the cursor at its end.
+  const mouse = (type, x, y) => wc.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 })
+  const text = () => js("(() => { const r = document.querySelector('.doc-body').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top) + 8, below: Math.round(r.bottom) + 60, middle: Math.round(r.left + r.width / 2) } })()")
+  const press = async (x, y) => { mouse('mouseDown', x, y); mouse('mouseUp', x, y); await sleep(150) }
+  const place = "(() => { const { state } = document.querySelector('.doc-body').editor; return [state.selection.from === 1, state.selection.to === state.doc.content.size - 1].join() })()"
+  let at = await text()
+  await press(at.middle, at.below)
   await waitFor('doc focus', "document.activeElement === document.querySelector('.doc-body')")
   await type('# Weekly plan')
   await key('Return')
@@ -25,6 +31,18 @@ module.exports = async function docs (t) {
   // is lost; wait for the text, then for 'world' to be selected.
   await waitFor('typed', "(document.querySelector('.doc-body p') || {}).textContent === 'Hello world'")
   await sleep(300)
+  await sendMod('Home', ['control'])
+  await waitFor('cursor at the start', place + " === 'true,false'")
+  at = await text()
+  await press(at.x - 30, at.y) // beside a line: stays
+  const beside = await js(place)
+  await press(at.middle, at.below)
+  await waitFor('cursor at the end', place + " === 'false,true'")
+  mouse('mouseDown', at.x + 2, at.y); mouse('mouseMove', at.middle, at.y + 10); mouse('mouseMove', at.middle, at.below); mouse('mouseUp', at.middle, at.below)
+  await sleep(300)
+  result.clickBelow = beside + ' ' + await js(place) // dragging over all of it selects it
+  await sendMod('End', ['control'])
+  step('a click under the text')
   for (let i = 0; i < 5; i++) await sendMod('Left', ['shift'])
   await waitFor('word selected', "document.getSelection().toString() === 'world'")
   await sendMod('B', ['control'])
@@ -386,5 +404,5 @@ module.exports = async function docs (t) {
   result.docToolRow = true
   step('toolbar keeps to one row')
 
-  return result.docToolRow && result.docPrintKey && result.docOdt && result.docPastePicture && result.docPicture && result.docPictureCopy && result.docPictureCut && result.docPaste && result.docMarkdownPaste && result.docOutline && result.docImport && result.docImportNotice && result.docExport && result.docCursors && result.docCard && result.docReopened && result.docWords === '10 words'
+  return result.clickBelow === 'true,false true,true' && result.docToolRow && result.docPrintKey && result.docOdt && result.docPastePicture && result.docPicture && result.docPictureCopy && result.docPictureCut && result.docPaste && result.docMarkdownPaste && result.docOutline && result.docImport && result.docImportNotice && result.docExport && result.docCursors && result.docCard && result.docReopened && result.docWords === '10 words'
 }
