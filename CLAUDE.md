@@ -286,6 +286,13 @@ Code that works for any kind of file sits apart from each editor's own
   data folder stays out of phone backups and direct moves:
   `modules/backup-exclusion` (iOS, marked at every start in `mobile/App.js`)
   and `plugins/with-android-backup-exclusion.js`.
+- PDFs and printing: a page goes to the shell through `src/ui/printPage.js`,
+  which adds a policy that lets it load nothing (its pictures and fonts are
+  inside it).
+- Spelling on Linux and Windows: every language's list is in the app
+  (`scripts/spelling-lists.js` takes them from the Electron release into
+  `dist/spelling`), `desktop/spellcheck.js` puts the person's in place at the
+  start, and none is fetched. As in PearNote. A Mac checks spelling itself.
 - The desktop's sync engine is started again when it stops by itself
   (`desktop/engine.js`, around `desktop/worklet.js`): the windows are locked
   meanwhile (`src/ui/EngineStopped.jsx`), calls wait, a save in progress is
@@ -298,7 +305,8 @@ Code that works for any kind of file sits apart from each editor's own
   opens a file in a window of its own (one per file, `?file=<id>` drawn by
   `src/ui/FileWindow.jsx`, reopened after a restart from `windows.json` in
   the data folder; `app:openWindow`, `app:windowFor`, `app:openInMain`;
-  proposals/2026-10-26-file-windows.md), `preload.js` is the bridge,
+  proposals/2026-10-26-file-windows.md), `main-window.js` keeps the main
+  window's size and place (`main-window.json`), `preload.js` is the bridge,
   `smoke.js`, `smoke-run.js` and `smoke/` are the offscreen smoke test. Has its own
   `package.json` (Electron): `npm install --prefix desktop`.
 - `src/seeder/` - the blind seeder, which is the suite's shared seeder
@@ -452,7 +460,9 @@ test (`scripts/smoke-packaged.js`) run against the installed-layout app.
   with a notarytool profile, both in the Mac's build keychain (empty
   password, works over SSH; `NOTARY_PROFILE` defaults to
   `pearcircle-seeder-notary`). Checked with codesign, stapler and Gatekeeper,
-  then the packaged smoke. Hardened runtime entitlements are in
+  then the packaged smoke. `desktop/build/afterPack.js` turns off
+  starting the program as plain Node or with a debugger, on every platform.
+  Hardened runtime entitlements are in
   `desktop/build/entitlements.mac.plist` (V8 JIT for Electron and Bare, Bare's
   addons, network). The Intel build is smoke-tested under Rosetta, with four parts
   (sheet-links, docs, slides, app; `SMOKE_PARTS=all` for every one).
@@ -518,7 +528,7 @@ take five scenes: files, sheet, document, slides, sharing.
   bundle must create, edit and read a sheet over stdin/stdout, and the seeder
   bundle must start and print a pairing link.
 - `npm run smoke:desktop`: drives the real UI in Electron with an offscreen
-  window and real key and mouse events, in thirty-three parts. Each part is its own
+  window and real key and mouse events, in thirty-four parts. Each part is its own
   launch with a throwaway data folder and a 60 s limit, and prints one
   `ok`/`not ok` line, then a summary line. `sheets` is the grid editor
   (typing, Enter after Tab going back to the first column, AutoComplete
@@ -577,6 +587,8 @@ take five scenes: files, sheet, document, slides, sharing.
   document this build may only read showing its comments with no way to
   comment (about 7 s; `PEAROFFICE_SMOKE_DOC_COMMENTS_SHOT=<png>` saves the
   page with the panel).
+  `spelling` is a suggestion for a misspelled word on a first start, then every
+  language's list from the app with none fetched (about 5 s).
   `doc-history`
   is version history: two versions (a 1.5 s pause through
   `window.__historyPauseMs`), the changes marked, Copy and Restore, then a

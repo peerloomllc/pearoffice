@@ -23,6 +23,7 @@ import { documentExtensions, flattenChips, SIZES, LINE_HEIGHTS, MAX_INDENT, okCo
 import { okLink } from '../../shared/links.js'
 import { CHIP_COLORS } from '../../sheet/validation.js'
 import { call } from '../bridge.js'
+import { printPage } from '../printPage.js'
 import { fileName, saveFile, isMobile } from '../save.js'
 import { preparePicture, wordPicture, toB64, fromB64, pdfPictures } from './pictures.js'
 import { toOdt, odtToHtml } from './odt.js'
@@ -1817,5 +1818,5 @@ export async function exportDocument (ydoc, title, format, sheetId, pdfLevel = '
   if (format === 'odt') return saveFile(name + '.odt', 'application/vnd.oasis.opendocument.text', toOdt(json, title, pictures, { pageSize, comments, nameOf }))
   if (format === 'md') return saveFile(name + '.md', 'text/markdown', toMarkdown(json, pictures))
   await pdfPictures(pictures, format === 'print' ? 'high' : pdfLevel)
-  return call(format === 'print' ? 'app:print' : 'app:savePdf', { html: await embedFonts(toHtml(json, title, pictures, { pageSize }), sheetId, fonts), name: name + '.pdf', paper: pageSize })
+  return printPage(format, { html: await embedFonts(toHtml(json, title, pictures, { pageSize }), sheetId, fonts), name: name + '.pdf', paper: pageSize })
 }

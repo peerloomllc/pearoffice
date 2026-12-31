@@ -22,8 +22,22 @@
 // added only under an AppImage.
 const fs = require('fs')
 const path = require('path')
+const { FuseVersion, FuseV1Options } = require('@electron/fuses')
+
+// Settings in the Electron program itself: it cannot be started as plain Node
+// or with a debugger. Set here and not through electron-builder's
+// "electronFuses", which comes after this and would find the script below
+// where the Linux program was.
+const FUSES = {
+  version: FuseVersion.V1,
+  resetAdHocDarwinSignature: true, // a Mac does not start an unsigned build without it
+  [FuseV1Options.RunAsNode]: false,
+  [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+  [FuseV1Options.EnableNodeCliInspectArguments]: false
+}
 
 exports.default = async function afterPack (context) {
+  await context.packager.addElectronFuses(context, FUSES)
   if (context.electronPlatformName !== 'linux') return
 
   const exe = (context.packager && context.packager.executableName) || 'pearoffice-desktop'
