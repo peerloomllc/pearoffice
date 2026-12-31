@@ -33,9 +33,26 @@ function menuEntry (appImage) {
   ].join('\n')
 }
 
+function hasUserDataDirArg (argv = []) {
+  return argv.some((a) => a === '--user-data-dir' || String(a).startsWith('--user-data-dir='))
+}
+
+function isManaged (desktopIntegration) {
+  return Boolean(desktopIntegration) && String(desktopIntegration) !== '0'
+}
+
+// Skip test runs, custom data folders, portable copies and AppImages already
+// managed by a launcher like Gear Lever or AppImageLauncher.
+function shouldInstallMenuEntry ({ env = process.env, argv = process.argv, platform = process.platform, portable = false, moving = false } = {}) {
+  if (platform !== 'linux' || portable || moving) return false
+  if (!env.APPIMAGE || isManaged(env.DESKTOPINTEGRATION)) return false
+  if (env.PEAROFFICE_SMOKE || env.PEAROFFICE_DATA || hasUserDataDirArg(argv)) return false
+  return true
+}
+
 // image: an Electron nativeImage of the app icon (resized here).
-function installMenuEntry ({ appImage, image, dataHome = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), refresh = true }) {
-  if (!appImage) return false
+function installMenuEntry ({ appImage, image, dataHome = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), refresh = true, desktopIntegration = process.env.DESKTOPINTEGRATION }) {
+  if (!appImage || isManaged(desktopIntegration)) return false
   const file = path.join(dataHome, 'applications', NAME + '.desktop')
   const entry = menuEntry(appImage)
   let changed = false
@@ -59,4 +76,4 @@ function installMenuEntry ({ appImage, image, dataHome = process.env.XDG_DATA_HO
   return changed
 }
 
-module.exports = { installMenuEntry, menuEntry, NAME }
+module.exports = { installMenuEntry, shouldInstallMenuEntry, menuEntry, NAME }
