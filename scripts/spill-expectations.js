@@ -29,7 +29,8 @@ const shapeOf = (a1) => (corpus === 'lift' ? [[0], [0]] : ours[a1])
 
 const ws = {}
 for (const [a1, v] of Object.entries(inputs)) {
-  if (v === 'TRUE' || v === 'FALSE') ws[a1] = { t: 'b', v: v === 'TRUE' }
+  if (v[0] === '=') ws[a1] = { t: 'n', f: v.slice(1) }
+  else if (v === 'TRUE' || v === 'FALSE') ws[a1] = { t: 'b', v: v === 'TRUE' }
   else if (!isNaN(Number(v))) ws[a1] = { t: 'n', v: Number(v) }
   else ws[a1] = { t: 's', v }
 }

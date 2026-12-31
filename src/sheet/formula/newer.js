@@ -9,6 +9,7 @@
 // function of its arguments: no dates through the JS Date object, no locale.
 
 const FormulaError = require('./vendor/fast-formula-parser/formulas/error')
+const { firstError } = require('./errors')
 const { matcher } = require('./criteria')
 const { wildcard } = require('./wildcard')
 const { rowsLike, goThrough } = require('./kept')
@@ -310,14 +311,20 @@ function selected (database, field, criteria) {
   return out
 }
 
-const numbersOf = (list) => list.filter((x) => typeof x === 'number')
+const isNumber = (x) => typeof x === 'number'
+// An error among them is the answer (errors.js); DCOUNT counts past it.
+function numbersOf (list) {
+  const error = firstError(list)
+  if (error) throw error
+  return list.filter(isNumber)
+}
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length
 const sumsq = (xs) => { const m = mean(xs); return xs.reduce((a, b) => a + (b - m) * (b - m), 0) }
 
 const DB = {
   DSUM: (db, f, c) => numbersOf(selected(db, f, c)).reduce((a, b) => a + b, 0),
   DAVERAGE: (db, f, c) => { const xs = numbersOf(selected(db, f, c)); if (!xs.length) throw FormulaError.DIV0; return mean(xs) },
-  DCOUNT: (db, f, c) => numbersOf(selected(db, f, c)).length,
+  DCOUNT: (db, f, c) => selected(db, f, c).filter(isNumber).length,
   DCOUNTA: (db, f, c) => selected(db, f, c).filter((x) => x !== null && x !== undefined && x !== '').length,
   DGET: (db, f, c) => { const xs = selected(db, f, c); if (xs.length === 0) throw FormulaError.VALUE; if (xs.length > 1) throw FormulaError.NUM; return xs[0] },
   DMAX: (db, f, c) => { const xs = numbersOf(selected(db, f, c)); return xs.length ? xs.reduce((a, b) => (b > a ? b : a)) : 0 },

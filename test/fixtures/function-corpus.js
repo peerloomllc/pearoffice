@@ -28,7 +28,14 @@ const inputs = {
   Z1: 'Tree', AA1: 'Height', Z2: 'Apple', AA2: '>10', Z4: 'Tree', Z5: 'Pear', Z6: 'Cherry',
   // Text for TEXTBEFORE / TEXTAFTER and a date column for XNPV / XIRR
   AF1: 'Tree', AF2: 'Cherry',
-  AC1: "Red riding hood's, red hood", AD1: '45292', AD2: '45351', AD3: '45383', AD4: '45657'
+  AC1: "Red riding hood's, red hood", AD1: '45292', AD2: '45351', AD3: '45383', AD4: '45657',
+  // A column with an error in it, a table for the closest match (and lying down), and one with equal keys, text between and capitals
+  A21: '1', A22: '=NA()', A23: '3', A24: '4', B21: '1', B22: '2', B23: '3', B24: '4',
+  C21: '0', C22: '50', C23: '60', C24: '90', D21: 'E', D22: 'D', D23: 'C', D24: 'A',
+  K31: '0', L31: '50', M31: '60', N31: '90', K32: 'E', L32: 'D', M32: 'C', N32: 'A',
+  E21: '1', E22: '5', E23: '5', E24: 'x', E25: '9', F21: 'one', F22: 'two', F23: 'three', F24: 'four', F25: 'five',
+  K21: 'Apple', K22: 'Banana', K23: 'Pear', L21: '1', L22: '2', L23: '3',
+  M21: 'Kind', N21: 'Amount', M22: 'a', N22: '1', M23: 'b', N23: '=1/0', M24: 'a', N24: '3', O21: 'Kind', O22: 'a', Q21: 'Kind', Q22: 'b'
 }
 
 const formulas = [
@@ -149,7 +156,31 @@ const formulas = [
   '=COUNTIF(C1:C6, ">c")', '=COUNTIF(A1:A10, "<>4")', '=COUNTIF(A1:A10, "=4")', '=COUNTIF(A1:C10, "<5")', '=COUNTIF(C1:C10, "")', '=COUNTIF(C1:C10, "<>")', '=COUNTIF(A1:A12, TRUE)',
   '=SUMIF(C1:C6, "a*", D1:D6)', '=SUMIF(C1:C6, "APPLE", D1:D6)', '=SUMIFS(D1:D6, C1:C6, "*e*", D1:D6, "<60")', '=SUMIFS(D1:D6, C1:C6, "<>Apple")', '=COUNTIFS(C1:C6, "?????", D1:D6, ">=20")',
   '=AVERAGEIF(C1:C6, "A*", D1:D6)', '=AVERAGEIFS(D1:D6, C1:C6, "*a*", D1:D6, ">10")', '=MAXIFS(D1:D6, C1:C6, "APPLE")', '=MINIFS(D1:D6, C1:C6, "?a*")',
-  '=MATCH("B*", C1:C6, 0)', '=VLOOKUP("b*", C1:D6, 2, FALSE)', '=SEARCH("e*r", C6)'
+  '=MATCH("B*", C1:C6, 0)', '=VLOOKUP("b*", C1:D6, 2, FALSE)', '=SEARCH("e*r", C6)',
+
+  // An error in a cell (src/sheet/formula/errors.js)
+  ...('SUM AVERAGE AVERAGEA MAX MAXA MIN MINA MEDIAN PRODUCT SUMSQ SUMPRODUCT STDEV.S STDEV.P STDEVA VAR.S VAR.P VARA AVEDEV DEVSQ ' +
+    'GEOMEAN HARMEAN SKEW KURT MODE.SNGL GCD LCM AND OR XOR COUNT COUNTA COUNTBLANK').split(' ').map((name) => '=' + name + '(A21:A24)'),
+  ...('CORREL PEARSON RSQ SLOPE INTERCEPT STEYX COVARIANCE.P COVARIANCE.S CHISQ.TEST F.TEST SUMX2MY2 SUMX2PY2 SUMXMY2 SUMPRODUCT')
+    .split(' ').map((name) => '=' + name + '(A21:A24, B21:B24)'),
+  ...'LARGE SMALL PERCENTILE.INC QUARTILE.INC'.split(' ').map((name) => '=' + name + '(A21:A24, 1)'),
+  '=RANK.EQ(3, A21:A24)', '=PERCENTRANK.INC(A21:A24, 3)', '=TRIMMEAN(A21:A24, 0.2)', '=NPV(0.1, A21:A24)', '=IRR(A21:A24)', '=FORECAST(5, A21:A24, B21:B24)',
+  '=PROB(A21:A24, B21:B24, 1, 2)', '=T.TEST(A21:A24, B21:B24, 2, 1)', '=Z.TEST(A21:A24, 2)', '=NETWORKDAYS(E1, E3, A21:A24)', '=TEXTJOIN(",", TRUE, A21:A24)',
+  '=INDEX(FREQUENCY(A21:A24, O1:O2), 1, 1)', '=INDEX(LINEST(A21:A24, B21:B24), 1, 1)', '=INDEX(TREND(A21:A24, B21:B24, 5), 1, 1)', '=MDETERM(A21:B22)',
+  '=SUM(1, A22)', '=SUM(A21, A23)', '=SUM(A23:A24)', '=SUM((A21:A22, A24))', '=SUM(B21:B24, A21:A24)', '=SUM(N21:N24)', '=IFERROR(SUM(A21:A24), "x")',
+  '=SUMPRODUCT(B21:B24, A21:A24)', '=INDEX(1/0, 1, 1)', '=CONCATENATE(A21, A22)', '=OR(TRUE, A22)',
+  '=SUBTOTAL(1, A21:A24)', '=SUBTOTAL(2, A21:A24)', '=SUBTOTAL(3, A21:A24)', '=SUBTOTAL(4, A21:A24)', '=SUBTOTAL(9, A21:A24)', '=SUBTOTAL(102, A21:A24)', '=SUBTOTAL(109, A21:A24)',
+  '=AGGREGATE(9, 6, A21:A24)', '=AGGREGATE(9, 2, A21:A24)', '=AGGREGATE(9, 4, A21:A24)', '=AGGREGATE(1, 7, A21:A24)', '=AGGREGATE(2, 4, A21:A24)', '=AGGREGATE(3, 6, A21:A24)',
+  '=AGGREGATE(12, 6, A21:A24)', '=AGGREGATE(14, 6, A21:A24, 1)', '=AGGREGATE(15, 6, A21:A24, 2)', '=AGGREGATE(14, 4, A21:A24, 1)', '=AGGREGATE(16, 6, A21:A24, 0.5)',
+  '=SUMIF(B21:B24, ">1", A21:A24)', '=SUMIF(B21:B24, ">2", A21:A24)', '=SUMIF(A21:A24, ">1")', '=SUMIFS(A21:A24, B21:B24, ">1")', '=AVERAGEIF(B21:B24, ">1", A21:A24)',
+  '=AVERAGEIF(B21:B24, ">2", A21:A24)', '=COUNTIF(A21:A24, ">1")', '=MAXIFS(A21:A24, B21:B24, ">1")', '=MAXIFS(A21:A24, B21:B24, ">2")',
+  '=DSUM(M21:N24, "Amount", O21:O22)', '=DSUM(M21:N24, "Amount", Q21:Q22)', '=DMAX(M21:N24, "Amount", Q21:Q22)', '=DAVERAGE(M21:N24, "Amount", Q21:Q22)',
+
+  // The closest match and capitals in VLOOKUP and HLOOKUP
+  ...[-1, 0, 5, 50, 55, 90, 95, 1000].flatMap((n) => ['=VLOOKUP(' + n + ', C21:D24, 2)', '=HLOOKUP(' + n + ', K31:N32, 2)']),
+  '=VLOOKUP(5, C21:D21, 2)', '=VLOOKUP(-5, C21:D21, 2)', '=HLOOKUP(5, K31:K32, 2)', '=VLOOKUP(5, E21:F25, 2)', '=VLOOKUP(7, E21:F25, 2)', '=VLOOKUP(3, E21:F25, 2)', '=VLOOKUP(5, E21:F25, 2, FALSE)',
+  '=VLOOKUP("PEAR", K21:L23, 2)', '=VLOOKUP("pears", K21:L23, 2)', '=VLOOKUP("aaa", K21:L23, 2)', '=VLOOKUP("PEAR", K21:L23, 2, FALSE)', '=VLOOKUP("pea", K21:L23, 2, FALSE)',
+  '=HLOOKUP("APPLE", K21:L23, 2, FALSE)', '=VLOOKUP(NA(), C21:D24, 2)'
 ]
 
 // Where LibreOffice is wrong or cannot answer, Excel's value, and why.
