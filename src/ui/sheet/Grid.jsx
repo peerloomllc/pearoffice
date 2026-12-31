@@ -17,12 +17,12 @@ const OVERSCAN = 6
 export const MIN_ZOOM = 0.5
 export const MAX_ZOOM = 2.5
 
-// Spreadsheet grid. Only the visible rows and columns are rendered, so large
-// sheets stay fast. Headers are drawn outside the scroll area and moved with
-// the scroll position.
 // The cell under a finger or the mouse, also when a handle lies over it.
 const cellUnder = (at) => document.elementsFromPoint(at.clientX, at.clientY).map((el) => el.closest('.cell')).find(Boolean)
 
+// Spreadsheet grid. Only the visible rows and columns are rendered, so large
+// sheets stay fast. Headers are drawn outside the scroll area and moved with
+// the scroll position.
 export const Grid = forwardRef(function Grid (props, ref) {
   const { fontsLoaded, view, cells, sel, ext = sel, range, spillBox, editing, onSelect, onEdit, onEditChange, onEditKey, onEditBlur, onEditCaret = () => {}, onKeyDown, onHeaderMenu, onCellMenu = () => {}, onFill = null, charts = [], selectedChart = null, chartActions = null, onResize, onRowResize = () => {}, onCopy, onPaste, zoom = 1, onZoom, inputMode, hiddenRows = null, hiddenCols = null, unhideMarks = null, onUnhide = () => {}, onAutoFit = () => {}, filterHead = null, onFilterMenu = () => {}, commentMarks = null, onComment = () => {}, invalidCells = null, chipCells = null, smartChips = null, sheetId = null, dateAt = null, onDatePick = () => {}, cfStyles = null, dropdownAt = null, onDropdown = () => {}, others = [], onPoint = () => false, pointBox = null, onOpenLink = () => {}, corner = null } = props
   // Row height and column widths scale with the zoom (pinch on a phone);
