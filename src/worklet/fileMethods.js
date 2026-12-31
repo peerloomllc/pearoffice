@@ -14,6 +14,7 @@ const { shownText, NAME_MAX, NOT_HERE } = require('../shared/text')
 
 const DONATE_AFTER_MS = 14 * 24 * 3600 * 1000
 const INVITE_HOURS = 24
+const ACCESS_MS = 2000 // longest wait for edit access to come back
 
 const hex = (buf) => b4a.toString(buf, 'hex')
 
@@ -87,6 +88,13 @@ function createFileHelpers (sheets) {
     const role = await myRole(ctx, sheetId)
     if (role !== 'owner' && role !== 'editor') throw new Error('You can view this file but not edit it')
     const base = ctx.bases.get(sheetId)
+    // Edit access is away for a few ms while Autobase sorts what came in,
+    // mostly right after joining. Data that is missing can hold this up.
+    if (!base.writable) {
+      let timer = null
+      await Promise.race([base.update().catch(() => {}), new Promise((resolve) => { timer = setTimeout(resolve, ACCESS_MS) })])
+      clearTimeout(timer)
+    }
     if (!base.writable) throw new Error('Still getting edit access to this file. Try again in a moment.')
   }
 

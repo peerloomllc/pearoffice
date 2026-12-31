@@ -558,9 +558,14 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
     win.webContents.reload()
     return { ok: true }
   }
+  // The smoke test has the next few edits of a document or deck refused.
+  if (SMOKE && method === 'app:smokeRefuse') { smokeRefuse = args.times; return { ok: true } }
+  if (smokeRefuse > 0 && /^(doc|slides):update$/.test(method)) { smokeRefuse--; throw new Error('Still getting edit access to this file. Try again in a moment.') }
   if (typeof method !== 'string' || !/^(sheet|file|doc|slides|media|font|app|seeder|link|donation):[A-Za-z]+$/.test(method)) throw new Error('bad method')
   return worklet.call(method, args || {}, { timeoutMs: CALL_TIMEOUTS[method] || 15000 })
 })
+
+let smokeRefuse = 0
 
 // Calls that wait on another device or do heavy work get longer than the
 // default 15 s: linking waits up to 2 minutes for the other device and then for

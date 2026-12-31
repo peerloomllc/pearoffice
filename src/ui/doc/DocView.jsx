@@ -65,6 +65,7 @@ const FONTS = [['', 'Sans'], ['serif', 'Serif'], ['monospace', 'Mono']]
 const STYLES = [['normal', 'Normal text'], ['title', 'Title'], ['subtitle', 'Subtitle'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3']]
 export const ALIGNS = [['left', 'Align left', TextAlignLeft], ['center', 'Centre', TextAlignCenter], ['right', 'Align right', TextAlignRight], ['justify', 'Justify', TextAlignJustify]]
 const SEND_MS = 300
+const RETRY_MS = 1000 // a refused edit is sent again
 const CURSOR_MS = 150
 const TOAST_MS = 5000
 const OUTLINE_PREF = 'pearoffice:docOutline'
@@ -243,15 +244,26 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
   useEffect(() => {
     let pending = []
     let timer = null
+    let refused = 0 // times in a row
+    let closed = false
     let sending = Promise.resolve()
     const flush = () => {
       clearTimeout(timer)
       timer = null
-      if (!pending.length) return sending
-      const update = pending.length === 1 ? pending[0] : Y.mergeUpdates(pending)
-      pending = []
-      if (!canEditRef.current) return sending
-      sending = sending.then(() => call('doc:update', { sheetId, update: toB64(update) })).catch((err) => errorRef.current(err.message))
+      sending = sending.then(async () => {
+        if (!pending.length || !canEditRef.current) return
+        const update = pending.length === 1 ? pending[0] : Y.mergeUpdates(pending)
+        pending = []
+        try {
+          await call('doc:update', { sheetId, update: toB64(update) })
+          refused = 0
+        } catch (err) {
+          // Kept and sent again: later edits build on it.
+          pending.unshift(update)
+          if (++refused === 2 || closed) errorRef.current(err.message)
+          if (!timer && !closed) timer = setTimeout(flush, RETRY_MS)
+        }
+      })
       return sending
     }
     const onUpdate = (update, origin) => {
@@ -265,12 +277,14 @@ export function DocView ({ sheetId, files = [], folders = [], onOpenFile, onOpen
     window.addEventListener('beforeunload', flush)
     flushRef.current = flush
     return () => {
+      closed = true
       flush()
       ydoc.off('update', onUpdate)
       document.removeEventListener('visibilitychange', hidden)
       window.removeEventListener('beforeunload', flush)
     }
   }, [sheetId, ydoc])
+  useEffect(() => { if (canEdit) flushRef.current() }, [canEdit]) // what waited for edit access
   useResend(runs, { kind: 'doc', sheetId, ydoc, flushRef, canEditRef, onError })
 
   const nameOf = (identity) => {

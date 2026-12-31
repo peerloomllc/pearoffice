@@ -695,7 +695,8 @@ take five scenes: files, sheet, document, slides, sharing.
   `onboarding-copied` turns the data into a copy and tries both buttons of
   the page for that (about 11 s; `PEAROFFICE_SMOKE_COPIED_SHOT=<png>`).
   `engine-restart` stops the sync engine while typing in a sheet, a document
-  and a deck, then three times in a row (about 14 s;
+  and a deck, has edits refused (`app:smokeRefuse`), then stops it three
+  times in a row (about 23 s;
   `PEAROFFICE_SMOKE_ENGINE_SHOT=<png>`).
   `heavy-formulas` is a stopped formula and its explanation, then a file that
   keeps the engine busy: the card, a reload, Open again and Esc, and the file in

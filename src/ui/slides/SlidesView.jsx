@@ -47,6 +47,7 @@ import { shownText, NOT_HERE } from '../../shared/text.js'
 // adding and editing charts is for desktop too.
 
 const SEND_MS = 300
+const RETRY_MS = 1000 // a refused edit is sent again
 const CURSOR_MS = 150
 
 // phone: a touch screen smaller than 700 px either way. listBelow: a phone,
@@ -148,15 +149,26 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
   useEffect(() => {
     let pending = []
     let timer = null
+    let refused = 0 // times in a row
+    let closed = false
     let sending = Promise.resolve()
     const flush = () => {
       clearTimeout(timer)
       timer = null
-      if (!pending.length) return sending
-      const update = pending.length === 1 ? pending[0] : Y.mergeUpdates(pending)
-      pending = []
-      if (!canEditRef.current) return sending
-      sending = sending.then(() => call('slides:update', { sheetId, update: toB64(update) })).catch((err) => errorRef.current(err.message))
+      sending = sending.then(async () => {
+        if (!pending.length || !canEditRef.current) return
+        const update = pending.length === 1 ? pending[0] : Y.mergeUpdates(pending)
+        pending = []
+        try {
+          await call('slides:update', { sheetId, update: toB64(update) })
+          refused = 0
+        } catch (err) {
+          // Kept and sent again: later edits build on it.
+          pending.unshift(update)
+          if (++refused === 2 || closed) errorRef.current(err.message)
+          if (!timer && !closed) timer = setTimeout(flush, RETRY_MS)
+        }
+      })
       return sending
     }
     const onUpdate = (update, origin) => {
@@ -170,12 +182,14 @@ export function SlidesView ({ sheetId, files = [], folders = [], onOpenFile, onO
     window.addEventListener('beforeunload', flush)
     flushRef.current = flush
     return () => {
+      closed = true
       flush()
       ydoc.off('update', onUpdate)
       document.removeEventListener('visibilitychange', hidden)
       window.removeEventListener('beforeunload', flush)
     }
   }, [sheetId, ydoc])
+  useEffect(() => { if (canEdit) flushRef.current() }, [canEdit]) // what waited for edit access
   useResend(runs, { kind: 'slides', sheetId, ydoc, flushRef, canEditRef, onError })
 
   // One change to the deck: one transaction, one step to undo. merge lets a
