@@ -678,8 +678,8 @@ take five scenes: files, sheet, document, slides, sharing.
   `reading` is DESIGN-RULES.md: every panel and question takes the focus, keeps
   Tab inside, closes with Esc and gives the focus back, an error over a panel,
   moving in a sheet read aloud (`spoken` in `Grid.jsx`) with the cells in
-  Chromium's accessibility tree, and no text under 12 px or a contrast of 4.5
-  in light and dark (about 25 s; `PEAROFFICE_SMOKE_READING_SHOTS=<folder>`).
+  Chromium's accessibility tree, the closed side menu of a narrow window left out
+  of it, and no text under 12 px or a contrast of 4.5 in light and dark (about 25 s; `PEAROFFICE_SMOKE_READING_SHOTS=<folder>`).
   `app` is the shell: the New picker, theme, Seeder and Devices panels
   (Linked devices: this device's default name, renaming, kept after
   reopening and a reload; `PEAROFFICE_SMOKE_DEVICES_SHOT=<png>` saves the

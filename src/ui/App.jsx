@@ -631,7 +631,11 @@ export function App () {
     <div className={'app' + (navOpen ? ' nav-open' : '')}>
       <button className='nav-toggle' aria-label='Your files' aria-expanded={navOpen} onClick={() => setNavOpen(true)}><List size={20} aria-hidden='true' /></button>
       {navOpen && <div className='nav-scrim' onClick={() => setNavOpen(false)} />}
-      <aside className='sidebar' onClick={(e) => { if (e.target.closest('button') && !e.target.closest('.folder-link')) setNavOpen(false) }}>
+      <aside className='sidebar' onClick={(e) => {
+        if (!e.target.closest('button') || e.target.closest('.folder-link')) return
+        if (navOpen) e.currentTarget.parentNode.querySelector('.nav-toggle').focus() // the button just used goes out of sight
+        setNavOpen(false)
+      }}>
         <div className='brand'>
           <PearMark size={20} />
           PearOffice
