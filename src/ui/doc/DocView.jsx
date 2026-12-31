@@ -986,7 +986,7 @@ function DocEditor ({ sheetId, files, folders, members, onOpenFile, onOpenFolder
       <div className='doc-row'>
         {outline && <Outline editor={editor} phone={phone} onClose={toggleOutline} />}
         <div className='doc-scroll' onScroll={() => { if (s.picture) rescrolled((n) => n + 1) }} onMouseDown={(e) => { if (e.target === e.currentTarget) editor.commands.focus('end') }}>
-          <div className='doc-page' onClick={(e) => linkClick(e, canEdit, openHref)} onContextMenu={contextMenu}>
+          <div className='doc-page' onClick={(e) => { linkClick(e, canEdit, openHref); if (canEdit) clickBelow(e, editor) }} onContextMenu={contextMenu}>
             <ChipContext.Provider value={chipCtx}>
               <DropdownContext.Provider value={dropCtx}>
                 <EditorContent editor={editor} />
@@ -1299,6 +1299,14 @@ export function linkClick (e, canEdit, open) {
   if (!a || (canEdit && !e.ctrlKey && !e.metaKey)) return
   e.preventDefault()
   open(a.getAttribute('href') || a.dataset.href)
+}
+
+// A press on the empty page under the text puts the cursor at the end. Not
+// after dragging over text, which also ends as a click on the page.
+function clickBelow (e, editor) {
+  const text = editor.view.dom
+  if (e.target === text || !e.target.contains(text) || e.clientY <= text.getBoundingClientRect().bottom) return
+  if (window.getSelection().isCollapsed) editor.commands.focus('end')
 }
 
 function FindBar ({ editor, canEdit, onClose }) {

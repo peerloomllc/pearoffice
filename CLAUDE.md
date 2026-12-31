@@ -564,7 +564,8 @@ take five scenes: files, sheet, document, slides, sharing.
   the built-in ones folded), unmarking and each built-in template
   (about 5 s; `PEAROFFICE_SMOKE_TEMPLATES_SHOTS=<folder>` saves New and the
   built-ins).
-  `docs` is documents, an .odt out and back in included (about 11 s).
+  `docs` is documents, a click under the text and an .odt out and back in
+  included (about 16 s).
   `doc-links` is links in a document: a typed web address, the card under
   the caret (Open, Copy link), Ctrl+click, and links to a file and a folder
   picked from the link bar and opened, and a link on a picture from its
