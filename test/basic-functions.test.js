@@ -107,7 +107,12 @@ test('only numbers count in a range', () => {
     '=MAXA(A7)': 0,
     '=PRODUCT(A2:A5)': 0,
     '=STDEV.S(A1:A2)': '#DIV/0!',
-    '=CONCAT(A1:A5)': '3xTRUE'
+    '=CONCAT(A1:A5)': '3xTRUE',
+    '=MAX((A1:A3,A6))': 5,
+    '=MIN((A1,A6:A7))': 3,
+    '=COUNTA((A1:A3,A6))': 4,
+    '=SMALL((A1:A3,A6:A8),2)': 3,
+    '=SUBTOTAL(9,(A1:A3,A6))': 8
   }, rows)
 })
 

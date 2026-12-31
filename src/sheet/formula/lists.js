@@ -5,8 +5,11 @@
 
 const formulajs = require('@formulajs/formulajs')
 const FormulaError = require('./vendor/fast-formula-parser/formulas/error')
+const Collection = require('./vendor/fast-formula-parser/grammar/type/collection')
 
 const isNumber = (v) => typeof v === 'number'
+// A value, a range or ranges in brackets, (A1:A3,C1:C3), as one list.
+const flat = (v) => [v instanceof Collection ? v.data : v].flat(3)
 const isEmpty = (v) => v === null || v === undefined
 const down = (a, b) => b - a
 const up = (a, b) => a - b
@@ -14,7 +17,7 @@ const up = (a, b) => a - b
 // All values of the arguments (values or lists) as one list. An error among
 // them is the answer.
 function valuesOf (args) {
-  const list = args.flat()
+  const list = args.flatMap(flat)
   if (list.some((v) => v instanceof Error)) throw FormulaError.VALUE
   return list
 }
@@ -28,8 +31,8 @@ function toNumber (v) {
 // Excel counts only the numbers in a range: text (also text that reads as a
 // number), TRUE and FALSE are left out. In its ...A functions they count, as
 // 0 or 1. What is typed into the formula itself counts in both.
-const inRange = (a) => a.isRangeRef || a.isCellRef || a.isArray
-const listed = (a, pick) => (a && typeof a === 'object' && inRange(a) ? pick([a.value].flat(2)) : [toNumber(a && typeof a === 'object' ? a.value : a)])
+const inRange = (a) => a.isRangeRef || a.isCellRef || a.isArray || a.value instanceof Collection
+const listed = (a, pick) => (a && typeof a === 'object' && inRange(a) ? pick(flat(a.value)) : [toNumber(a && typeof a === 'object' ? a.value : a)])
 const onlyNumbers = (v) => v.filter(isNumber)
 const everyValue = (v) => v.filter((x) => !isEmpty(x)).map((x) => (isNumber(x) ? x : x === true ? 1 : 0))
 // A function over all its arguments as one list, with an error for a list
@@ -57,7 +60,7 @@ function mean (list, count) {
 
 const MAX = (...args) => highest(valuesOf(args).filter(isNumber))
 const MIN = (...args) => lowest(valuesOf(args).filter(isNumber))
-const COUNTA = (...args) => args.reduce((n, a) => n + [a.value].flat(2).filter((v) => !isEmpty(v)).length, 0)
+const COUNTA = (...args) => args.reduce((n, a) => n + flat(a.value).filter((v) => !isEmpty(v)).length, 0)
 
 function median (list) {
   list.sort(up)

@@ -8,6 +8,7 @@
 
 const FormulaParser = require('./vendor/fast-formula-parser')
 const FormulaError = require('./vendor/fast-formula-parser/formulas/error')
+const Collection = require('./vendor/fast-formula-parser/grammar/type/collection')
 const { installDeterministicMath } = require('./detmath')
 const { installPreciseStatistics } = require('./precise')
 const { fillFunctions } = require('./fills')
@@ -656,7 +657,9 @@ function evaluateSheet (doc) {
       return { value: out.length ? out : [[null]], isArray: true }
     }
     const joined = (context, refs, skip, skipTotals) => {
-      const lines = refs.flatMap((a) => { const v = valuesOf(context, a, skip, skipTotals).value; return Array.isArray(v) ? v : [[v]] })
+      // (A1:A3,C1:C3) is two ranges.
+      const each = refs.flatMap((a) => (a instanceof Collection ? a.refs : [a]))
+      const lines = each.flatMap((a) => { const v = valuesOf(context, a, skip, skipTotals).value; return Array.isArray(v) ? v : [[v]] })
       return { value: lines.flat().map((v) => [v]), isArray: true }
     }
     // An error in them is the answer, unless it is to be left out. 2 and 3
