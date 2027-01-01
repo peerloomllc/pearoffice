@@ -58,9 +58,9 @@ test('devices keep their keyring on their seeders', async (t) => {
     x = (await call(A, 'sheet:create', { title: 'X' })).sheetId
     y = (await call(A, 'doc:create', { title: 'Y' })).sheetId
     await waitFor('the seeder lists Early, X and Y', async () => same(await held(A), { [early]: 'Early', [x]: 'X', [y]: 'Y' }))
-    const st = await call(A, 'app:keyring')
-    assert.equal(st.seeders, 1)
-    assert.equal(st.paired, 1)
+    // A notes the seeder a moment after the seeder has the list.
+    await waitFor('A has noted one seeder', async () => (await call(A, 'app:keyring')).seeders === 1)
+    assert.equal((await call(A, 'app:keyring')).paired, 1)
     await call(A, 'sheet:removeLocal', { sheetId: y })
     await waitFor('Y is marked removed', async () => (await held(A))[y] === 'removed')
   })

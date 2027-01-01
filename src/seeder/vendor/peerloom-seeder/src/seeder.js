@@ -100,14 +100,16 @@ class Seeder extends BlindPeer {
     })()
     this.turns.set(stream, turn.catch(() => {}))
     await turn
+    const reply = await super._onaddcores(stream, request)
     await this._listAgain(keys, request)
-    return super._onaddcores(stream, request)
+    return reply
   }
 
   // blind-peer lists and downloads a core only if its store has no length for
   // it yet. A core it deleted, or one that came in while it was only another
   // core's referrer, has one but is not on the list: put it there, with a
-  // tracker, which does the downloading.
+  // tracker, which does the downloading. After blind-peer's own turn, because
+  // a core can come in while it is looking.
   async _listAgain (keys, { priority, referrer }) {
     const infos = await this.store.storage.getInfos(keys.map(discoveryKey))
     const missing = []
