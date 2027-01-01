@@ -2,7 +2,7 @@
   "expo": {
     "name": "PearOffice",
     "slug": "pearoffice",
-    "version": "1.1.19",
+    "version": "1.1.20",
     "newArchEnabled": true,
     "orientation": "default",
     "scheme": "pearoffice",
@@ -10,7 +10,7 @@
     "icon": "./assets/images/icon.png",
     "android": {
       "package": "com.pearoffice",
-      "versionCode": 23,
+      "versionCode": 24,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#00271b"
@@ -156,7 +156,7 @@
       "associatedDomains": [
         "applinks:peerloomllc.com"
       ],
-      "buildNumber": "23",
+      "buildNumber": "24",
       "supportsTablet": true,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "PearOffice connects directly to the people you share files with, and to your own devices, on your Wi-Fi.",
