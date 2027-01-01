@@ -74,11 +74,13 @@ async function run (t) {
   await type('Smoke deck')
   await waitFor('title typed', "document.querySelector('.slide-el[data-role=title] .ProseMirror').textContent === 'Smoke deck'")
   await t.shot('PEAROFFICE_SMOKE_SLIDES_EDIT_SHOT', 200)
-  // Undo and redo inside the box use the deck's history.
-  await sendMod('Z', ['control'])
-  await waitFor('typing undone', "document.querySelector('.slide-el[data-role=title] .ProseMirror').textContent === ''")
-  await sendMod('Y', ['control'])
-  await waitFor('typing redone', "document.querySelector('.slide-el[data-role=title] .ProseMirror').textContent === 'Smoke deck'")
+  // Undo and redo inside the box use the deck's history. Typing with pauses,
+  // as the Intel build does on an Apple chip, is more than one step.
+  const title = "document.querySelector('.slide-el[data-role=title] .ProseMirror').textContent"
+  for (let i = 0; i < 10 && await js(title) !== ''; i++) { await sendMod('Z', ['control']); await sleep(200) }
+  await waitFor('typing undone', title + " === ''")
+  for (let i = 0; i < 10 && await js(title) !== 'Smoke deck'; i++) { await sendMod('Y', ['control']); await sleep(200) }
+  await waitFor('typing redone', title + " === 'Smoke deck'")
   await key('Escape')
   await waitFor('editing ended', "!document.querySelector('.slide-stage .ProseMirror') && document.querySelector('.slide-stage .slide-el[data-role=title] .slide-static').textContent === 'Smoke deck'")
   result.slidesThumbText = await js("document.querySelector('.slide-thumbs .slide-thumb .thumb').textContent.includes('Smoke deck')")

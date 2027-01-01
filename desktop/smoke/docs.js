@@ -31,7 +31,8 @@ module.exports = async function docs (t) {
   // is lost; wait for the text, then for 'world' to be selected.
   await waitFor('typed', "(document.querySelector('.doc-body p') || {}).textContent === 'Hello world'")
   await sleep(300)
-  await sendMod('Home', ['control'])
+  // By the editor: no key for it works on every system.
+  await js("document.querySelector('.doc-body').editor.commands.setTextSelection(1)")
   await waitFor('cursor at the start', place + " === 'true,false'")
   at = await text()
   await press(at.x - 30, at.y) // beside a line: stays
@@ -39,9 +40,9 @@ module.exports = async function docs (t) {
   await press(at.middle, at.below)
   await waitFor('cursor at the end', place + " === 'false,true'")
   mouse('mouseDown', at.x + 2, at.y); mouse('mouseMove', at.middle, at.y + 10); mouse('mouseMove', at.middle, at.below); mouse('mouseUp', at.middle, at.below)
-  await sleep(300)
-  result.clickBelow = beside + ' ' + await js(place) // dragging over all of it selects it
-  await sendMod('End', ['control'])
+  await waitFor('all of it selected', place + " === 'true,true'") // by dragging over it
+  result.clickBelow = beside
+  await js("(() => { const { editor } = document.querySelector('.doc-body'); return editor.commands.setTextSelection(editor.state.doc.content.size - 1) })()")
   step('a click under the text')
   for (let i = 0; i < 5; i++) await sendMod('Left', ['shift'])
   await waitFor('word selected', "document.getSelection().toString() === 'world'")
@@ -54,6 +55,8 @@ module.exports = async function docs (t) {
   await js("document.querySelector('.doc-pop li.align-center').click()")
   await waitFor('centred', "[...document.querySelectorAll('.doc-body p')].some((x) => x.style.textAlign === 'center' && x.textContent === 'Hello world')")
   await sendMod('End')
+  // On a slow machine Enter would still replace the selected word.
+  await waitFor('nothing selected', "document.querySelector('.doc-body').editor.state.selection.empty")
   await key('Return')
   await js("document.querySelector('.doc-tools .align-button').click()")
   await waitFor('align menu', "!!document.querySelector('.doc-pop li.align-left')")
@@ -404,5 +407,5 @@ module.exports = async function docs (t) {
   result.docToolRow = true
   step('toolbar keeps to one row')
 
-  return result.clickBelow === 'true,false true,true' && result.docToolRow && result.docPrintKey && result.docOdt && result.docPastePicture && result.docPicture && result.docPictureCopy && result.docPictureCut && result.docPaste && result.docMarkdownPaste && result.docOutline && result.docImport && result.docImportNotice && result.docExport && result.docCursors && result.docCard && result.docReopened && result.docWords === '10 words'
+  return result.clickBelow === 'true,false' && result.docToolRow && result.docPrintKey && result.docOdt && result.docPastePicture && result.docPicture && result.docPictureCopy && result.docPictureCut && result.docPaste && result.docMarkdownPaste && result.docOutline && result.docImport && result.docImportNotice && result.docExport && result.docCursors && result.docCard && result.docReopened && result.docWords === '10 words'
 }
