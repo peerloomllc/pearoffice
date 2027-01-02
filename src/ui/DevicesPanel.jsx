@@ -79,7 +79,7 @@ function LinkedDevices ({ onError }) {
                     placeholder='e.g. Work laptop'
                     maxLength={40}
                     value={draft}
-                    ref={(el) => { if (el && !el.dataset.picked) { el.dataset.picked = '1'; el.focus(); el.select() } }}
+                    ref={(el) => { if (el && !el.dataset.picked) { el.dataset.picked = '1'; el.select(); el.focus() } }}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') { e.preventDefault(); save(d) } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setEditing(null) }
