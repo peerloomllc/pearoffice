@@ -6,6 +6,7 @@ const { spawn } = require('node:child_process')
 const { EventEmitter } = require('node:events')
 
 const STOPPED = 'The seeder on this computer stopped. Turn it off and on again.'
+const COPIED = 'The seeder data on this computer was copied from another computer. Start over from the copied-data screen or remove the seeder folder to run a new one.'
 
 class SeederProcess extends EventEmitter {
   constructor ({ barePath, bundlePath, dataDir, onLog }) {
@@ -18,16 +19,37 @@ class SeederProcess extends EventEmitter {
     this._next = 1
     this._pending = new Map()
     this.seederKey = null
+    this.copied = false
   }
 
   start () {
     if (this._proc) return this._ready
+    this.copied = false
     this._proc = spawn(this._barePath, this._args, { stdio: ['pipe', 'pipe', 'pipe'] })
     this._ready = new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error('The seeder on this computer did not start. Turn it off and on again.')), 60000)
-      this.once('ready', (d) => { clearTimeout(t); this.seederKey = d.seederKey; resolve(d) })
-      this._proc.once('exit', () => { clearTimeout(t); reject(new Error(STOPPED)) })
-      this._proc.once('error', (err) => { clearTimeout(t); reject(err) })
+      const cleanup = () => {
+        clearTimeout(t)
+        this.off('ready', onReady)
+        this.off('startError', onStartError)
+      }
+      const onReady = (d) => { cleanup(); this.seederKey = d.seederKey; resolve(d) }
+      const onStartError = (d) => {
+        cleanup()
+        if (d && d.code === 'DEVICE_FILE') {
+          this.copied = true
+          reject(Object.assign(new Error(COPIED), { code: 'COPIED' }))
+        } else {
+          reject(new Error(STOPPED))
+        }
+      }
+      const t = setTimeout(() => { cleanup(); reject(new Error('The seeder on this computer did not start. Turn it off and on again.')) }, 60000)
+      this.once('ready', onReady)
+      this.once('startError', onStartError)
+      this._proc.once('exit', () => {
+        cleanup()
+        reject(this.copied ? Object.assign(new Error(COPIED), { code: 'COPIED' }) : new Error(STOPPED))
+      })
+      this._proc.once('error', (err) => { cleanup(); reject(err) })
     })
     this._proc.stdout.setEncoding('utf8') // keeps a letter cut by a chunk's edge whole
     this._proc.stdout.on('data', (chunk) => this._onStdout(chunk))
