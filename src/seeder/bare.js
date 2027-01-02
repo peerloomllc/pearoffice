@@ -114,6 +114,11 @@ async function main () {
 }
 
 main().catch((err) => {
-  console.error('[pearoffice-seeder] failed:', err && err.message)
+  if (err && err.code === 'DEVICE_FILE') {
+    if (ipc) send({ event: 'startError', data: { code: 'DEVICE_FILE', message: String(err.message || err) } })
+    else console.error('[pearoffice-seeder] This seeder data folder was copied from another computer. Move or delete it to start a new seeder.')
+  } else {
+    console.error('[pearoffice-seeder] failed:', err && err.message)
+  }
   Bare.exit(1)
 })

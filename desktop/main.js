@@ -542,6 +542,16 @@ ipcMain.handle('worklet:call', async (e, method, args) => {
   if (method === 'app:startOver') {
     if (!worklet.copied) return { ok: false }
     await worklet.startOver()
+    if (seeder && seeder.copied) {
+      await stopSeeder()
+      const dir = path.join(dataDir, 'seeder')
+      if (fs.existsSync(dir)) {
+        let to = dir + '-copied'
+        for (let n = 2; fs.existsSync(to); n++) to = dir + '-copied-' + n
+        fs.renameSync(dir, to)
+      }
+      if (settings.runSeeder) startSeeder().catch((err) => log('seeder failed to start:', err.message))
+    }
     fileWindows.closeAll() // the copy's files
     if (win && !win.isDestroyed()) win.webContents.reload()
     return { ok: true }
