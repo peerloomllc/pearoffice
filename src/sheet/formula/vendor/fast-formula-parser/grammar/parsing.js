@@ -117,7 +117,7 @@ class Parsing extends EmbeddedActionsParser {
 
         $.RULE('formulaWithPercentOp', () => {
             let value = $.SUBRULE($.formulaWithUnaryOp);
-            $.OPTION(() => {
+            $.MANY(() => {
                 const postfix = $.CONSUME(PercentOp).image;
                 value = $.ACTION(() => this.utils.applyPostfix(value, postfix));
             });
