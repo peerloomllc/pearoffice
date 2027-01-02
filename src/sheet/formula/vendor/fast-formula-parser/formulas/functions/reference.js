@@ -122,6 +122,9 @@ const ReferenceFunctions = {
     HLOOKUP: (lookupValue, tableArray, rowIndexNum, rangeLookup) => {
         // preserve type of lookupValue
         lookupValue = H.accept(lookupValue);
+        if (tableArray && !(tableArray.value instanceof FormulaError) && !Array.isArray(tableArray.value)) {
+            tableArray = { ...tableArray, value: [[tableArray.value]], isArray: true };
+        }
         try {
             tableArray = H.accept(tableArray, Types.ARRAY, undefined, false);
         } catch (e) {
@@ -170,7 +173,8 @@ const ReferenceFunctions = {
         rowNum = H.accept(rowNum, Types.NUMBER);
         rowNum = Math.trunc(rowNum);
 
-        if (colNum == null) {
+        const colOmitted = colNum == null;
+        if (colOmitted) {
             colNum = 1;
         } else {
             colNum = context.utils.extractRefValue(colNum);
@@ -200,6 +204,13 @@ const ReferenceFunctions = {
         // PearOffice: an error is the answer.
         if (range instanceof FormulaError)
             throw range;
+
+        // PearOffice: with one index on a single row, pick that column.
+        if (colOmitted && rowNum !== 0) {
+            const oneRow = (H.isRangeRef(range) && range.ref.from.row === range.ref.to.row && range.ref.from.col !== range.ref.to.col) ||
+                (Array.isArray(range) && range.length === 1 && range[0].length > 1);
+            if (oneRow) { colNum = rowNum; rowNum = 1; }
+        }
 
         if (rowNum === 0 && colNum === 0) {
             return range;
@@ -319,6 +330,9 @@ const ReferenceFunctions = {
     VLOOKUP: (lookupValue, tableArray, colIndexNum, rangeLookup, table) => {
         // preserve type of lookupValue
         lookupValue = H.accept(lookupValue);
+        if (tableArray && !(tableArray.value instanceof FormulaError) && !Array.isArray(tableArray.value)) {
+            tableArray = { ...tableArray, value: [[tableArray.value]], isArray: true };
+        }
         try {
             tableArray = H.accept(tableArray, Types.ARRAY, undefined, false);
         } catch (e) {

@@ -198,7 +198,7 @@ const MathFunctions = {
         number = H.accept(number, Types.NUMBER);
         significance = H.accept(significance, Types.NUMBER);
         if (significance === 0)
-            return 0;
+            throw FormulaError.DIV0;
         if (number > 0 && significance < 0)
             throw FormulaError.NUM;
         if (near(number / significance) % 1 === 0)
@@ -218,6 +218,8 @@ const MathFunctions = {
     'FLOOR.MATH': (number, significance, mode) => {
         number = H.accept(number, Types.NUMBER);
         significance = H.accept(significance, Types.NUMBER, number > 0 ? 1 : -1);
+        if (significance === 0)
+            return 0;
 
         // mode can be 0 or any other number, 0 means away from zero
         // the official documentation seems wrong
@@ -234,6 +236,8 @@ const MathFunctions = {
     'FLOOR.PRECISE': (number, significance) => {
         number = H.accept(number, Types.NUMBER);
         significance = H.accept(significance, Types.NUMBER, 1);
+        if (significance === 0)
+            return 0;
         // always round up
         return MathFunctions.FLOOR(number, Math.abs(significance));
     },
@@ -311,6 +315,10 @@ const MathFunctions = {
     LOG: (number, base) => {
         number = H.accept(number, Types.NUMBER);
         base = H.accept(base, Types.NUMBER, 10);
+        if (number <= 0 || base <= 0)
+            throw FormulaError.NUM;
+        if (base === 1)
+            throw FormulaError.DIV0;
 
         return Math.log(number) / Math.log(base);
     },

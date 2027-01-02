@@ -86,9 +86,14 @@ const TextFunctions = {
         if (params.length === 0)
             throw Error('CONCATENATE need at least one argument.');
         params.forEach(param => {
-            // does not allow range reference, array, union
-            param = H.accept(param, Types.STRING);
-            text += param;
+            if (Array.isArray(param.value)) {
+                for (const row of param.value) {
+                    const items = Array.isArray(row) ? row : [row];
+                    for (const item of items) text += H.accept({ value: item, isArray: false }, Types.STRING);
+                }
+            } else {
+                text += H.accept(param, Types.STRING);
+            }
         });
 
         return text;
