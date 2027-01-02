@@ -87,6 +87,28 @@ test('entries with a bad writer key are skipped', async (t) => {
       assert.deepEqual(added, [GOOD])
     }
   })
+
+  await t.test('deviceName, seeder and seederOff with a bad key', async () => {
+    for (const bad of BAD) {
+      reset()
+      const before = JSON.stringify([...rows.entries()])
+      await apply(m.deviceNameOp({ sheetId, identity: owner, deviceKey: bad, writerKey: wO, name: 'Laptop', at: 1, kind: 'computer' }))
+      await apply(m.deviceNameOp({ sheetId, identity: owner, deviceKey: GOOD, writerKey: bad, name: 'Laptop', at: 1, kind: 'computer' }))
+      await apply(m.seederOp({ sheetId, identity: owner, seederKey: bad }))
+      assert.equal(JSON.stringify([...rows.entries()]), before)
+      rows.set('seeder/' + GOOD, { seederKey: GOOD, addedBy: O })
+      const withSeeder = JSON.stringify([...rows.entries()])
+      await apply(m.seederOffOp({ sheetId, identity: owner, seederKey: bad }))
+      assert.equal(JSON.stringify([...rows.entries()]), withSeeder)
+    }
+    reset()
+    await apply(m.deviceNameOp({ sheetId, identity: owner, deviceKey: GOOD, writerKey: wO, name: 'Laptop', at: 1, kind: 'computer' }))
+    assert.equal(rows.get('device/' + wO).name, 'Laptop')
+    await apply(m.seederOp({ sheetId, identity: owner, seederKey: GOOD }))
+    assert.ok(rows.get('seeder/' + GOOD))
+    await apply(m.seederOffOp({ sheetId, identity: owner, seederKey: GOOD }))
+    assert.equal(rows.get('seeder/' + GOOD), undefined)
+  })
 })
 
 test('a file opens and takes edits with skipped entries in it', async (t) => {
