@@ -121,6 +121,13 @@ function setup (t) {
     const { link } = await call(owner, 'sheet:invite', { sheetId, role })
     await call(e, 'sheet:join', { link })
     await waitFor(role + ' in', async () => (role === 'viewer' ? !!e.bases.get(sheetId) && (await call(e, 'doc:state', { sheetId })).myRole === 'viewer' : !!e.bases.get(sheetId)?.writable))
+    const who = hex(e.identity.publicKey)
+    await waitFor('owner sees ' + role, async () => {
+      const base = owner.bases.get(sheetId)
+      if (!base) return false
+      await base.update()
+      return !!(await base.view.get('member/' + who))
+    })
   }
   t.after(async () => {
     for (const e of ctx.engines) { try { await e.close() } catch {} }
