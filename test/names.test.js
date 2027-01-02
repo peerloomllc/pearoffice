@@ -126,3 +126,37 @@ test('names go out to .xlsx and come back', () => {
   assert.deepEqual(model.getNames(doc).map((n) => [n.name, n.tab, n.range]), [['Rate', "Bob's tab", 'A1'], ['Sales', 'Main', 'B2:B4']])
   assert.equal(model.getInput(doc, model.tabIds(doc)[0], 1, 1), '=SUM(Sales)*Rate')
 })
+
+test('whole-column and whole-row named ranges import and work with @', () => {
+  const wb = XLSX.utils.book_new()
+  const ws = {
+    A1: { t: 'n', v: 10 },
+    A2: { t: 'n', v: 20 },
+    B1: { t: 'n', v: 15 },
+    C1: { t: 'n', v: 1, f: 'IF(DATES<=B1,1,2)' },
+    C2: { t: 'n', v: 2, f: 'IF(DATES<=B1,1,2)' },
+    '!ref': 'A1:C2'
+  }
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
+  wb.Workbook = {
+    Names: [
+      { Name: 'DATES', Ref: 'Sheet1!$A:$A' },
+      { Name: 'COLS', Ref: 'Sheet1!$C:$A' },
+      { Name: 'TOP', Ref: 'Sheet1!$1:$1' },
+      { Name: 'BADCOL', Ref: 'Sheet1!$XFE:$XFE' }
+    ]
+  }
+  const { tabs, names } = workbookToTabs(XLSX, wb)
+  assert.deepEqual(names.map((n) => n.name), ['DATES', 'COLS', 'TOP'])
+  const doc = model.createDoc()
+  model.initSheet(doc)
+  model.importTabs(doc, { tabs, names })
+  const tab = model.tabIds(doc)[0]
+  assert.equal(model.getInput(doc, tab, 1, 3), '=IF(@DATES<=B1,1,2)')
+  assert.equal(value(doc, tab, 1, 3), 1)
+  assert.equal(value(doc, tab, 2, 3), 2)
+  const imported = Object.fromEntries(model.getNames(doc).map((n) => [n.name, n.range]))
+  assert.match(imported.DATES, /^A1:A\d+$/)
+  assert.match(imported.COLS, /^A1:C\d+$/)
+  assert.match(imported.TOP, /^A1:[A-Z]+1$/)
+})
