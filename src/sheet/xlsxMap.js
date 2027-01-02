@@ -6,7 +6,7 @@
 // Other formatting is not exported (SheetJS Community Edition does not write
 // styles); see DECISIONS.md.
 
-const { MAX_ROWS, MAX_COLS, numToCol } = require('./a1')
+const { MAX_ROWS, MAX_COLS, colToNum, numToCol } = require('./a1')
 const { LIFT } = require('./formula/lift')
 const { OLDER } = require('./formula/older')
 
@@ -338,12 +338,37 @@ function workbookToTabs (XLSX, wb) {
   const names = []
   for (const n of (wb.Workbook && wb.Workbook.Names) || []) {
     if (n.Sheet !== undefined && n.Sheet !== null) continue
-    const box = require('./charts').parseRange(String(n.Ref || ''))
+    const box = parseNameRange(n.Ref)
     const tab = box && box.sheet ? wb.SheetNames.findIndex((x) => x.toUpperCase() === box.sheet.toUpperCase()) : -1
     if (!box || box.spill || tab < 0 || /^_xl/i.test(n.Name) || n.Hidden) continue
     names.push({ name: n.Name, tab, range: numToCol(box.c1) + box.r1 + ':' + numToCol(box.c2) + box.r2 })
   }
   return { tabs, names, otherFiles }
+}
+
+// Accepts whole-column (Sheet1!$A:$A) and whole-row (Sheet1!$1:$1) named
+// ranges too, expanding them to finite bounds that importTabs clamps to the tab.
+const WHOLE_COL_NAME = /^\s*(?:'((?:[^']|'')+)'!|([A-Za-z_][\w.]*)!)?\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})\s*$/
+const WHOLE_ROW_NAME = /^\s*(?:'((?:[^']|'')+)'!|([A-Za-z_][\w.]*)!)?\$?(\d+):\$?(\d+)\s*$/
+function parseNameRange (ref) {
+  const text = String(ref || '')
+  const col = WHOLE_COL_NAME.exec(text)
+  if (col) {
+    const sheet = col[1] !== undefined ? col[1].replace(/''/g, "'") : col[2]
+    const a = colToNum(col[3].toUpperCase())
+    const b = colToNum(col[4].toUpperCase())
+    if (a < 1 || b < 1 || a > MAX_COLS || b > MAX_COLS) return null
+    return { sheet, r1: 1, c1: Math.min(a, b), r2: MAX_ROWS, c2: Math.max(a, b), spill: false }
+  }
+  const row = WHOLE_ROW_NAME.exec(text)
+  if (row) {
+    const sheet = row[1] !== undefined ? row[1].replace(/''/g, "'") : row[2]
+    const a = Number(row[3])
+    const b = Number(row[4])
+    if (a < 1 || b < 1 || a > MAX_ROWS || b > MAX_ROWS) return null
+    return { sheet, r1: Math.min(a, b), c1: 1, r2: Math.max(a, b), c2: MAX_COLS, spill: false }
+  }
+  return require('./charts').parseRange(text)
 }
 
 // Where a link inside a workbook goes: Sheet2!B4, 'My tab'!B4:C9, a tab's
