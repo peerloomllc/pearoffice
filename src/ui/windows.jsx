@@ -24,10 +24,13 @@ function giveBack (before) {
   if (document.activeElement && document.activeElement !== document.body) return
   const to = before && before.isConnected && before !== document.body ? before : outside
   if (!to || !to.isConnected) return
+  const mobile = !!(window.pearoffice && window.pearoffice.platform === 'mobile')
   // A text editor puts its cursor back too; plain focus() puts it at the start.
-  if (to.editor) to.editor.view.focus()
+  // On phones skip jumping back into the document so the keyboard closes cleanly.
+  if (to.editor) {
+    if (!mobile) to.editor.view.focus()
   // Back in a panel the page may scroll: the phone's keyboard comes up over it.
-  else to.focus({ preventScroll: !to.closest('.panel-backdrop') })
+  } else to.focus({ preventScroll: !to.closest('.panel-backdrop') })
 }
 
 function stops (box) {
@@ -86,7 +89,11 @@ function useWindow (ref, onClose) {
     const box = ref.current
     const remove = addWindow(box, () => close.current())
     if (!box.contains(document.activeElement) && !document.querySelector('.show, .presenter')) box.firstElementChild.focus({ preventScroll: true })
-    return () => { remove(); giveBack(before) }
+    return () => {
+      remove()
+      giveBack(before)
+      if (!windows.length && window.pearoffice && window.pearoffice.os === 'ios') window.scrollTo(0, 0)
+    }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // Keys in a window are not for what is behind it.
   return (e) => {
