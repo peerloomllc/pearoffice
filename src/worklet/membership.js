@@ -500,7 +500,7 @@ async function applyMembershipOp (op, { view, base, groupId, node, log }) {
   if (op.type === 'deviceName') {
     const r = op.deviceName
     if (!signedBy(r, 'identity', P.deviceName, sheetId)) return skip('bad signature')
-    if (!HEX64.test(r.deviceKey || '') || !HEX64.test(r.writerKey || '') || typeof r.at !== 'number' || !(r.at >= 0)) return skip('bad device name')
+    if (!isKey(r.deviceKey) || !isKey(r.writerKey) || typeof r.at !== 'number' || !(r.at >= 0)) return skip('bad device name')
     const name = checkDeviceName(r.name)
     if (!name) return skip('bad device name')
     const actor = await actorOf(view, node)
@@ -514,7 +514,7 @@ async function applyMembershipOp (op, { view, base, groupId, node, log }) {
 
   if (op.type === 'seeder') {
     const r = op.seeder
-    if (!signedBy(r, 'identity', P.seeder, sheetId) || !HEX64.test(r.seederKey || '')) return skip('bad seeder record')
+    if (!signedBy(r, 'identity', P.seeder, sheetId) || !isKey(r.seederKey)) return skip('bad seeder record')
     const actor = await actorOf(view, node)
     if (!actor || actor.identity !== r.identity || (actor.role !== 'owner' && actor.role !== 'editor')) return skip('not an owner or editor')
     if (await get(view, 'seeder/' + r.seederKey)) return skip('already listed')
@@ -525,7 +525,7 @@ async function applyMembershipOp (op, { view, base, groupId, node, log }) {
 
   if (op.type === 'seederOff') {
     const r = op.seederOff
-    if (!signedBy(r, 'identity', P.seederOff, sheetId) || !HEX64.test(r.seederKey || '')) return skip('bad seeder-off record')
+    if (!signedBy(r, 'identity', P.seederOff, sheetId) || !isKey(r.seederKey)) return skip('bad seeder-off record')
     const actor = await actorOf(view, node)
     if (!actor || actor.identity !== r.identity) return skip('not appended by the signer')
     const listed = await get(view, 'seeder/' + r.seederKey)

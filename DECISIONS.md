@@ -2,6 +2,13 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2027-01-01 - Strict key checks for seeder and device records
+Tier: T3. Approved by Tim 2027-01-01 (`proposals/2027-01-01-strict-seeder-device-key-checks.md`).
+Context: Writer keys in `inviteUse`, `admit` and `role` check keys with `isKey` (requiring a string), while `deviceName`, `seeder` and `seederOff` used `HEX64.test(... || '')`, which coerces `[GOOD]` to a string. Found by reading during PR #377.
+Decision: Switch `deviceName` (`r.deviceKey`, `r.writerKey`), `seeder` (`r.seederKey`) and `seederOff` (`r.seederKey`) in `src/worklet/membership.js` to `isKey`. Leave the other `HEX64.test` sites unchanged as scoped.
+Compat: Valid records are unaffected; only coerced non-string keys such as `[GOOD]` would be accepted by older builds and skipped by newer ones.
+Rollback: Revert the PR.
+
 ## 2027-01-01 - Implicit intersection (`@`) and legacy Excel imports
 Tier: T2. Approved by Tim 2027-01-01 (`proposals/2027-01-01-implicit-intersection.md`).
 Context: Older Excel files (2019 and earlier, plus `.xls`) place single-column or single-row references or named ranges where one value is expected (`=IF(DATES<=B1,1,2)`). Without `@`, PearOffice lifted and spilled the whole column, hitting the formula step limit in three versions of one real workbook.
