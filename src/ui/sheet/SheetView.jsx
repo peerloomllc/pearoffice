@@ -787,9 +787,9 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     setExt({ row: targets[targets.length - 1] || range.r1, col: range.c1 + w - 1 })
   }
 
-  // Fill n cells past the selection (the fill handle), then select it all.
-  async function fillFrom (dir, n, src = range, mode = 'series') {
-    await run('sheet:fill', { ...src, dir, n, mode, skipRows: hidden && (dir === 'down' || dir === 'up') ? [...hidden] : undefined })
+  // Fill n cells past the selection (the fill handle). Select it right away so
+  // moving elsewhere while a slow fill finishes never snaps selection back.
+  function fillFrom (dir, n, src = range, mode = 'series') {
     const box = { ...src }
     if (dir === 'down') box.r2 += n
     if (dir === 'up') box.r1 -= n
@@ -797,6 +797,7 @@ export function SheetView ({ sheetId, files = [], folders = [], onOpenFile, onOp
     if (dir === 'left') box.c1 -= n
     setSel({ row: box.r1, col: box.c1 })
     setExt({ row: box.r2, col: box.c2 })
+    return run('sheet:fill', { ...src, dir, n, mode, skipRows: hidden && (dir === 'down' || dir === 'up') ? [...hidden] : undefined })
   }
 
   // Phones (More menu): continue what is at the top (or left) of the
