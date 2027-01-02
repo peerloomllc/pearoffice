@@ -2,6 +2,20 @@
 
 Append-only, newest on top. Per Constitution §4.
 
+## 2027-01-01 - Implicit intersection (`@`) and legacy Excel imports
+Tier: T2. Approved by Tim 2027-01-01 (`proposals/2027-01-01-implicit-intersection.md`).
+Context: Older Excel files (2019 and earlier, plus `.xls`) place single-column or single-row references or named ranges where one value is expected (`=IF(DATES<=B1,1,2)`). Without `@`, PearOffice lifted and spilled the whole column, hitting the formula step limit in three versions of one real workbook.
+Decision: Enable the `At` token in `fast-formula-parser` (`parsing.js` and `utils.js`) so `@ref` narrows a one-column or one-row reference to the single cell on the formula's row or column without reading the rest of the range (2D and out-of-range give `#VALUE!`; calculated arrays take `[0][0]`). Mark `@expr` single-value in `oneValue.js`, round-trip `_xlfn.SINGLE(...)` in `xlsxMap.js`, and on import of non-array Excel cells (`!cell.F && !cell.D`) insert `@` on multi-cell single-line references and workbook-wide names in scalar positions (matching Excel 365, skipping `SUMPRODUCT`, `LOOKUP` vector args and `AGGREGATE` options 14 to 19). Ignore sheet-local names and never add `@` to single-cell or 2D names.
+Compat: Existing PearOffice formulas without `@` keep spilling as in Excel 365. Older builds (1.1.20 and earlier) cannot parse `@` and show `#ERROR!` for formulas using it until updated.
+Rollback: Revert the PR; formulas already imported with `@` need re-import or manual edit to remove `@`.
+
+## 2027-01-01 - Refuse admits from removed devices
+Tier: T3. Approved by Tim 2027-01-01 (`proposals/2027-01-01-refuse-removed-device-admits.md`, PR #415, GitHub #334).
+Context: A removed linked device still holds the identity key, so `takeDevice` (join channel and `keyring.admits`) and `letIn` accepted its proofs until it heard its removal and signed itself out. `applyMembershipOp` cannot read local `removedDevices` without forking Autobase views across peers.
+Decision: Check `removedDevices` in `src/worklet/join.js` (passed via `getDevices` from `engine.js`) only when the request is for your own identity (because signing out keeps `swarmIdentity`), rejecting matches by live connection key (`node`) and by `derivedWriterKey` across `takeDevice`, `takeClaim`, `letIn` and `letInOld`. Leave `deviceProof`, `applyMembershipOp`, keyring schema and UI unchanged, and leave refused `keyring.admits` entries alone so a later re-link is not suppressed during sync lag. Accept as documented limits that other editors cannot see your removed devices and a modified app holding your identity can pick a new device key.
+Compat: Wire format, keyring schema and Autobase view rules do not change.
+Rollback: Revert PR #415.
+
 ## 2026-12-31 - Older function names work, and exported files carry the marks Excel needs
 Tier: T1. Approved by Tim 2026-12-31.
 Context: `NORMDIST`, `QUARTILE`, `RANK`, `STDEVP` and 32 other names from before Excel 2010 gave `#NAME?`, though Excel still takes them. A formula with `IFS`, `TEXTJOIN`, `STDEV.S` or another function newer than Excel 2007 was exported to .xlsx without its `_xlfn.` mark, and Excel shows `#NAME?` for it. A named range in an .ods was lost when the tab's name has a space or a sign.

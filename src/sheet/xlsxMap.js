@@ -7,6 +7,8 @@
 // styles); see DECISIONS.md.
 
 const { MAX_ROWS, MAX_COLS, numToCol } = require('./a1')
+const { LIFT } = require('./formula/lift')
+const { OLDER } = require('./formula/older')
 
 // Frozen panes in a file's sheets ([{ rows, cols }] in sheet order), read from
 // the raw parts since SheetJS does not report them.
@@ -45,10 +47,174 @@ function mapNames (f, fn) {
   return String(f).split(/("(?:[^"]|"")*")/).map((part, i) => (i % 2 ? part : fn(part))).join('')
 }
 // A2# (the whole spill from A2) is ANCHORARRAY(A2) in a file.
+// Excel's `@` (implicit intersection) is _xlfn.SINGLE(...) in a file.
 const SPILL_REF = /((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?(\$?[A-Za-z]{1,3}\$?\d+)#/g
-const ANCHOR = /ANCHORARRAY\(((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?(\$?[A-Za-z]{1,3}\$?\d+)\)/gi
-const toFile = (f) => mapNames(f, (p) => p.replace(SPILL_REF, (m, sheet, cell) => 'ANCHORARRAY(' + (sheet || '') + cell + ')').replace(/\b([A-Z][A-Z0-9.]*)\(/g, (m, name) => (XLWS.has(name) ? '_xlfn._xlws.' + name + '(' : XLFN.has(name) ? '_xlfn.' + name + '(' : m)))
-const fromFile = (f) => mapNames(f, (p) => p.replace(/_xl(fn|ws)\./gi, '').replace(ANCHOR, (m, sheet, cell) => (sheet || '') + cell + '#'))
+const ANCHOR = /(?:_xlfn\.)?ANCHORARRAY\(((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?(\$?[A-Za-z]{1,3}\$?\d+)\)/gi
+const SINGLE_TARGET = /^(?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?(?:ANCHORARRAY\([^()]+\)|\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+|#)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+|[A-Za-z_][\w.]*(?!\())/
+function closingParen (s, open) {
+  let depth = 0
+  for (let i = open; i < s.length; i++) {
+    const ch = s[i]
+    if (ch === '"') {
+      for (i++; i < s.length; i++) {
+        if (s[i] === '"') { if (s[i + 1] === '"') i++; else break }
+      }
+    } else if (ch === '(') depth++
+    else if (ch === ')') { if (--depth === 0) return i }
+  }
+  return -1
+}
+function unwrapSingle (s) {
+  const re = /_xlfn\.SINGLE\(/gi
+  let out = ''
+  let last = 0
+  let m
+  while ((m = re.exec(s)) !== null) {
+    const end = closingParen(s, re.lastIndex - 1)
+    if (end < 0) break
+    const inner = unwrapSingle(s.slice(re.lastIndex, end))
+    const trimmed = inner.trim()
+    const target = SINGLE_TARGET.exec(trimmed)
+    out += s.slice(last, m.index) + (target && target[0].length === trimmed.length ? '@' + trimmed : '@(' + inner + ')')
+    last = end + 1
+    re.lastIndex = last
+  }
+  return out + s.slice(last)
+}
+function wrapSingle (s) {
+  let out = ''
+  let i = 0
+  while (i < s.length) {
+    if (s[i] !== '@') { out += s[i++]; continue }
+    if (s[i + 1] === '(') {
+      const end = closingParen(s, i + 1)
+      if (end > i + 1) {
+        out += '_xlfn.SINGLE(' + wrapSingle(s.slice(i + 2, end)) + ')'
+        i = end + 1
+        continue
+      }
+    }
+    const call = /^(?:_xlfn\.(?:_xlws\.)?)?[A-Za-z_][\w.]*\(/.exec(s.slice(i + 1))
+    if (call) {
+      const end = closingParen(s, i + call[0].length)
+      if (end > i) {
+        out += '_xlfn.SINGLE(' + wrapSingle(s.slice(i + 1, end + 1)) + ')'
+        i = end + 1
+        continue
+      }
+    }
+    const target = SINGLE_TARGET.exec(s.slice(i + 1))
+    if (target) {
+      out += '_xlfn.SINGLE(' + target[0] + ')'
+      i += 1 + target[0].length
+      continue
+    }
+    out += s[i++]
+  }
+  return out
+}
+const toFile = (f) => mapNames(f, (p) => wrapSingle(p.replace(SPILL_REF, (m, sheet, cell) => 'ANCHORARRAY(' + (sheet || '') + cell + ')').replace(/\b([A-Z][A-Z0-9.]*)\(/g, (m, name) => (XLWS.has(name) ? '_xlfn._xlws.' + name + '(' : XLFN.has(name) ? '_xlfn.' + name + '(' : m))))
+const fromFile = (f) => mapNames(f, (p) => unwrapSingle(p.replace(ANCHOR, (m, sheet, cell) => (sheet || '') + cell + '#')).replace(/_xl(fn|ws)\./gi, ''))
+
+// Legacy Excel files (no cell.F or cell.D) rely on implicit intersection when
+// a single-row or single-column reference or name sits in a scalar position.
+// Match Excel 365 by inserting `@` there on import.
+const NAME_RANGE = /^\s*(?:'(?:[^']|'')+'!|[A-Za-z_][\w.]*!)?(\$?[A-Za-z]{1,3})?(\$?\d+)?(?::(\$?[A-Za-z]{1,3})?(\$?\d+)?)?\s*$/
+function isSingleLineRange (ref) {
+  const m = NAME_RANGE.exec(String(ref || '').replace(/^=/, ''))
+  if (!m || (!m[3] && !m[4])) return false
+  const c1 = m[1] ? m[1].replace('$', '').toUpperCase() : null
+  const r1 = m[2] ? Number(m[2].replace('$', '')) : null
+  const c2 = m[3] ? m[3].replace('$', '').toUpperCase() : null
+  const r2 = m[4] ? Number(m[4].replace('$', '')) : null
+  if (c1 && c2 && r1 === null && r2 === null) return c1 === c2
+  if (r1 !== null && r2 !== null && !c1 && !c2) return r1 === r2
+  if (c1 && c2 && r1 !== null && r2 !== null) return (c1 === c2 && r1 !== r2) || (r1 === r2 && c1 !== c2)
+  return false
+}
+const IMPLICIT_TOKEN = new RegExp([
+  '(?<ws>\\s+)',
+  '(?<str>"(?:[^"]|"")*")',
+  '(?<range>(?:\'(?:[^\']|\'\')+\'!|[A-Za-z_][\\w.]*!)?(?:\\$?[A-Za-z]{1,3}\\$?\\d+:\\$?[A-Za-z]{1,3}\\$?\\d+|\\$?[A-Za-z]{1,3}:\\$?[A-Za-z]{1,3}|\\$?\\d+:\\$?\\d+))(?![\\w.(#])',
+  '(?<cell>(?:\'(?:[^\']|\'\')+\'!|[A-Za-z_][\\w.]*!)?\\$?[A-Za-z]{1,3}\\$?\\d+#?)(?![\\w.(:])',
+  '(?<call>[A-Za-z_][\\w.]*)\\(',
+  '(?<num>\\d+\\.?\\d*(?:[eE][+-]?\\d+)?(?![\\w.:])|\\.\\d+(?:[eE][+-]?\\d+)?(?![\\w.:]))',
+  '(?<err>#(?:REF!|N/A|VALUE!|DIV/0!|NUM!|NULL!|NAME\\?))',
+  '(?<name>[A-Za-z_][\\w.]*)(?![\\w.(#:!])',
+  '(?<op><>|<=|>=|[-+*/^&=<>%])',
+  '(?<at>@)',
+  '(?<mark>[(),:])',
+  '(?<other>.)'
+].join('|'), 'y')
+function addImplicit (formula, lineNames) {
+  const tokens = []
+  let i = 0
+  while (i < formula.length) {
+    IMPLICIT_TOKEN.lastIndex = i
+    const m = IMPLICIT_TOKEN.exec(formula)
+    if (!m) return formula
+    const kind = Object.keys(m.groups).find((k) => m.groups[k] !== undefined)
+    if (kind !== 'ws') tokens.push({ kind, text: m[0], start: m.index })
+    i = IMPLICIT_TOKEN.lastIndex
+  }
+  const stack = []
+  const inserts = []
+  const skipHere = () => stack.some((f) => {
+    if (!f.name) return false
+    if (f.name === 'SUMPRODUCT') return true
+    if (f.name === 'LOOKUP') return f.argIndex >= 1
+    if (f.name === 'AGGREGATE') return f.firstNum >= 14 && f.firstNum <= 19 && f.argIndex >= 2
+    return false
+  })
+  const enclosingCall = () => {
+    for (let k = stack.length - 1; k >= 0; k--) {
+      if (stack[k].name) return stack[k]
+    }
+    return null
+  }
+  const isLine = (t) => {
+    if (t.kind === 'range') return isSingleLineRange(t.text)
+    if (t.kind === 'name') return !/^(TRUE|FALSE)$/i.test(t.text) && lineNames.has(t.text.toUpperCase())
+    return false
+  }
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k]
+    const prev = tokens[k - 1]
+    const next = tokens[k + 1]
+    if (t.kind === 'call') {
+      let name = t.text.slice(0, -1).toUpperCase().replace(/^_XLFN\.(_XLWS\.)?/, '')
+      if (Object.hasOwn(OLDER, name)) name = OLDER[name][0]
+      const firstNum = name === 'AGGREGATE' && next && next.kind === 'num' ? Number(next.text) : NaN
+      stack.push({ name, argIndex: 0, firstNum })
+      continue
+    }
+    if (t.kind === 'mark' && t.text === '(') { stack.push({ name: null, argIndex: 0 }); continue }
+    if (t.kind === 'mark' && t.text === ',') { if (stack.length) stack[stack.length - 1].argIndex++; continue }
+    if (t.kind === 'mark' && t.text === ')') { stack.pop(); continue }
+    if (!isLine(t)) continue
+    if (prev && (prev.kind === 'at' || (prev.kind === 'mark' && prev.text === ':'))) continue
+    if (next && next.kind === 'mark' && next.text === ':') continue
+    const adjacentOp = (prev && prev.kind === 'op') || (next && next.kind === 'op')
+    const alone = (!prev || prev.kind === 'call' || (prev.kind === 'mark' && (prev.text === '(' || prev.text === ','))) &&
+      (!next || (next.kind === 'mark' && (next.text === ')' || next.text === ',')))
+    if (adjacentOp && !skipHere()) inserts.push(t.start)
+    else if (alone) {
+      const top = stack[stack.length - 1]
+      if (!top) inserts.push(t.start)
+      else if (top.name) {
+        const lift = LIFT[top.name]
+        if (lift && lift.includes(top.argIndex)) inserts.push(t.start)
+      } else {
+        const call = enclosingCall()
+        if (!call || (LIFT[call.name] && LIFT[call.name].includes(call.argIndex))) inserts.push(t.start)
+      }
+    }
+  }
+  if (!inserts.length) return formula
+  let out = formula
+  for (let k = inserts.length - 1; k >= 0; k--) out = out.slice(0, inserts[k]) + '@' + out.slice(inserts[k])
+  return out
+}
 // Excel's error codes. PearOffice's own #CIRCULAR! and #LIMIT! have none; Excel recomputes
 // formula cells on open anyway.
 const ERROR_CODES = { '#NULL!': 0x00, '#DIV/0!': 0x07, '#VALUE!': 0x0F, '#REF!': 0x17, '#NAME?': 0x1D, '#NUM!': 0x24, '#N/A': 0x2A }
@@ -81,6 +247,12 @@ const READ_OPTIONS = { cellFormula: true, cellNF: true, cellStyles: true }
 // { tabs: [{ name, cells: [[row, col, input, numFmt?]], widths: { col: px } }],
 //   names, otherFiles: how many cells took their value from another workbook }
 function workbookToTabs (XLSX, wb) {
+  const lineNames = new Set()
+  for (const n of (wb.Workbook && wb.Workbook.Names) || []) {
+    if (n.Sheet !== undefined && n.Sheet !== null) continue
+    if (/^_xl/i.test(n.Name) || n.Hidden) continue
+    if (isSingleLineRange(n.Ref)) lineNames.add(String(n.Name).toUpperCase())
+  }
   const tabs = []
   let total = 0
   let otherFiles = 0
@@ -113,7 +285,7 @@ function workbookToTabs (XLSX, wb) {
       if (covered.has(r + ',' + c)) continue
       const old = saved.has(r + ',' + c)
       let input
-      if (cell.f && !old) input = '=' + fromFile(cell.f)
+      if (cell.f && !old) input = '=' + (cell.F || cell.D ? fromFile(cell.f) : addImplicit(fromFile(cell.f), lineNames))
       else if (cell.t === 'n') input = String(cell.v)
       else if (cell.t === 'b') input = cell.v ? 'TRUE' : 'FALSE'
       else if (cell.t === 'e') input = cell.w || '#N/A'
