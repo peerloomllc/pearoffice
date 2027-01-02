@@ -415,9 +415,9 @@ release and checks PeerLoom Seeder starts with the same seeder key.
 
 `npm run build:android` (or `scripts/build-android.sh arm64-v8a` for a phone)
 builds the standalone debug APK, `com.pearoffice.debug`. Emulator first (suite
-rule 15): the dedicated AVD `PearOffice_Pixel_9` has a 12 GB data partition
-(the shared `Pixel_9` AVD ran out of space). Boot it with
-`../pearlist/scripts/emu.sh PearOffice_Pixel_9 5572`, then
+rule 15): use `Pixel_8a`, or `Android17_Pixel_9` for anything involving the
+keyboard (Android 16 emulators have an old WebView that hides fields under it).
+Boot with `../pearlist/scripts/emu.sh Pixel_8a 5572`, then
 `adb -s emulator-5572 install -r android/app/build/outputs/apk/debug/app-debug.apk`.
 `scripts/adb-ui.sh <serial> texts|tap|bounds|all` reads and taps the UI by text
 (`all` lists every node with a text, to pick one by position).
