@@ -54,7 +54,7 @@ const EXPIRED_OLD = 'This invite has expired'
 // leaving(sheetId): this device is moving the file to new keys (moves.js).
 // onAdded(sheetId): this device created, joined or followed a file (for
 // ownDevices.js, which tells the person's other devices).
-function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf = async () => 'sheet', onAdded = () => {}, leaving = () => false, log = () => {}, now = () => Date.now() }) {
+function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf = async () => 'sheet', onAdded = () => {}, leaving = () => false, getDevices = () => null, log = () => {}, now = () => Date.now() }) {
   const muxes = new Set()
   const joins = new Map() // sheetId -> { link, welcome, channels:Set, timer, done }
   const recentlyAppended = new Map() // inviteId -> time
@@ -122,8 +122,8 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
   async function onMessage (ch, mux, sheetId, msg) {
     if (!msg || typeof msg.t !== 'string') return
     if (msg.t === 'request') return answerRequest(ch, mux, sheetId, msg)
-    if (msg.t === 'claim') return takeClaim(sheetId, msg)
-    if (msg.t === 'device') return takeDevice(sheetId, msg)
+    if (msg.t === 'claim') return takeClaim(sheetId, msg, hex(mux.stream.remotePublicKey))
+    if (msg.t === 'device') return takeDevice(sheetId, msg, hex(mux.stream.remotePublicKey))
     if (msg.t === 'profile') return onProfile(sheetId, msg.op)
     const j = joins.get(sheetId)
     if (!j || j.done) return
@@ -177,13 +177,30 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
 
   const listed = async (sheetId, who) => !!(await get(sheetId, 'member/' + who))
 
+  // True when a request for our own identity comes from a device marked removed.
+  // Scoped to our identity because signing out keeps swarmIdentity (deviceKey).
+  async function isRemovedDevice (sheetId, { identity, writerKey, node }) {
+    const devices = getDevices()
+    if (!devices || identity !== hex(engine.identity.publicKey)) return false
+    if (node && await devices.isRemoved(node)) return true
+    if (!writerKey) return false
+    const removed = await devices.allRemoved()
+    const seed = engine.identity.secretKey.subarray(0, 32)
+    const mv = engine.store.manifestVersion
+    for (const [dk, rec] of Object.entries(removed)) {
+      if (rec && rec.removed && m.derivedWriterKey(seed, dk, sheetId, mv) === writerKey) return true
+    }
+    return false
+  }
+
   // Put the person who asks in the list. Returns why they do not get the key,
   // or null once this device's own copy of the file lists them. Someone listed
   // already may ask again.
   async function letIn (sheetId, invite, { claim, device, here }, node) {
     if (!m.validAsk({ claim, device, here }, { sheetId, invite, node })) return BAD
+    if (await isRemovedDevice(sheetId, { identity: claim.identity, writerKey: claim.writerKey, node })) return ENDED
     if (!(await listed(sheetId, claim.identity))) return await over(sheetId, invite) || list(sheetId, invite, claim.identity, claim.name, device)
-    await takeDevice(sheetId, { device })
+    await takeDevice(sheetId, { device }, node)
     return null
   }
 
@@ -192,6 +209,7 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
   // after the first one with letIn (TODO.md); such a request is then answered
   // with UPDATE.
   async function letInOld (sheetId, invite, { identity: who }, name, node) {
+    if (await isRemovedDevice(sheetId, { identity: who, node })) return ENDED
     const key = 'let-in-old:' + sheetId + ':' + invite.inviteId
     const had = (await engine.localDb.get(key))?.value
     if (await listed(sheetId, who)) return had && had.identity === who && had.node === node ? null : UPDATE
@@ -221,7 +239,7 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
     return await listed(sheetId, who) ? null : USED
   }
 
-  async function takeClaim (sheetId, msg) {
+  async function takeClaim (sheetId, msg, node = null) {
     const base = engine.bases.get(sheetId)
     if (!base || !base.writable) return
     const { claim, device } = msg
@@ -231,7 +249,7 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
     const invite = await get(sheetId, 'invite/' + claim.inviteId)
     if (!invite || invite.invitePub !== claim.invitePub) return
     // Listed by letInOld: only their device is still to be added.
-    if (await listed(sheetId, claim.identity)) return takeDevice(sheetId, { device })
+    if (await listed(sheetId, claim.identity)) return takeDevice(sheetId, { device }, node)
     if (await get(sheetId, 'invite-used/' + claim.inviteId)) return
     if (now() > m.inviteEnds(invite)) return
     if (!verifyValueWithSigner(claim, 'invitePub') || !verifyValueWithSigner(device, 'identity')) return
@@ -243,7 +261,7 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
   }
 
   // A member's new device (after a move) asks to be admitted.
-  async function takeDevice (sheetId, msg) {
+  async function takeDevice (sheetId, msg, node = null) {
     const base = engine.bases.get(sheetId)
     if (!base || !base.writable) return
     const d = msg.device
@@ -253,6 +271,10 @@ function createJoinService ({ engine, emit, onProfile = async () => {}, kindOf =
     if (last && now() - last < 30000) return
     if (await get(sheetId, 'device/' + d.writerKey)) return
     if (!(await get(sheetId, 'member/' + d.identity))) return
+    if (await isRemovedDevice(sheetId, { identity: d.identity, writerKey: d.writerKey, node })) {
+      log('refused removed device ' + d.writerKey.slice(0, 6) + ' for ' + sheetId.slice(0, 6))
+      return
+    }
     const me = await get(sheetId, 'member/' + hex(engine.identity.publicKey))
     if (!me || (me.role !== 'owner' && me.role !== 'editor')) return
     recentlyAppended.set(key, now())
