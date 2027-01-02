@@ -220,12 +220,13 @@ function addImplicit (formula, lineNames) {
 const ERROR_CODES = { '#NULL!': 0x00, '#DIV/0!': 0x07, '#VALUE!': 0x0F, '#REF!': 0x17, '#NAME?': 0x1D, '#NUM!': 0x24, '#N/A': 0x2A }
 const NUMBERISH = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i
 
-// A string cell that would read as a number, boolean or formula when typed is
-// kept as text with a leading apostrophe, as Excel shows it.
+// A string cell that would read as a number, boolean, error or formula when
+// typed is kept as text with a leading apostrophe, as Excel shows it.
 function textInput (s) {
   const t = String(s)
   if (t === '') return t
-  if (t[0] === '=' || t[0] === "'" || NUMBERISH.test(t.trim()) || /^(true|false)$/i.test(t.trim())) return "'" + t
+  const trimmed = t.trim()
+  if (t[0] === '=' || t[0] === "'" || NUMBERISH.test(trimmed) || /^(true|false)$/i.test(trimmed) || Object.hasOwn(ERROR_CODES, trimmed.toUpperCase())) return "'" + t
   return t
 }
 

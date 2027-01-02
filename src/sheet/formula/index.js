@@ -28,6 +28,16 @@ const CIRCULAR = '#CIRCULAR!'
 const VOLATILE = /\b(NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY)\s*\(/i
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i
 
+const ERROR_LITERALS = {
+  '#NULL!': FormulaError.NULL,
+  '#DIV/0!': FormulaError.DIV0,
+  '#VALUE!': FormulaError.VALUE,
+  '#REF!': FormulaError.REF,
+  '#NAME?': FormulaError.NAME,
+  '#NUM!': FormulaError.NUM,
+  '#N/A': FormulaError.NA
+}
+
 // What a typed, non-formula cell means.
 function literal (raw) {
   if (raw === undefined || raw === null || raw === '') return null
@@ -37,6 +47,7 @@ function literal (raw) {
   const up = t.toUpperCase()
   if (up === 'TRUE') return true
   if (up === 'FALSE') return false
+  if (Object.hasOwn(ERROR_LITERALS, up)) return ERROR_LITERALS[up]
   return raw
 }
 
