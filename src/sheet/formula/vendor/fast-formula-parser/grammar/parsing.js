@@ -17,7 +17,7 @@ const {
     AbsoluteRow,
     Column,
 
-    // At,
+    At,
     Comma,
     Colon,
     Semicolon,
@@ -134,8 +134,15 @@ class Parsing extends EmbeddedActionsParser {
                 ]);
                 prefixes.push(op);
             });
-            const formula = $.SUBRULE($.formulaWithIntersect);
+            const formula = $.SUBRULE($.formulaWithImplicit);
             if (prefixes.length > 0) return $.ACTION(() => this.utils.applyPrefix(prefixes, formula));
+            return formula;
+        });
+
+        $.RULE('formulaWithImplicit', () => {
+            const at = $.OPTION(() => $.CONSUME(At));
+            const formula = $.SUBRULE($.formulaWithIntersect);
+            if (at) return $.ACTION(() => this.utils.applyImplicit(formula));
             return formula;
         });
 

@@ -28,6 +28,7 @@ const TOKEN = new RegExp([
   '#(?:REF!|N/A|VALUE!|DIV/0!|NUM!|NULL!|NAME\\?)',
   '(?<name>[A-Za-z_][\\w.]*)(?![\\w.(#:!])',
   '[-+*/^&=<>%]',
+  '(?<at>@)',
   '(?<mark>[(),])'
 ].join('|'), 'y')
 
@@ -65,7 +66,21 @@ function givesOneValue (raw, isOneCell = () => false) {
     let only = null
     while (token && !(token.mark && token.mark !== '(')) {
       let part = token
-      if (token.call) part = call()
+      if (token.at) {
+        next()
+        if (!token) { ok = false; break }
+        if (token.call) { call(); part = { one: true } } else if (token.mark === '(') {
+          next()
+          expression()
+          if (!token || token.mark !== ')') ok = false
+          next()
+          part = { one: true }
+        } else if (token.range || token.cell || token.name || /!$/.test(token.text || '')) {
+          if (/!$/.test(token.text || '')) { next(); if (!token || !(token.range || token.cell || token.name)) ok = false }
+          next()
+          part = { one: true }
+        } else ok = false
+      } else if (token.call) part = call()
       else if (token.mark) {
         next()
         const inside = expression()

@@ -133,6 +133,38 @@ class Utils {
         return this._applyPrefix(prefixes, val, isArray);
     }
 
+    // PearOffice: Excel's `@` (implicit intersection). Narrows a one-column or
+    // one-row ref to the cell on the formula's row or column without reading
+    // the rest of the range.
+    applyImplicit(value) {
+        if (this.isFormulaError(value)) return value;
+        if (value && value.ref) {
+            const ref = value.ref;
+            if (!ref.from) return value;
+            const r1 = ref.from.row == null ? 1 : Math.min(ref.from.row, ref.to.row);
+            const r2 = ref.to.row == null ? MAX_ROW : Math.max(ref.from.row, ref.to.row);
+            const c1 = ref.from.col == null ? 1 : Math.min(ref.from.col, ref.to.col);
+            const c2 = ref.to.col == null ? MAX_COLUMN : Math.max(ref.from.col, ref.to.col);
+            if (r1 === r2 && c1 === c2) return {ref: {sheet: ref.sheet, row: r1, col: c1}};
+            const pos = this.context.position;
+            if (!pos) return FormulaError.VALUE;
+            if (c1 === c2) {
+                if (pos.row < r1 || pos.row > r2) return FormulaError.VALUE;
+                return {ref: {sheet: ref.sheet, row: pos.row, col: c1}};
+            }
+            if (r1 === r2) {
+                if (pos.col < c1 || pos.col > c2) return FormulaError.VALUE;
+                return {ref: {sheet: ref.sheet, row: r1, col: pos.col}};
+            }
+            return FormulaError.VALUE;
+        }
+        if (Array.isArray(value)) {
+            const v = Array.isArray(value[0]) ? value[0][0] : value[0];
+            return v === undefined ? null : v;
+        }
+        return value;
+    }
+
     /**
      * Apply + or - unary prefix.
      * @param {Array.<string>} prefixes
